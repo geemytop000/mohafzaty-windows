@@ -22,6 +22,9 @@ jobs:
           base64 --decode .github/assets/mohafzatypro-intro-wide.mp4.b64 > site/assets/mohafzatypro-intro-wide.mp4
           base64 --decode .github/assets/mohafzatypro-intro-wide-poster.jpg.b64 > site/assets/mohafzatypro-intro-wide-poster.jpg
           base64 --decode .github/assets/mohafzatypro-facebook-ad.mp4.b64 > site/assets/mohafzatypro-facebook-ad.mp4
+          cat site/assets/intro-v2-*.txt | tr -d '\r\n' | base64 --decode > site/assets/mohafzatypro-intro-v2.mp4
+          rm -f site/assets/intro-v2-*.txt
+          test -s site/assets/mohafzatypro-intro-v2.mp4
           test -s site/assets/mohafzatypro-intro-wide.mp4
           test -s site/assets/mohafzatypro-intro-wide-poster.jpg
           test -s site/assets/mohafzatypro-facebook-ad.mp4
@@ -78,4 +81,3 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-

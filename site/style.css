@@ -216,3 +216,10 @@ section.dark .text-link,section.dark .feature-copy .eyebrow{color:#78baff}
 
 
 .hero .hero-note{margin:0 0 12px;font-size:15px;color:var(--muted);line-height:1.4}
+
+/* Image polish: tall full-page captures are shown as a cropped window, never as a long scroll. */
+.feature-visual img.detailed-screen{max-height:560px;width:min(100%,520px);object-fit:cover;object-position:top center}
+.feature-visual img{border:1px solid rgba(0,0,0,.08);background:#f4efe3}
+.feature-visual{background:linear-gradient(145deg,#fff,#eef1f6)}
+.hero-art img{border:1px solid rgba(0,0,0,.06)}
+@media(max-width:620px){.feature-visual img.detailed-screen{max-height:420px}}

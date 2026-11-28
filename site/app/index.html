@@ -1553,7 +1553,7 @@ function validateWalletDetails(result, editingId) {
     }
   }
   const normalized = normalizeWalletNumber(result.phone);
-  if (!/^\\d{11}$/.test(normalized)) { toast('رقم الموبايل لازم يكون 11 رقم بالضبط'); return false; }
+  if (!/^\d{11}$/.test(normalized)) { toast('رقم الموبايل لازم يكون 11 رقم بالضبط'); return false; }
   const duplicates = getWallets().filter(function(w) { return w.id !== editingId && normalizeWalletNumber(w.phone) === normalized; });
   if (duplicates.length) {
     const sameAccount = duplicates.some(function(w) {

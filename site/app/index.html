@@ -1514,9 +1514,7 @@ function normalizeWalletNumber(value) {
     .replace(/[٠-٩۰-۹]/g, function(c) { return String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c) % 10); })
     .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C\uFEFF\u00A0]/g, '')
     .replace(/[\s+()\-.]/g, '')
-    .trim()
-    .replace(/^0020(?=\d{10}$)/, '0')
-    .replace(/^20(?=\d{10}$)/, '0');
+    .trim();
 }
 function walletProviderOptions(selected) {
   const items = [
@@ -1549,7 +1547,7 @@ function walletTypeFields(wallet) {
     { k: 'customProvider', label: 'اكتب نوع الرقم الآخر', value: w.customProvider || '', hiddenUnless: 'custom' },
     { k: 'bank', label: 'البنك المرتبط بإنستاباي', type: 'select', value: w.bank && INSTAPAY_BANKS.indexOf(w.bank) < 0 ? 'بنك آخر' : (w.bank || ''), options: '<option value="">اختار البنك</option>' + INSTAPAY_BANKS.map(function(b) { return '<option value="' + esc(b) + '"' + ((w.bank === b || (b === 'بنك آخر' && w.bank && INSTAPAY_BANKS.indexOf(w.bank) < 0)) ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join(''), hiddenUnless: 'instapay' },
     { k: 'bankOther', label: 'اكتب اسم البنك', value: w.bank && INSTAPAY_BANKS.indexOf(w.bank) < 0 ? w.bank : (w.bankOther || ''), hiddenUnless: 'بنك آخر', dependsOn: 'bank' },
-    { k: 'phone', label: provider === 'instapay' ? 'رقم الموبايل المرتبط بإنستاباي (11 رقم)' : 'رقم الموبايل (11 رقم)', value: w.phone || '', inputmode: 'numeric', maxlength: 24, requiredDigits: 11 }
+    { k: 'phone', label: provider === 'instapay' ? 'رقم الموبايل المرتبط بإنستاباي (11 رقم)' : 'رقم الموبايل (11 رقم)', value: w.phone || '', inputmode: 'numeric', maxlength: 11, pattern: '[0-9٠-٩۰-۹]{11}', requiredDigits: 11 }
   ];
 }
 function walletProviderDescription(w) {

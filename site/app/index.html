@@ -1295,6 +1295,21 @@ function modalShell(html) {
   return ov;
 }
 
+// تأكيد داخل التطبيق (بديل confirm الأصلي اللي بيتمنع في بعض البيئات)
+function askConfirm(msg) {
+  return new Promise(function(resolve) {
+    const ov = modalShell('<div style="font-weight:700;font-size:16px;line-height:1.7;margin-bottom:14px;text-align:center">' + esc(msg) + '</div>' +
+      '<button class="btn-save" data-ac="yes">تأكيد</button><button class="modal-close" data-ac="no" style="margin-top:0">إلغاء</button>');
+    ov.style.zIndex = 3000;
+    ov.addEventListener('click', function(e) {
+      const b = e.target.closest ? e.target.closest('[data-ac]') : null;
+      if (!b && e.target !== ov) return;
+      const ok = !!b && b.getAttribute('data-ac') === 'yes';
+      ov.remove(); resolve(ok);
+    });
+  });
+}
+
 function catLabel(c) {
   const m = {
     settings: 'شاشة الإعدادات',
@@ -1497,8 +1512,11 @@ async function load() {
 function normalizeWalletNumber(value) {
   return String(value || '')
     .replace(/[٠-٩۰-۹]/g, function(c) { return String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c) % 10); })
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C\uFEFF\u00A0]/g, '')
     .replace(/[\s+()\-.]/g, '')
-    .trim();
+    .trim()
+    .replace(/^0020(?=\d{10}$)/, '0')
+    .replace(/^20(?=\d{10}$)/, '0');
 }
 function walletProviderOptions(selected) {
   const items = [
@@ -1531,7 +1549,7 @@ function walletTypeFields(wallet) {
     { k: 'customProvider', label: 'اكتب نوع الرقم الآخر', value: w.customProvider || '', hiddenUnless: 'custom' },
     { k: 'bank', label: 'البنك المرتبط بإنستاباي', type: 'select', value: w.bank && INSTAPAY_BANKS.indexOf(w.bank) < 0 ? 'بنك آخر' : (w.bank || ''), options: '<option value="">اختار البنك</option>' + INSTAPAY_BANKS.map(function(b) { return '<option value="' + esc(b) + '"' + ((w.bank === b || (b === 'بنك آخر' && w.bank && INSTAPAY_BANKS.indexOf(w.bank) < 0)) ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join(''), hiddenUnless: 'instapay' },
     { k: 'bankOther', label: 'اكتب اسم البنك', value: w.bank && INSTAPAY_BANKS.indexOf(w.bank) < 0 ? w.bank : (w.bankOther || ''), hiddenUnless: 'بنك آخر', dependsOn: 'bank' },
-    { k: 'phone', label: provider === 'instapay' ? 'رقم الموبايل المرتبط بإنستاباي (11 رقم)' : 'رقم الموبايل (11 رقم)', value: w.phone || '', inputmode: 'numeric', maxlength: 11, pattern: '[0-9٠-٩۰-۹]{11}', requiredDigits: 11 }
+    { k: 'phone', label: provider === 'instapay' ? 'رقم الموبايل المرتبط بإنستاباي (11 رقم)' : 'رقم الموبايل (11 رقم)', value: w.phone || '', inputmode: 'numeric', maxlength: 24, requiredDigits: 11 }
   ];
 }
 function walletProviderDescription(w) {
@@ -2016,15 +2034,20 @@ async function addAdjustTxn() {
   toast('تم تسجيل التعديل'); render(); autoExport();
 }
 
+let payBusy = false;
 async function addPayment(id) {
+  if (payBusy) return;
   if (!canWrite()) return;
   const t = find(id);
-  if (!t || isVoided(t) || !hasPay(t)) return;
+  if (!t || isVoided(t) || !hasPay(t)) return toast('تعذر تسجيل الدفعة: القيد ده مش متاح للدفع');
   const amt = parseFloat(state.payInput);
   if (!amt || amt <= 0) return toast('اكتب مبلغ صحيح أكبر من صفر');
   const rem = remainingAmount(t);
   if (amt > rem + 0.004) return toast('المبلغ أكبر من المتبقي (' + fmt(rem) + ')');
-  if (!confirm('تأكيد تسجيل دفعة بمبلغ ' + fmt(amt) + ' ' + CUR + '؟')) return;
+  payBusy = true;
+  let okPay = false;
+  try { okPay = await askConfirm('تأكيد تسجيل دفعة بمبلغ ' + fmt(amt) + ' ' + CUR + '؟'); } finally { payBusy = false; }
+  if (!okPay) return toast('تم إلغاء تسجيل الدفعة');
   const old = getPayments(t).slice();
   t.payments = old.concat([{ id: uid(), date: todayStr(), amount: amt }]);
   if (!(await persist('txns'))) { t.payments = old; toast('تعذر حفظ الدفعة'); return render(); }

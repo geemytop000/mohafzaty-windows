@@ -7,6 +7,7 @@ const path = require('path');
 const { Inbox, Denied, DEFAULT_RETENTION_DAYS } = require('../src/inbox');
 const { Flags } = require('../src/flags');
 const { AutoSave } = require('../src/autoSave');
+const { Pairing } = require('../src/pairing');
 
 const CODES = {
   not_a_member: 403, feature_disabled: 403, role_cannot_submit: 403, role_cannot_review: 403,
@@ -15,6 +16,8 @@ const CODES = {
   bad_decision: 400, bad_reason: 400, idempotency_key_required: 400, raw_text_not_allowed: 400,
   phase_not_approved: 403, role_cannot_configure: 403, acceptance_required: 400,
   policy_version_mismatch: 400, bad_setting: 400, bad_reason_code: 400,
+  role_cannot_pair: 403, unknown_code: 404, code_expired: 410, code_used: 409, code_revoked: 410,
+  too_many_attempts: 429, unauthenticated: 401,
 };
 
 function send(res, code, payload, type) {
@@ -33,8 +36,9 @@ function readBody(req, limit = 65536) {
 }
 
 // members: uid -> { orgId, role }. tokens: token -> uid. Both come from the caller's config, never from a request.
-function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = () => Date.now(), log = () => {} }) {
+function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgNames = {}, now = () => Date.now(), log = () => {} }) {
   const flags = new Flags({ orgs, privateExportOrgs });
+  const pairing = new Pairing({ now });
   const autoSave = new AutoSave({ flags });
   const inbox = new Inbox({ membership: (uid, orgId) => { const m = members[uid]; return m && m.orgId === orgId ? m.role : null; }, flags, autoSave });
 
@@ -50,7 +54,8 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = (
   const UI = path.join(__dirname, '..', 'ui');
   const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
     '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/api.js': ['api.js', 'text/javascript; charset=utf-8'],
-    '/data.js': ['data.js', 'text/javascript; charset=utf-8'], '/styles.css': ['styles.css', 'text/css; charset=utf-8'] };
+    '/data.js': ['data.js', 'text/javascript; charset=utf-8'], '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+    '/vendor/qrcode.js': ['vendor/qrcode.js', 'text/javascript; charset=utf-8'] };
 
   async function route(req, res) {
     const url = new URL(req.url, 'http://local');
@@ -59,6 +64,20 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = (
       const [file, type] = STATIC[url.pathname];
       try { return send(res, 200, fs.readFileSync(path.join(UI, file)), type); }
       catch (e) { return send(res, 404, 'missing', 'text/plain'); }
+    }
+    // Device side of pairing, pilot only: the phone is not a shop member, so it redeems a code without a
+    // shop session and asks for its own binding status afterwards. In the Firebase backend the same two
+    // calls run behind a Firebase Auth device account.
+    if (req.method === 'POST' && url.pathname === '/api/pair/redeem') {
+      const body = await readBody(req);
+      const deviceId = String(body.deviceId || '').slice(0, 64);
+      if (!deviceId) return send(res, 400, { error: 'device_required' });
+      const out = pairing.redeem({ code: body.code, uid: deviceId, label: body.label });
+      return send(res, 200, Object.assign({}, out, { orgName: out.orgName || orgNames[out.orgId] || null }));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/pair/status') {
+      const q = url.searchParams;
+      return send(res, 200, pairing.deviceStatus({ orgId: String(q.get('org') || ''), deviceId: String(q.get('device') || '') }));
     }
     const me = user(req);
     if (!me) return send(res, 401, { error: 'unauthenticated' });
@@ -112,6 +131,17 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = (
         if (body[k] !== undefined) patch[k] = body[k];
       const out = autoSave.enable(Object.assign(ctx, { accepted: body.accepted, policyVersion: body.policyVersion, patch }));
       return send(res, 200, { settings: out });
+    }
+    // QR pairing, shop side: mint a one-time code, list bound devices, revoke one.
+    if (req.method === 'POST' && url.pathname === '/api/pairing') {
+      const out = pairing.create({ orgId: me.orgId, orgName: orgNames[me.orgId] || null, byUid: me.uid, role: me.role });
+      return send(res, 200, out);
+    }
+    if (req.method === 'GET' && url.pathname === '/api/devices') {
+      return send(res, 200, { devices: pairing.listDevices({ orgId: me.orgId, role: me.role }) });
+    }
+    if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'devices' && parts[3] === 'revoke') {
+      return send(res, 200, pairing.revoke({ orgId: me.orgId, deviceId: decodeURIComponent(parts[2]), byUid: me.uid, role: me.role }));
     }
     if (req.method === 'GET' && url.pathname === '/api/export.csv') {
       const csv = inbox.exportCsv(Object.assign(ctx, { includePrivate: url.searchParams.get('private') === '1' }));

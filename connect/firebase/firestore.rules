@@ -13,13 +13,17 @@ service cloud.firestore {
     function role(orgId) { return get(memberDoc(orgId)).data.role; }
     function isReviewer(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'reviewer']; }
     function isOwner(orgId) { return isMember(orgId) && role(orgId) == 'owner'; }
+    // A paired phone is a member with role 'device'. It uploads through the functions only and must not be
+    // able to read the inbox, the settings or the audit, so people-only reads name their roles.
+    function isPerson(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'reviewer', 'staff']; }
 
     match /orgs/{orgId} {
-      allow read: if isMember(orgId);
+      allow read: if isPerson(orgId);
       allow write: if false; // org config changes through the seed script / console only
 
       match /members/{uid} {
-        allow read: if isMember(orgId);
+        // A device may read only its own membership record, never the list of people.
+        allow read: if isPerson(orgId) || (signedIn() && request.auth.uid == uid);
         allow write: if false;
       }
 
@@ -39,7 +43,7 @@ service cloud.firestore {
       }
 
       match /settings/{doc} {
-        allow read: if isMember(orgId);
+        allow read: if isPerson(orgId);
         allow write: if false; // settings change through the autosave function only
       }
 
@@ -50,7 +54,7 @@ service cloud.firestore {
 
       match /items/{itemId} {
         // Retention: an expired record is invisible to every client even before the daily purge runs.
-        allow read: if isMember(orgId) && resource.data.expiresAt > request.time;
+        allow read: if isPerson(orgId) && resource.data.expiresAt > request.time;
         allow write: if false; // records are created and decided through the functions only
 
         match /private/{doc} {
@@ -60,6 +64,14 @@ service cloud.firestore {
           allow write: if false;
         }
       }
+    }
+
+    // QR pairing: codes are minted and redeemed through functions only; a client can never read a code.
+    match /pairingCodes/{codeId} {
+      allow read, write: if false;
+    }
+    match /pairingAttempts/{uid} {
+      allow read, write: if false;
     }
 
     // The caller's own membership pointer, written by the seed only.

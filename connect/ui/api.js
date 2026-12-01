@@ -24,6 +24,9 @@
       counts: () => call('GET', '/api/counts'),
       autoSaveSettings: () => call('GET', '/api/settings/autosave'),
       saveAutoSave: (payload) => call('POST', '/api/settings/autosave', payload),
+      createPairing: () => call('POST', '/api/pairing', {}),
+      devices: () => call('GET', '/api/devices'),
+      revokeDevice: (id) => call('POST', '/api/devices/' + encodeURIComponent(id) + '/revoke', {}),
     };
   }
   window.ConnectApi = { create };

@@ -270,6 +270,74 @@ async function reload() {
   M = { items: data.rows || [], counts: data }; renderCounts(); renderRows(); renderDetail();
 }
 
+// QR pairing, shop side. The code is rendered locally from the payload the server returns; nothing but
+// the code travels in the QR, and the countdown runs against the server's expiry, not a local guess.
+let pairTimer = null;
+function renderPairIdle(msg) {
+  const box = document.getElementById('qrbox');
+  const st = document.getElementById('pstate');
+  const cnt = document.getElementById('pcount');
+  if (!box) return;
+  box.innerHTML = '<div class="qrhint">' + (msg || 'اضغط «اعرض كود ربط» لعرض الكود هنا') + '</div>';
+  if (st) st.textContent = msg || 'لا يوجد كود نشط';
+  if (cnt) cnt.textContent = '';
+  clearInterval(pairTimer);
+}
+function drawQr(payload) {
+  const box = document.getElementById('qrbox');
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(payload);
+    qr.make();
+    box.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+  } catch (e) {
+    box.innerHTML = '<div class="qrhint">تعذر رسم الكود</div>';
+  }
+}
+async function showPairingCode() {
+  if (!API) { toast('الربط يحتاج اتصال بالخادم.'); return; }
+  try {
+    const out = await API.createPairing();
+    drawQr(out.payload);
+    const st = document.getElementById('pstate');
+    if (st) st.textContent = 'كود نشط · صالح لعشر دقايق واستخدام واحد';
+    clearInterval(pairTimer);
+    const tick = () => {
+      const left = Math.max(0, out.expiresAt - Date.now());
+      const cnt = document.getElementById('pcount');
+      if (cnt) cnt.textContent = left ? ('باقي ' + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') + ' دقيقة') : '';
+      if (!left) { clearInterval(pairTimer); renderPairIdle('انتهت صلاحية الكود. اعرض كود جديد.'); }
+    };
+    tick(); pairTimer = setInterval(tick, 1000);
+    loadDevices();
+  } catch (e) { toast('تعذر إنشاء كود الربط'); }
+}
+async function loadDevices() {
+  const list = document.getElementById('devicelist');
+  if (!list || !API) return;
+  try {
+    const out = await API.devices();
+    const devices = out.devices || [];
+    if (!devices.length) { list.innerHTML = '<li class="muted">لا يوجد جهاز مربوط بعد.</li>'; return; }
+    list.innerHTML = '';
+    for (const d of devices) {
+      const li = el('li', d.revokedAt ? 'revoked' : '');
+      li.innerHTML = '<div class="dmain"><strong>' + (d.label || 'هاتف') + '</strong><small>' +
+        (d.revokedAt ? 'اتفصل في ' : 'مربوط في ') + new Date(d.revokedAt || d.pairedAt).toISOString().slice(0, 16).replace('T', ' ') + '</small></div>';
+      if (!d.revokedAt) {
+        const b = el('button', 'ghost', 'افصل الجهاز');
+        b.onclick = async () => {
+          try { await API.revokeDevice(d.deviceId); toast('تم فصل الجهاز.'); loadDevices(); } catch (e) { toast('تعذر الفصل'); }
+        };
+        li.appendChild(b);
+      }
+      list.appendChild(li);
+    }
+  } catch (e) { /* pairing flag off */ }
+}
+const pairBtn = document.getElementById('pairgen');
+if (pairBtn) pairBtn.onclick = showPairingCode;
+
 // A token in the query string signs the page in for this session. It is removed from the address bar and
 // from history immediately, so it is never left behind in the browser.
 const params = new URLSearchParams(location.search);
@@ -277,7 +345,7 @@ const token = params.get('token');
 if (token) {
   history.replaceState(null, '', location.pathname);
   API = window.ConnectApi.create(token);
-  API.list().then(data => { M = { items: data.rows || [], counts: data }; setMode('server'); renderCounts(); renderRows(); renderDetail(); loadAutoSettings(); })
+  API.list().then(data => { M = { items: data.rows || [], counts: data }; setMode('server'); renderCounts(); renderRows(); renderDetail(); loadAutoSettings(); loadDevices(); })
     .catch(() => { setMode('mock'); toast('تعذر الاتصال بالخادم، عرض بيانات اصطناعية'); });
 } else setMode('mock');
 renderCounts(); renderRows(); renderDetail();

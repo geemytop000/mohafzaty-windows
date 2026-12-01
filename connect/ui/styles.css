@@ -119,3 +119,22 @@ h2.sec{font-size:13px;color:var(--muted);font-weight:600;margin:18px 0 8px;lette
 .as-state { margin-top: 12px; font-size: 13px; color: #475467; line-height: 1.8; }
 .as-state.on { color: #067647; }
 .note.auto { background: #ecfdf3; border-color: #abefc6; color: #05603a; }
+
+/* QR pairing (shop side): the code, its countdown and the bound-device list. */
+.pair{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-top:16px}
+.pair h2{margin:0 0 6px;font-size:16px}
+.pairgrid{display:grid;grid-template-columns:220px 1fr;gap:18px;align-items:start;margin:14px 0 6px}
+.qrbox{background:#fff;border:1px solid var(--line);border-radius:12px;min-height:220px;display:flex;align-items:center;justify-content:center;padding:10px}
+.qrbox svg{width:100%;height:auto;max-width:200px}
+.qrhint{color:var(--muted);font-size:12px;text-align:center;padding:8px}
+.pairstate .pstate{font-weight:600;font-size:14px}
+.pcount{color:var(--muted);font-size:12px;margin:4px 0 10px}
+.pactions{display:flex;gap:8px}
+.devhead{font-size:13px;color:var(--muted);font-weight:600;margin:16px 0 8px}
+.devices{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.devices li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.devices li:last-child{border-bottom:0}
+.devices li.revoked{color:var(--muted);background:#fbfcfd}
+.devices .dmain{display:flex;flex-direction:column;gap:2px}
+.devices .dmain small{color:var(--muted);font-size:11px}
+@media (max-width:760px){.pairgrid{grid-template-columns:1fr}}

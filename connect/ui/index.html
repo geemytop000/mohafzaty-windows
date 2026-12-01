@@ -62,6 +62,24 @@
         <div id="as-body" class="as-body"><p class="muted">يُعرض الإعداد من الخادم بعد تسجيل الدخول.</p></div>
       </div>
 
+      <div class="pair" id="pair-card">
+        <h2>ربط جهاز بالـ<span dir="ltr">QR</span></h2>
+        <p class="muted">افتح الشاشة دي على كمبيوتر المحل، وامسح الكود من التطبيق على التليفون. الكود بيشتغل مرة واحدة، وصلاحيته عشر دقايق، وتقدر تلغيه أو تفصل أي جهاز من هنا في أي وقت.</p>
+        <div class="pairgrid">
+          <div class="qrbox" id="qrbox"><div class="qrhint">اضغط «اعرض كود ربط» لعرض الكود هنا</div></div>
+          <div class="pairstate">
+            <div class="pstate" id="pstate">لا يوجد كود نشط</div>
+            <p class="muted" id="pcount"></p>
+            <div class="pactions">
+              <button class="primary" id="pairgen">اعرض كود ربط</button>
+            </div>
+            <p class="hint">الكود بيوصل لجهاز واحد بس. لو ظهر عندك جهاز مش عارفه، افصله فورًا.</p>
+          </div>
+        </div>
+        <h3 class="devhead">الأجهزة المربوطة</h3>
+        <ul class="devices" id="devicelist"><li class="muted">لا يوجد جهاز مربوط بعد.</li></ul>
+      </div>
+
       <div class="privacy">
         <h2>ماذا نقرأ وماذا لا نحفظ</h2>
         <div class="pgrid">
@@ -75,6 +93,7 @@
 </main>
 
 <footer class="foot">نص الرسالة الكامل لا يُحفظ ولا يُرسل ولا يظهر في هذه الشاشة. البيانات هنا اصطناعية بالكامل.</footer>
+<script src="vendor/qrcode.js"></script>
 <script src="data.js"></script>
 <script src="api.js"></script>
 <script src="app.js"></script>

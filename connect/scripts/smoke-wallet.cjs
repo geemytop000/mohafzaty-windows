@@ -106,8 +106,28 @@ const base = url.origin;
    return {afterReject,afterCache,posted:state.txns.filter(t=>t.sourceImportId==='connect:mock-item').length};
   });
   assert.deepEqual(flow,{afterReject:0,afterCache:0,posted:1});
+  const countBeforeSuggestions = await p.evaluate(() => pilotHarness.state.txns.length);
+  await p.evaluate(async () => {
+   const {state,connectAttach}=pilotHarness;
+   state.settings.wallets=[
+    {id:'line-a',phone:'01000002222',label:'خط اختبار أول',openingBalance:0},
+    {id:'line-b',phone:'01100003333',label:'خط اختبار ثانٍ',openingBalance:0},
+    {id:'line-c',phone:'01200004444',label:'خط اختبار ثالث',openingBalance:0},
+    {id:'line-d',phone:'01500004444',label:'خط اختبار رابع',openingBalance:0}
+   ];
+   const items=[['sim1','in','2222'],['sim2','out','3333'],['same_suffix','in','4444'],['no_sim','out',null]]
+    .map(([id,direction,walletLast4])=>({id,status:'Pending Review',
+     summary:{direction,walletLast4,amountMinor:5000,confidenceBand:'review',occurredAt:'2026-12-01T08:00:00Z'}}));
+   connectAttach({subscribe(update){queueMicrotask(()=>update(items,{fromCache:false})); return ()=>{};}});
+  });
+  await p.locator('[data-act="bell"]').click();
+  for (const [id, wallet, type] of [['sim1','line-a','سحب'],['sim2','line-b','ايداع'],['same_suffix','','سحب'],['no_sim','','ايداع']]) {
+   assert.equal(await p.locator('select[data-bind="connect.drafts.'+id+'.walletId"]').inputValue(),wallet);
+   assert.equal(await p.locator('select[data-bind="connect.drafts.'+id+'.type"]').inputValue(),type);
+  }
+  assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),countBeforeSuggestions);
   await p.close();
  }
  await browser.close();
- console.log('Real Chromium 390/1440: guide, legacy recovery, review failure, cached snapshot and sequential repost. Firebase responses mocked.');
+ console.log('Real Chromium 390/1440: guide, legacy recovery, review failure, cached snapshot, sequential repost and wallet suggestions for synthetic SIM hints. Firebase responses mocked.');
 })().catch(e=>{console.error(e);process.exit(1)});

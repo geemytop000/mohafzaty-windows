@@ -67,7 +67,12 @@ test('SIM hint uses the receiving subscription and preserves the review gate and
   const sim = fs.readFileSync(path.join(java, 'SmsLineHint.java'), 'utf8');
   const receiver = fs.readFileSync(path.join(java, 'SmsCaptureReceiver.java'), 'utf8');
   const sink = fs.readFileSync(path.join(java, 'CaptureSink.java'), 'utf8');
-  assert.match(sim, /checkSelfPermission\(\s*Manifest\.permission\.READ_PHONE_NUMBERS\)/);
+  assert.match(sim, /checkSelfPermission\(permission\(\)\)/);
+  assert.match(sim, /SDK_INT >= Build\.VERSION_CODES\.N/);
+  assert.match(sim, /createForSubscriptionId\(subscription\)\.getLine1Number\(\)/);
+  assert.match(sim, /READ_PHONE_NUMBERS : Manifest\.permission\.READ_PHONE_STATE/);
+  const manifest = fs.readFileSync(path.join(ANDROID, 'AndroidManifest.xml'), 'utf8');
+  assert.match(manifest, /READ_PHONE_STATE" android:maxSdkVersion="25"/);
   assert.match(sim, /getPhoneNumber\(subscription\)/);
   assert.doesNotMatch(sim, /getDefaultSubscriptionId|getDefaultSmsSubscriptionId/);
   assert.match(receiver, /SmsLineHint\.lastFour\(context, intent\)/);

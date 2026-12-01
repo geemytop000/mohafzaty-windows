@@ -56,7 +56,7 @@ public class NotificationAccessActivity extends Activity {
                 JSONObject o = new JSONObject(CaptureState.statusJson(NotificationAccessActivity.this));
                 o.put("granted", CaptureState.listenerEnabled(NotificationAccessActivity.this));
                 o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
-                o.put("simSupported", android.os.Build.VERSION.SDK_INT >= 33);
+                o.put("simSupported", SmsLineHint.supported());
                 o.put("simPermission", SmsLineHint.allowed(NotificationAccessActivity.this));
                 o.put("notifyGranted", CaptureNotice.allowed(NotificationAccessActivity.this));
                 o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
@@ -75,8 +75,8 @@ public class NotificationAccessActivity extends Activity {
 
         @JavascriptInterface public void requestSimNumber() {
             runOnUiThread(() -> {
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    requestPermissions(new String[]{android.Manifest.permission.READ_PHONE_NUMBERS}, SIM_NUMBER_REQ);
+                if (SmsLineHint.supported()) {
+                    requestPermissions(new String[]{SmsLineHint.permission()}, SIM_NUMBER_REQ);
                 }
             });
         }

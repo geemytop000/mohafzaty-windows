@@ -79,7 +79,9 @@ public class NotificationAccessActivity extends Activity {
         }
 
         /** Runs the built-in synthetic sample through the on-device parser; the verdict shows in the status. */
-        @JavascriptInterface public void runSelfTest() { ParseBridge.get().selfTest(NotificationAccessActivity.this); }
+        @JavascriptInterface public void runSelfTest() {
+            try { ParseBridge.get().selfTest(NotificationAccessActivity.this); } catch (Throwable ignored) { }
+        }
 
         @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
 

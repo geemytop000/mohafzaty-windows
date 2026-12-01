@@ -3,7 +3,7 @@ package com.mohafzatypro.app;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.Handler;
-import android.os.HandlerThread;
+import android.os.Looper;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -24,8 +24,9 @@ public final class ParseBridge {
     private static ParseBridge instance;
     public static synchronized ParseBridge get() { if (instance == null) instance = new ParseBridge(); return instance; }
 
-    private HandlerThread thread;
     private Handler handler;
+    // Results leave the main thread at once: storing a record or posting a notice never runs on the UI thread.
+    private final java.util.concurrent.ExecutorService results = java.util.concurrent.Executors.newSingleThreadExecutor();
     private WebView web;
     private boolean ready;
     private Context app;
@@ -46,17 +47,19 @@ public final class ParseBridge {
                 Object v = new JSONTokener(value == null ? "null" : value).nextValue();
                 out = v == null ? null : v.toString();
             } catch (Exception ignored) { /* keep the raw value */ }
-            if (cb != null) cb.onResult(out);
+            final String res = out;
+            if (cb != null) results.execute(() -> { try { cb.onResult(res); } catch (Throwable ignored) { } });
         }));
     }
 
     private synchronized void ensure(Context context) {
         if (handler != null) return;
         app = context;
-        thread = new HandlerThread("connect-parse");
-        thread.start();
-        handler = new Handler(thread.getLooper());
+        // A WebView must be created and used on the main (UI) thread: Android's WebView refuses another thread, and a
+        // second thread was the one structural risk in the first version of this bridge. The parse itself takes milliseconds.
+        handler = new Handler(Looper.getMainLooper());
         handler.post(() -> {
+          try {
             WebView w = new WebView(app);
             WebSettings s = w.getSettings();
             s.setJavaScriptEnabled(true);
@@ -75,12 +78,16 @@ public final class ParseBridge {
                 @Override public void onPageFinished(WebView view, String url) {
                     handler.post(() -> {
                         ready = true;
-                        while (!waiting.isEmpty()) waiting.pollFirst().run();
+                        while (!waiting.isEmpty()) { try { waiting.pollFirst().run(); } catch (Throwable t) { CaptureState.recordReject(app, "bridge:run_" + t.getClass().getSimpleName()); } }
                     });
                 }
             });
             w.loadUrl("file:///android_asset/connect/parse.html");
             web = w;
+          } catch (Throwable t) {
+            // No usable WebView on this phone: say so in the status screen instead of crashing the app.
+            CaptureState.recordReject(app, "bridge:webview_" + t.getClass().getSimpleName());
+          }
         });
         // If the page never loads, the queued work is dropped and counted: nothing is retried forever.
         handler.postDelayed(() -> {
@@ -93,6 +100,7 @@ public final class ParseBridge {
      * the verdict (ok or fail plus a reason code). Nothing is counted, queued or sent. Gives up after 12 seconds.
      */
     public void selfTest(final Context context) {
+      try {
         final Context appContext = context.getApplicationContext();
         ensure(appContext);
         final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -110,9 +118,15 @@ public final class ParseBridge {
                 CaptureState.recordSelfTest(appContext, false, "bad_json");
             }
         }));
+      } catch (Throwable t) {
+        try { CaptureState.recordSelfTest(context.getApplicationContext(), false, "crash_" + t.getClass().getSimpleName()); } catch (Throwable ignored) { }
+      }
     }
 
     private void runWhenReady(Runnable r) {
-        handler.post(() -> { if (ready) r.run(); else waiting.add(r); });
+        handler.post(() -> {
+            if (!ready) { waiting.add(r); return; }
+            try { r.run(); } catch (Throwable t) { CaptureState.recordReject(app, "bridge:run_" + t.getClass().getSimpleName()); }
+        });
     }
 }

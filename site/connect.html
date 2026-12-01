@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رسائل المحفظة داخل محفظتي برو | من رسالة إلى قيد مُراجَع</title>
+<meta name="description" content="محفظتي برو يقرأ رسالة التحويل على هاتفك ويعرض ما سيسجّله حقلاً بحقل قبل الحفظ. راجع، صحّح، ثم اعتمد القيد. البيانات الشخصية للمالك والمراجع فقط، والحذف عند الطلب.">
+<link rel="stylesheet" href="assets/connect.css">
+<script>if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add("embed");</script>
+</head>
+<body class="marketing mp">
+
+<a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="assets/brand-64.webp" alt="" width="32" height="32">محفظتي برو</a>
+    <nav class="links" id="primaryLinks" aria-label="التنقل الرئيسي">
+      <a class="hide-m" href="/features">المميزات</a>
+      <a class="hide-m" href="/connect.html" aria-current="page">رسائل المحفظة</a>
+      <a class="hide-m" href="/download.html">تحميل</a>
+      <a class="hide-m" href="/articles/">الأدلة والمقالات</a>
+      <a class="hide-m" href="/login.html">دخول</a>
+      <a class="mp-btn sm desktop-start" href="/register.html">ابدأ مجانًا</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر الفاتح والداكن" title="المظهر">◐</button>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="primaryLinks" aria-label="فتح قائمة التنقل"><span class="menu-icon" aria-hidden="true"></span></button>
+    </div>
+  </div>
+</header>
+
+<main id="main-content" tabindex="-1">
+
+  <!-- ============ 1. the loop, proved on screen ============ -->
+  <section class="mp-hero" id="demo">
+    <div class="wrap mp-hero-copy">
+      <p class="eyebrow">جديد في محفظتي برو · <strong>رسائل المحفظة</strong></p>
+      <h1>كل رسالة محفظة تبقى قيدًا جاهزًا للمراجعة.</h1>
+      <p class="lead">محفظتي برو يقرأ رسالة التحويل على هاتفك، ويعرض لك ما سيسجّله <b>حقلاً بحقل</b> قبل أي حفظ. تراجع، تصحّح، ثم يُسجَّل القيد في دفتر المحل.</p>
+      <div class="mp-cta">
+        <a class="mp-btn" href="/register.html">ابدأ مجانًا</a>
+        <a class="mp-btn alt" href="#conflict">شاهد القرارات الصعبة</a>
+      </div>
+      <p class="mp-honest">الشاشات هنا تعمل فعلاً داخل الصفحة، ببيانات اصطناعية. لا حساب، ولا خادم، ولا نص رسالة حقيقي.</p>
+    </div>
+
+    <div class="wrap">
+      <div class="mp-stage">
+        <div class="mp-app" id="app-inbox">
+          <div class="top">
+            <div class="brand"><span class="logo" aria-hidden="true">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>رسائل المحفظة</small></div></div>
+            <div class="chips">
+              <span class="chip demo">معاينة توضيحية</span>
+              <span class="chip live" id="sync-chip">المزامنة متصلة · 8 رسائل</span>
+            </div>
+          </div>
+          <div class="mp-body">
+            <div class="listpane" id="listpane">
+              <div class="tabs" id="tabs" role="tablist" aria-label="تصفية الرسائل">
+                <button type="button" data-tab="review" class="on" role="tab" aria-selected="true">للمراجعة <b id="c-review">0</b></button>
+                <button type="button" data-tab="conflict" role="tab" aria-selected="false">تعارض <b id="c-conflict">0</b></button>
+                <button type="button" data-tab="all" role="tab" aria-selected="false">الكل <b id="c-all">0</b></button>
+              </div>
+              <ul id="rows" class="rows" aria-label="الرسائل"></ul>
+              <p class="hint">الترتيب بالأحدث. كل صف رسالة واحدة قُرئت على الهاتف.</p>
+            </div>
+            <div class="detailpane" id="detail" aria-live="polite"></div>
+          </div>
+        </div>
+        <p class="mp-figcaption">شاشة المراجعة: كل حقل قبل الحفظ، ومؤشر الثقة، وسبب أي شك.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. the flow ============ -->
+  <section class="mp-flowband">
+    <div class="wrap">
+      <ol class="mp-flow">
+        <li><span class="n">1</span><div><strong>شارك رسالة المحفظة</strong><p>من رسائل هاتفك إلى محفظتي برو، بضغطة مشاركة.</p></div></li>
+        <li><span class="n">2</span><div><strong>تُقرأ على الجهاز</strong><p>المبلغ والنوع والوقت والمرجع تُستخرج محليًا.</p></div></li>
+        <li><span class="n">3</span><div><strong>تراجع وتعتمد</strong><p>ما سيُسجل حقلاً بحقل، وتعديل أي قيمة قبل الحفظ.</p></div></li>
+        <li><span class="n">4</span><div><strong>يُسجَّل في الدفتر</strong><p>قيد واحد واضح، يظهر في الأرصدة والتقرير.</p></div></li>
+      </ol>
+      <p class="mp-flow-note">الالتقاط التلقائي من إشعارات الهاتف شغّال، ويتجاهل رسائل رمز التحقق (OTP). القوالب الحالية: <b>فودافون كاش</b> و<b>e&amp; money</b>، وباقي المزودين قريبًا.</p>
+    </div>
+  </section>
+
+  <!-- ============ 3. conflicts + auto-save ============ -->
+  <section class="mp-split" id="conflict">
+    <div class="wrap mp-split-grid">
+      <div class="mp-split-copy">
+        <p class="eyebrow">التعارض</p>
+        <h2>لما توصل رسالتين لنفس التحويل، القرار لك.</h2>
+        <p>نفس العملية ممكن توصل مرتين: من رسالة، ومن جهاز تاني. محفظتي برو ما يخمّنش وما يحذفش. يعرض الرسالتين جنب بعض، ويعلّم الفرق بالأحمر، ويقول سبب الشك.</p>
+        <p>ولو كل الحقول متطابقة، الفرق بيبان في <b>الجهاز اللي وصلت منه</b> وفي قوة الدليل.</p>
+        <p>تختار: <b>نسخة مكررة تتقفل وتبقى مرتبطة بالأصل</b>، أو اعتماد عادي. مفيش حذف، ومفيش سجل يختفي.</p>
+        <div class="mp-mini">
+          <h3>والحفظ التلقائي؟ مقفول افتراضيًا.</h3>
+          <p>لو فتحته، كل سجل يمر على شروط قبل ما يُحفظ: قالب معروف، ثقة عالية، مبلغ تحت السقف، رقم اتعاملت معاه قبل كده، وسقف يومي للعدد والمبلغ. أي شرط يفشل يرجع للمراجعة والسبب مكتوب في الشاشة.</p>
+        </div>
+      </div>
+      <div class="mp-split-visual">
+        <div class="mp-app mp-app--solo" id="app-conflict"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. privacy ============ -->
+  <section class="mp-split mp-split--alt" id="privacy">
+    <div class="wrap mp-split-grid reverse">
+      <div class="mp-split-copy">
+        <p class="eyebrow">الخصوصية</p>
+        <h2>من يرى ماذا، مكتوب في الشاشة نفسها.</h2>
+        <p>اسم المرسل ورقمه الكامل والرقم المرجعي في كتلة شخصية منفصلة، يشوفها <b>المالك والمراجع</b> فقط. الموظف ما يشوفهاش.</p>
+        <p>بدّل بين النظرتين وشوف الفرق بنفسك.</p>
+      </div>
+      <div class="mp-split-visual">
+        <div class="mp-app mp-app--solo" id="app-privacy"></div>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="mp-grid3 mp-grid3--wide">
+        <div><h3>مدة الاحتفاظ</h3><ul><li>سجلات رسائل المحفظة تُحفظ <b>30 يومًا</b></li></ul></div>
+        <div><h3>للمالك والمراجع فقط</h3><ul><li>اسم المرسل</li><li>رقم الهاتف كاملًا</li><li>الرقم المرجعي</li></ul></div>
+        <div><h3>الحذف عند الطلب</h3><ul><li>تطلب الحذف، فتُحذف بياناتك</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5. setup ============ -->
+  <section class="mp-setup" id="setup">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">الإعداد</p>
+        <h2>أربع خطوات، وتنتهي بتجربة حقيقية.</h2>
+        <p class="lead">حوّل لنفسك جنيه واحد، وشوف المعاينة قبل ما تحفظ أي شيء. لو ظبط، ابدأ من بكرة.</p>
+      </div>
+      <div class="mp-setup-grid">
+        <ol class="steps" id="setupSteps">
+          <li class="done"><span class="n">1</span><div><strong>المحل</strong><p>اسم المحل ونشاطه.</p></div><span class="state">تم</span></li>
+          <li class="done"><span class="n">2</span><div><strong>تأكيد المالك</strong><p>رقم الهاتف المسجل، ثم رمز تحقق.</p></div><span class="state">تم</span></li>
+          <li class="cur"><span class="n">3</span><div><strong>ربط الهاتف</strong><p>رمز QR من حساب المالك لربط الهاتف. الخطوة دي قيد التجهيز.</p></div><span class="state">قيد التجهيز</span></li>
+          <li><span class="n">4</span><div><strong>اختبار ذاتي</strong><p>تحويل جنيه لنفسك، ومعاينة قبل أي حفظ.</p></div><span class="state">التالي</span></li>
+        </ol>
+        <div class="mp-selftest">
+          <div class="selftest">
+            <h3>الاختبار الذاتي</h3>
+            <p class="muted">أرسل تحويلًا حقيقيًا بقيمة <span dir="ltr">1.00</span> جنيه إلى رقمك. نعرض ما سنسجله، ولن نحفظ شيئًا قبل موافقتك.</p>
+            <div class="st-card">
+              <div class="st-row"><span>المزود</span><b>فودافون كاش</b></div>
+              <div class="st-row"><span>النوع</span><b>استلام</b></div>
+              <div class="st-row"><span>المبلغ</span><b><span dir="ltr">1.00</span> جنيه</b></div>
+              <div class="st-row"><span>المرجع</span><b class="masked" dir="ltr">•••• 4471</b></div>
+              <div class="st-row"><span>الثقة</span><b class="ok">عالية <span dir="ltr">96</span></b></div>
+            </div>
+            <div class="st-actions">
+              <button class="primary" type="button" data-toast="معاينة فقط: في البرنامج تُحفظ كقالب للمحل.">احفظ هذا كنموذج للمحل</button>
+              <button class="ghost" type="button" data-toast="تمام. نستنى أول رسالة حقيقية.">لم يصل شيء بعد</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6. limits ============ -->
+  <section class="mp-limits">
+    <div class="wrap">
+      <h2>وثلاث حاجات صغيرة، مكتوبة بصراحة</h2>
+      <div class="mp-grid3">
+        <div class="card"><h3>مفيش اتصال بمقدم الخدمة</h3><p>البرنامج ما يتصلش بأنظمة فودافون أو غيرها، وما يقرأش عدّاد الخط. القيود والحدود من اللي تسجله أنت.</p></div>
+        <div class="card"><h3>شاشة المراجعة ما تلمسش الأرصدة</h3><p>المراجعة تعتمد السجل فقط. ربط السجل بقيد محاسبي خطوة منفصلة تحتاج موافقة مستقلة.</p></div>
+        <div class="card"><h3>المعاينة دي اصطناعية</h3><p>كل الأرقام في الصفحة دي تجريبية، ومبنية على رسائل اصطناعية. مفيش بيانات عميل حقيقي.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-band">
+    <div class="wrap">
+      <h2>خلّي أول رسالة تبقى أول قيد مرتب.</h2>
+      <p>التسجيل والاستخدام مجانيان، بدون اشتراك وبدون رسوم.</p>
+      <a class="mp-btn" href="/register.html">أنشئ حسابك مجانًا</a>
+      <a class="mp-btn alt" href="/download.html">طريقة التحميل</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© محفظتي برو — جميع الحقوق محفوظة</div>
+    <div><a href="/features">المميزات</a> · <a href="/connect.html">رسائل المحفظة</a> · <a href="/articles/">الأدلة والمقالات</a> · <a href="/privacy.html">سياسة الخصوصية</a> · <a href="/terms.html">شروط الاستخدام</a></div>
+  </div>
+</footer>
+
+<div class="mp-toast" id="toast" role="status" aria-live="polite"></div>
+
+<noscript><p class="mp-noscript">الشاشات التفاعلية تحتاج JavaScript. الصفحة نفسها تُقرأ من غيرها.</p></noscript>
+
+<script src="assets/demo-data.js"></script>
+<script src="assets/connect.js"></script>
+</body>
+</html>

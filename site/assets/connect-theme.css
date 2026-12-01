@@ -1,0 +1,84 @@
+/* ============================================================================
+   محفظتي برو — the one token file.
+   Source of truth: connect/ui/theme.css on feature/wallet-pro-connect-pilot-v2.
+   This is that file with three deliberate edits, and nothing else:
+     1. --accent / --accent-soft now carry the site's brand green (was #0e7c66),
+        so the app screens inside the marketing pages are the same green as the
+        buttons next to them.
+     2. Type starts at the site's self-hosted Tajawal, so the product and the
+        page share one voice instead of two.
+     3. Dark values, because the site ships a dark theme and the product surface
+        used to have none (it would have gone white-on-white in dark mode).
+   Everything else (spacing, radii, pill/kv/button components) is unchanged, so
+   the Android copy produced by connect/build-android-assets.js stays identical.
+   ========================================================================== */
+:root{
+  --bg:#f4f6f8; --card:#ffffff; --ink:#152029; --muted:#6b7a86; --line:#e3e8ec;
+  --accent:#186044; --accent-soft:#e4f3e9; --warn:#b26a00; --warn-soft:#fdf1de;
+  --danger:#b3261e; --danger-soft:#fbeae9; --ok:#1b7a43; --ok-soft:#e7f4ec;
+  --radius:14px; --shadow:0 1px 2px rgba(16,32,40,.06),0 8px 24px rgba(16,32,40,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink); font-size:15px; line-height:1.55;
+  font-family:"Tajawal Local",Tajawal,"Segoe UI","Noto Kufi Arabic",Tahoma,system-ui,-apple-system,sans-serif;
+}
+button{font:inherit;cursor:pointer}
+/* top bar with brand, as in the web app */
+.top{
+  display:flex;align-items:center;gap:16px;padding:12px 20px;background:var(--card);
+  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{
+  width:34px;height:34px;border-radius:10px;background:var(--accent);color:#fff;display:grid;place-items:center;
+  font-weight:700;font-size:18px
+}
+.brandtext{display:flex;flex-direction:column;line-height:1.15}
+.brandtext strong{font-size:15px}
+.brandtext small{color:var(--muted);font-size:11px;letter-spacing:.04em}
+.chips{display:flex;gap:8px;margin-inline-start:auto}
+.chip{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:#fafbfc}
+.chip.live{color:var(--ok);background:var(--ok-soft);border-color:#cfe7d8}
+.chip.demo{color:var(--warn);background:var(--warn-soft);border-color:#f0dcbb}
+/* cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+/* pills */
+.pill{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:#fafbfc;white-space:nowrap}
+.pill.high{color:var(--ok);background:var(--ok-soft);border-color:#cfe7d8}
+.pill.review{color:var(--warn);background:var(--warn-soft);border-color:#f0dcbb}
+.pill.low,.pill.Conflict{color:var(--danger);background:var(--danger-soft);border-color:#f2cdca}
+.pill.Reviewed{color:var(--ok);background:var(--ok-soft);border-color:#cfe7d8}
+.pill.New{color:var(--accent);background:var(--accent-soft);border-color:#cfe7e2}
+.pill.auto{background:#ecfdf3;color:#067647;border-color:#abefc6}
+/* key-value rows (status and field lists) */
+.kv{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.kv .row{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13px;background:var(--card)}
+.kv .row:last-child{border-bottom:0}
+.kv .row span{color:var(--muted)}
+.kv .row b{font-weight:600}
+.kv .row b.ok{color:var(--ok)}
+.kv .row b.bad{color:var(--danger)}
+.kv .row b.warn{color:var(--warn)}
+.kv .row.private{background:#fcfaf4}
+/* buttons */
+.btn{font:inherit;border-radius:10px;padding:11px 16px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.ghost{color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+/* footer note */
+.foot{padding:14px 20px 28px;color:var(--muted);font-size:12px;text-align:center}
+
+/* --- dark values for the product surface (edit 3) --- */
+[data-theme="dark"]{
+  --bg:#16211c; --card:#1d2e25; --ink:#eef7ef; --muted:#a9bfb2; --line:#33473c;
+  --accent:#9ae2b9; --accent-soft:#22402f; --warn:#e2b264; --warn-soft:#3a2d17;
+  --danger:#f0a49e; --danger-soft:#3c1f1d; --ok:#7fdc9f; --ok-soft:#1e3a2a;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+}
+[data-theme="dark"] .chip{background:#1b2a22}
+[data-theme="dark"] .pill{background:#1b2a22}
+[data-theme="dark"] .kv .row.private{background:#2a2a1f}
+[data-theme="dark"] .pill.auto{background:#1e3a2a;color:#7fdc9f;border-color:#2f5c41}
+[data-theme="dark"] .btn.primary{color:#0d1f16}

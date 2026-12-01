@@ -1,0 +1,150 @@
+'use strict';
+const test = require('node:test'); const assert = require('node:assert');
+const crypto = require('crypto'); const fs = require('fs'); const path = require('path');
+const { normalizeDigits, amountToMinor } = require('../src/digits');
+const { isSensitive } = require('../src/redact');
+const { patternIsSafe, validatePack } = require('../src/rules');
+const { signPack, verifyPack, PackManager } = require('../src/pack');
+const { parseMessage } = require('../src/parse');
+const { Inbox, Denied } = require('../src/inbox');
+const { Flags } = require('../src/flags');
+const { SyncQueue } = require('../src/syncQueue');
+
+const raw = JSON.parse(fs.readFileSync(path.join(__dirname, '../rules/synthetic-test-pack.json'), 'utf8'));
+delete raw._note;
+const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519'); // throwaway test key, never saved
+const other = crypto.generateKeyPairSync('ed25519');
+const salt = 'test-org-salt';
+const parse = (t, p = raw) => parseMessage(t, p, { receivedAt: '2026-12-01T10:00:00+02:00', orgSalt: salt });
+
+test('digits: Arabic/Persian/English numerals and amount formats become integer piastres', () => {
+  assert.equal(normalizeDigits('١٢٣٤٫٥٠'), '1234.50'); assert.equal(normalizeDigits('۱۲۳'), '123');
+  const cases = { '1,234.50': 123450, '1.234,50': 123450, '١٢٣٤٫٥٠': 123450, '1234': 123400, '1,234': 123400, '0.10': 10, '0.1': 10, '1,234,567.89': 123456789, '19.99': 1999 };
+  for (const [k, v] of Object.entries(cases)) assert.equal(amountToMinor(k), v, k);
+  for (const bad of ['', 'abc', '12.', '1.2345', '-5']) assert.equal(amountToMinor(bad), null, bad);
+  assert.equal(amountToMinor('0.1') + amountToMinor('0.2'), 30); // no float drift
+});
+test('redaction: OTP, PIN and password messages are blocked before parsing', () => {
+  for (const t of ['Your OTP is 123456', 'كود التحقق ١٢٣٤٥٦', 'الرقم السري الخاص بك 1234', 'your PIN 9999', 'رمز التفعيل 5555'])
+    assert.equal(parse(t).status, 'blocked', t);
+  assert.equal(isSensitive('استلمت 100 جنيه'), false);
+});
+const RECV = 'استلمت ١٢٣٤٫٥٠ جنيه من ٠١٠١٢٣٤٥٦٧٨ بنجاح رصيدك الحالي كذا رقم العملية 9988776 بتاريخ ٠١/١٢/٢٠٢٦ ١٤:٣٠';
+test('parse: synthetic templates give correct fields, no raw text in the summary', () => {
+  const r = parse(RECV); assert.equal(r.status, 'parsed'); const s = r.summary;
+  assert.equal(s.provider, 'vodafone_cash'); assert.equal(s.kind, 'receive'); assert.equal(s.direction, 'in');
+  assert.equal(s.amountMinor, 123450); assert.equal(s.walletLast4, '5678'); assert.equal(s.occurredAt, '2026-12-01T14:30:00+02:00');
+  assert.ok(s.confidence >= 90 && s.confidenceBand === 'high'); assert.ok(s.refHash && s.refHash.length === 32);
+  const dump = JSON.stringify(r); for (const leak of ['9988776', '01012345678', 'استلمت', 'رصيدك']) assert.ok(!dump.includes(leak), 'leak ' + leak);
+  const send = parse('تم تحويل 200 جنيه الى 01099998888 مع رسوم 5.50 رقم العملية 1122 بتاريخ 2/12/2026 9:05');
+  assert.equal(send.summary.kind, 'send'); assert.equal(send.summary.feeMinor, 550); assert.equal(send.summary.direction, 'out');
+  assert.equal(parse('Withdrawal of EGP 500 completed. Ref 77. 3/12/2026 10:00').summary.kind, 'withdraw');
+  assert.equal(parse('Refund of EGP 20.5 received. Ref 78').summary.kind, 'refund');
+});
+test('parse: unknown, empty and oversized messages are not guessed', () => {
+  assert.equal(parse('hello there').status, 'unknown'); assert.equal(parse('').status, 'unknown');
+  assert.equal(parse('x'.repeat(1001)).reason, 'too_long');
+  assert.equal(parse('استلمت 0 جنيه من 01012345678 رقم العملية 1 1/1/2026 10:00').status, 'unknown');
+});
+test('refHash is salted per organisation', () => {
+  const a = parseMessage(RECV, raw, { receivedAt: 'x', orgSalt: 'A' }).summary.refHash, b = parseMessage(RECV, raw, { receivedAt: 'x', orgSalt: 'B' }).summary.refHash;
+  assert.notEqual(a, b);
+});
+test('rule safety: ReDoS shapes, backrefs, bad kinds and oversize patterns are rejected', () => {
+  for (const bad of ['(a+)+$', '(.*)*x', '(\\d+)*', '(a)\\1', '(?=x)y', 'a'.repeat(301), '(', ''])
+    assert.equal(patternIsSafe(bad), false, bad);
+  assert.equal(patternIsSafe('Ref (\\d+)'), true);
+  assert.ok(validatePack(Object.assign({}, raw, { rules: [Object.assign({}, raw.rules[0], { kind: 'exec' })] })).length);
+  assert.ok(validatePack(Object.assign({}, raw, { engineMin: 2, engineMax: 3 })).includes('engine_incompatible'));
+  assert.deepEqual(validatePack(raw), []);
+});
+test('signed packs: valid accepted; unsigned, tampered, wrong-key and invalid rejected; last valid kept; rollback', () => {
+  const env1 = signPack(raw, privateKey); assert.ok(verifyPack(env1, publicKey).ok);
+  assert.deepEqual(verifyPack({ pack: raw }, publicKey).errors, ['unsigned']);
+  const tampered = JSON.parse(JSON.stringify(env1)); tampered.pack.rules[0].baseConfidence = 99; assert.ok(!verifyPack(tampered, publicKey).ok);
+  const t2 = JSON.parse(JSON.stringify(env1)); t2.pack.rules[0].baseConfidence = 99; t2.digest = signPack(t2.pack, other.privateKey).digest;
+  assert.deepEqual(verifyPack(t2, publicKey).errors, ['bad_signature']);
+  assert.deepEqual(verifyPack(signPack(raw, other.privateKey), publicKey).errors, ['bad_signature']);
+  const bad = signPack(Object.assign({}, raw, { version: 2, rules: [Object.assign({}, raw.rules[0], { pattern: '(a+)+' })] }), privateKey);
+  const m = new PackManager(publicKey); assert.ok(m.install(env1).ok); assert.equal(m.current.version, 1);
+  assert.ok(!m.install(bad).ok); assert.equal(m.current.version, 1); // bad update keeps last valid
+  assert.deepEqual(m.install(env1).errors, ['not_newer']);
+  assert.ok(m.install(signPack(Object.assign({}, raw, { version: 2 }), privateKey)).ok); assert.equal(m.current.version, 2);
+  assert.ok(m.rollback()); assert.equal(m.current.version, 1); assert.ok(!m.rollback());
+});
+// ---- Inbox: two synthetic orgs and roles ----
+const MEM = { 'o1:A': 'owner', 'o1:rev1': 'reviewer', 'o1:rev2': 'reviewer', 'o1:staff': 'staff', 'o2:B': 'owner' };
+const mk = (flagOrgs = ['A', 'B']) => new Inbox({ membership: (uid, org) => MEM[uid + ':' + org] ? MEM[uid + ':' + org] : (MEM[org + ':' + uid] || null), flags: new Flags({ orgs: flagOrgs }) });
+// membership helper keyed (uid, org): uid 'o1' belongs to org 'A'? keep it explicit:
+const MEMBERS = { A: { owner1: 'owner', rev1: 'reviewer', rev2: 'reviewer', staff1: 'staff' }, B: { ownerB: 'owner' } };
+const mkInbox = (orgs = ['A', 'B']) => new Inbox({ membership: (u, o) => (MEMBERS[o] || {})[u] || null, flags: new Flags({ orgs }) });
+const sum = (over = {}) => Object.assign({ provider: 'vodafone_cash', kind: 'receive', direction: 'in', amountMinor: 5000, currency: 'EGP', walletLast4: '1111', occurredAt: '2026-12-01T10:00:00+02:00', receivedAt: 'r', confidence: 95, ruleVersion: 1, refHash: null }, over);
+
+test('inbox: feature flag default off, then on for test org only', async () => {
+  const ib = mkInbox([]); await assert.rejects(ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: 'k', summary: sum() }), { code: 'feature_disabled' });
+  const ib2 = mkInbox(['A']); await ib2.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: 'k', summary: sum() });
+  await assert.rejects(ib2.submit({ uid: 'ownerB', orgId: 'B', idempotencyKey: 'k', summary: sum() }), { code: 'feature_disabled' });
+  const f = new Flags({ orgs: ['A'] }); f.kill = true; assert.equal(f.connectEnabled('A'), false);
+});
+test('inbox: idempotency (concurrent resend, reload, retry) makes exactly one item', async () => {
+  const ib = mkInbox(); const call = () => ib.submit({ uid: 'owner1', orgId: 'A', deviceId: 'd1', idempotencyKey: 'same', summary: sum({ refHash: 'r1' }) });
+  const rs = await Promise.all(Array.from({ length: 20 }, call));
+  assert.equal(new Set(rs.map(r => r.id)).size, 1); assert.equal(rs.filter(r => !r.duplicate).length, 1);
+  assert.equal(ib.list({ uid: 'owner1', orgId: 'A' }).total, 1);
+  assert.equal((await call()).duplicate, 'same_request');
+});
+test('inbox: same reference from another device is a Conflict, not dropped; similar independent txs are kept', async () => {
+  const ib = mkInbox();
+  const a = await ib.submit({ uid: 'owner1', orgId: 'A', deviceId: 'd1', idempotencyKey: '1', summary: sum({ refHash: 'R' }) });
+  const b = await ib.submit({ uid: 'owner1', orgId: 'A', deviceId: 'd2', idempotencyKey: '2', summary: sum({ refHash: 'R' }) });
+  assert.equal(b.status, 'Conflict'); assert.equal(b.conflict.reason, 'same_reference'); assert.equal(b.conflict.with, a.id);
+  const c = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: '3', summary: sum({ refHash: 'R2' }) }); assert.equal(c.status, 'Pending Review'); // same amount+time, different ref: independent
+  const d = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: '4', summary: sum({ refHash: null }) });
+  const e = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: '5', summary: sum({ refHash: null }) });
+  assert.equal(e.status, 'Conflict'); assert.equal(e.conflict.reason, 'possible_duplicate'); assert.equal(ib.list({ uid: 'owner1', orgId: 'A' }).total, 5);
+});
+test('inbox: late message with older occurredAt is accepted as its own item', async () => {
+  const ib = mkInbox(); await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: '1', summary: sum({ refHash: 'X', receivedAt: '2026-12-01T10:00:00+02:00' }) });
+  const late = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: '2', summary: sum({ refHash: 'Y', occurredAt: '2026-11-30T09:00:00+02:00', receivedAt: '2026-12-01T12:00:00+02:00' }) });
+  assert.equal(late.status, 'Pending Review');
+});
+test('inbox: tenant isolation, roles, raw text and unapproved states', async () => {
+  const ib = mkInbox(); const a = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: '1', summary: sum() });
+  await assert.rejects(async () => ib.list({ uid: 'ownerB', orgId: 'A' }), { code: 'not_a_member' }); // read other org
+  await assert.rejects(ib.submit({ uid: 'ownerB', orgId: 'A', idempotencyKey: 'z', summary: sum() }), { code: 'not_a_member' }); // write other org
+  await assert.rejects(ib.decide({ uid: 'ownerB', orgId: 'B', id: a.id, expectedVersion: 1, decision: 'review' }), { code: 'not_found' }); // id from other org looks absent
+  await assert.rejects(ib.decide({ uid: 'ownerB', orgId: 'A', id: a.id, expectedVersion: 1, decision: 'review' }), { code: 'not_a_member' });
+  await assert.rejects(ib.decide({ uid: 'staff1', orgId: 'A', id: a.id, expectedVersion: 1, decision: 'review' }), { code: 'role_cannot_review' });
+  await assert.rejects(ib.decide({ uid: 'stranger', orgId: 'A', id: a.id, expectedVersion: 1, decision: 'review' }), { code: 'not_a_member' });
+  await assert.rejects(ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: 'raw', summary: sum({ rawText: 'secret' }) }), { code: 'raw_text_not_allowed' });
+  for (const st of ['Approved', 'Posted', 'Reversed']) await assert.rejects(ib.decide({ uid: 'owner1', orgId: 'A', id: a.id, expectedVersion: 1, decision: st }), { code: 'phase_not_approved' });
+  assert.equal(ib.list({ uid: 'ownerB', orgId: 'B' }).total, 0);
+});
+test('inbox: review decisions persist, two reviewers conflict via version, match stores only a reference', async () => {
+  const ib = mkInbox(); const a = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: '1', summary: sum() });
+  const ledger = Object.freeze({ balance: 1000, profit: 50 }); const before = JSON.stringify(ledger);
+  const [r1, r2] = await Promise.allSettled([
+    ib.decide({ uid: 'rev1', orgId: 'A', id: a.id, expectedVersion: 1, decision: 'review' }),
+    ib.decide({ uid: 'rev2', orgId: 'A', id: a.id, expectedVersion: 1, decision: 'reject' })]);
+  assert.equal([r1, r2].filter(r => r.status === 'fulfilled').length, 1); assert.equal([r1, r2].find(r => r.status === 'rejected').reason.code, 'version_conflict');
+  const row = ib.list({ uid: 'owner1', orgId: 'A' }).rows[0]; assert.equal(row.version, 2); assert.equal(row.decisions.length, 1);
+  await assert.rejects(ib.decide({ uid: 'owner1', orgId: 'A', id: a.id, expectedVersion: 2, decision: 'match' }), { code: 'matched_op_required' });
+  assert.equal((await ib.decide({ uid: 'owner1', orgId: 'A', id: a.id, expectedVersion: 2, decision: 'match', matchedOpId: 'op-77' })).status, 'Matched');
+  assert.equal(JSON.stringify(ledger), before); // Connect has no ledger access
+  assert.ok(ib.audit.length >= 3);
+});
+test('inbox source has no ledger imports or writes', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/inbox.js'), 'utf8');
+  assert.ok(!/require\((?!['"](crypto)['"])/.test(src)); assert.ok(!/balance|journal|commission/i.test(src.replace(/\/\/.*$/gm, '')));
+});
+// ---- Sync queue ----
+test('sync queue: offline retry with backoff+jitter, recovery, no duplicates, no raw text, bounded, no silent loss', async () => {
+  let t = 0, online = false; const delivered = []; const drops = [];
+  const q = new SyncQueue({ now: () => t, random: () => 0.5, maxItems: 3, retentionMs: 500000, send: async (k) => { if (!online) throw new Error('offline'); delivered.push(k); }, onDrop: (k, why) => drops.push([k, why]) });
+  assert.equal(q.enqueue('a', sum()), 'queued'); assert.equal(q.enqueue('a', sum()), 'already_queued'); q.enqueue('b', sum()); q.enqueue('c', sum());
+  assert.equal(q.enqueue('d', sum()), 'queue_full'); assert.throws(() => q.enqueue('e', { rawText: 'x' }));
+  await q.flush(); assert.equal(q.q[0].tries, 1); const d1 = q.q[0].next - t; t += 1; await q.flush(); assert.equal(q.q[0].tries, 1); // not retried early
+  assert.ok(q.delay(1) < q.delay(3)); assert.ok(q.delay(30) <= 300000); assert.ok(d1 > 0);
+  online = true; t += 400000; const r = await q.flush(); assert.equal(r.pending, 0); assert.deepEqual(delivered.sort(), ['a', 'b', 'c']);
+  online = false; q.enqueue('x', sum()); t += 600000; await q.flush(); assert.deepEqual(drops, [['x', 'expired']]); assert.equal(q.dropped, 1);
+});

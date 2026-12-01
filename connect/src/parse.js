@@ -1,0 +1,50 @@
+'use strict';
+const crypto = require('crypto');
+const { normalizeDigits, amountToMinor } = require('./digits');
+const { isSensitive } = require('./redact');
+const { LIMITS } = require('./rules');
+const compiled = new WeakMap();
+function compile(pack) {
+  if (!compiled.has(pack)) compiled.set(pack, pack.rules.map(r => ({ r, re: new RegExp(r.pattern, 'u') })));
+  return compiled.get(pack);
+}
+const CAIRO_OFFSET = '+02:00'; // Egypt has used DST since 2023; the fixed offset is a known simplification, see docs.
+function toIso(date, time) {
+  if (!date) return null;
+  const m = normalizeDigits(date).match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);
+  if (!m) return null;
+  let [_, d, mo, y] = m; if (y.length === 2) y = '20' + y;
+  const t = time ? normalizeDigits(time).match(/^(\d{1,2}):(\d{2})/) : null;
+  const p = n => String(n).padStart(2, '0');
+  return `${y}-${p(mo)}-${p(d)}T${t ? p(t[1]) + ':' + t[2] : '00:00'}:00${CAIRO_OFFSET}`;
+}
+const last4 = s => { const d = normalizeDigits(s || '').replace(/\D/g, ''); return d.length >= 4 ? d.slice(-4) : null; };
+// refHash: salted per organisation so the raw reference number is never stored or logged.
+function refHash(ref, salt) { return ref ? crypto.createHmac('sha256', salt).update(normalizeDigits(ref).replace(/\s/g, '')).digest('hex').slice(0, 32) : null; }
+
+// Returns { status: 'blocked'|'unknown'|'parsed', summary? }. The raw text is never returned or stored.
+function parseMessage(text, pack, { receivedAt, orgSalt }) {
+  if (typeof text !== 'string' || !text.trim()) return { status: 'unknown', reason: 'empty' };
+  if (text.length > LIMITS.maxInput) return { status: 'unknown', reason: 'too_long' };
+  if (isSensitive(text)) return { status: 'blocked', reason: 'sensitive' };
+  const t = normalizeDigits(text).replace(/\s+/g, ' ').trim();
+  for (const { r, re } of compile(pack)) {
+    const m = t.match(re); if (!m) continue;
+    const g = {}; for (const [k, i] of Object.entries(r.groups)) g[k] = m[i];
+    const amountMinor = amountToMinor(g.amount || '');
+    if (amountMinor === null || amountMinor <= 0) continue;
+    const feeMinor = g.fee ? amountToMinor(g.fee) : null;
+    const occurredAt = toIso(g.date, g.time);
+    let conf = r.baseConfidence || 70;
+    if (occurredAt) conf += 10; if (g.ref) conf += 10; if (g.wallet) conf += 5;
+    if (!occurredAt) conf -= 10;
+    conf = Math.max(0, Math.min(100, conf));
+    return { status: 'parsed', summary: {
+      provider: r.provider, kind: r.kind, direction: r.direction, // direction (money flow) is separate from any accounting category
+      amountMinor, feeMinor, currency: 'EGP', walletLast4: last4(g.wallet),
+      occurredAt, receivedAt, confidence: conf, confidenceBand: conf >= 90 ? 'high' : conf >= 60 ? 'review' : 'low',
+      ruleId: r.id, ruleVersion: pack.version, refHash: refHash(g.ref, orgSalt) } };
+  }
+  return { status: 'unknown', reason: 'no_template' };
+}
+module.exports = { parseMessage, refHash };

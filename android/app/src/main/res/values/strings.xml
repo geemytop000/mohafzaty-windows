@@ -3,7 +3,7 @@
     <string name="app_name">محفظتي برو</string>
     <string name="connect_saved">تم الحفظ في الطابور، وسيظهر في صندوق الوارد بعد المزامنة</string>
     <string name="connect_save_failed">تعذر الحفظ. لم يُحفظ شيء</string>
-    <string name="connect_capture_label">محفظتي برو · الاستقبال التلقائي</string>
+    <string name="connect_capture_label">إذونات محفظتي برو</string>
     <string name="connect_capture_service_label">الاستقبال التلقائي للرسائل</string>
     <string name="connect_capture_settings_failed">تعذر فتح إعدادات الوصول</string>
     <string name="connect_duplicate">الرسالة دي محفوظة قبل كده، مفيش نسخة تانية</string>

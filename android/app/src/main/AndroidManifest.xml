@@ -49,7 +49,8 @@
         <activity
             android:name=".NotificationAccessActivity"
             android:exported="true"
-            android:label="@string/connect_capture_label">
+            android:label="@string/connect_capture_label"
+            android:icon="@mipmap/ic_launcher_capture">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

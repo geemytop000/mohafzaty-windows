@@ -576,7 +576,9 @@ public final class ConnectClient {
                 try { left = PendingStore.list(app).size(); } catch (Throwable ignored) { }
                 app.getSharedPreferences("connect-sync", Context.MODE_PRIVATE).edit()
                         .putBoolean("running", false).putLong("at", System.currentTimeMillis())
-                        .putInt("sent", sent).putInt("left", left).putString("reason", reason).apply();
+                                                .putInt("sent", sent).putInt("left", left).putString("reason", reason).apply();
+                if (sent > 0) app.getSharedPreferences("connect-sync", Context.MODE_PRIVATE).edit()
+                        .putLong("lastSuccessAt", System.currentTimeMillis()).apply();
                 // one quiet notice when records have been stuck for too long, at most once a day
                 if (left > 0 && !reason.isEmpty()) CaptureNotice.syncStuck(app, left);
                 syncLock.set(false);
@@ -594,6 +596,7 @@ public final class ConnectClient {
         JSONObject o = new JSONObject();
         try {
             o.put("running", syncLock.get()).put("at", sp.getLong("at", 0)).put("sent", sp.getInt("sent", 0))
+                    .put("lastSuccessAt", sp.getLong("lastSuccessAt", 0))
                     .put("left", sp.getInt("left", 0)).put("reason", sp.getString("reason", ""));
         } catch (Exception ignored) { }
         return o;

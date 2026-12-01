@@ -106,5 +106,23 @@ const PROVIDER_HINTS = [
 function providerFromText(text) { for (const p of PROVIDER_HINTS) if (p.re.test(text)) return p.provider; return null; }
 function providerFromSender(sender) { return sender ? providerFromText(String(sender)) : null; }
 
+
+// Scam signals. These never change what is extracted and never block a message on their own: they force a
+// record to a human review even when the read is confident. Codes only, never text.
+const LINK = /(?:https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|me|ly|app|info|xyz|shop|link|top)\b)/i;
+const CLICK = /(?:اضغط|اضغطي|اضغطوا|ادخل|دخول|سجل|سجّل|فعّل|فعل|استلم|اقبل|click|verify|login|log\s*in|sign\s*in|claim|confirm)/i;
+const ASKS_DATA = /(?:بياناتك|بيانات\s*البطاقة|رقم\s*البطاقة|كلمة\s*السر|كلمة\s*المرور|الرقم\s*السري|رمز\s*التحقق|كود\s*التحقق|الرقم\s*القومي|\botp\b|password|card\s*number|\bcvv\b|\bpin\b)/i;
+const PRIZE = /(?:مبروك|جائزة|فزت|كسبت|هدية|قسيمة|كاش\s*باك|cashback|coupon|prize|winner|reward|استرداد\s*مبلغ|refund\s*your)/i;
+const URGENT = /(?:خلال\s*24|فورًا|فورا|بسرعة|آخر\s*فرصة|سيتم\s*(?:إغلاق|ايقاف|إيقاف)|\burgent\b|immediately|within\s*24)/i;
+function scamSignals(text) {
+  const out = [];
+  const link = LINK.test(text), click = CLICK.test(text), data = ASKS_DATA.test(text), urgent = URGENT.test(text);
+  if (link && click) out.push('link_with_click');
+  if (data) out.push('asks_for_credentials');
+  if (PRIZE.test(text) && (link || click || urgent)) out.push('prize_bait');
+  if (urgent && (link || data)) out.push('urgency_pressure');
+  return out;
+}
+
 module.exports = { normalizeText, amounts, promoMask, masked, verbs, phones, labeledPhone, refNumber, amountAfterLabel,
-  dateTime, nameAfterLabel, providerFromText, providerFromSender, WALLET_LABELS, COUNTERPARTY_LABELS, BALANCE_LABEL, FEE_LABEL };
+  dateTime, nameAfterLabel, providerFromText, providerFromSender, scamSignals, WALLET_LABELS, COUNTERPARTY_LABELS, BALANCE_LABEL, FEE_LABEL };

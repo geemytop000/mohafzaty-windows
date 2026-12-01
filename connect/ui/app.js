@@ -8,6 +8,25 @@ const KINDS = { receive: 'استلام', send: 'تحويل صادر', withdraw: 
 const DIRS = { in: 'وارد', out: 'صادر', none: 'غير محدد' };
 const BANDS = { high: 'ثقة عالية', review: 'للمراجعة', low: 'ثقة منخفضة' };
 const STATUS = { New: 'جديد', 'Pending Review': 'للمراجعة', Conflict: 'تعارض', Reviewed: 'تمت مراجعته', Matched: 'مربوط', Rejected: 'مرفوض' };
+// Why a record was not saved automatically, in the owner's words. The gate name comes from the engine.
+const AUTO_GATES = {
+  setting_disabled: 'الحفظ التلقائي مقفول لهذا المحل',
+  org_flag_off: 'الخاصية غير مفعّلة للمحل',
+  conflict: 'تعارض مع رسالة أخرى',
+  no_summary: 'لا يوجد ملخص',
+  tolerant_rule: 'قراءة بلا قالب معروف',
+  unknown_kind: 'نوع الحركة غير محدد',
+  low_confidence: 'الثقة أقل من 90',
+  unknown_provider: 'المزود غير معروف',
+  amount_not_positive: 'المبلغ غير صالح',
+  scam_guard: 'إشارات نصب في الرسالة',
+  direction_not_allowed: 'اتجاه الحركة غير مسموح في الإعداد',
+  amount_above_cap: 'المبلغ أكبر من الحد',
+  unknown_counterparty: 'رقم لسه ما اتعاملتش معاه',
+  daily_count_cap: 'وصل سقف العدد اليومي',
+  daily_amount_cap: 'وصل سقف المبلغ اليومي',
+  allowed: 'تم',
+};
 const REASONS = {
   same_reference: 'نفس رقم العملية وصل من جهازين. الأرجح نسخة مكررة من نفس التحويل.',
   possible_duplicate: 'نفس المبلغ ونفس آخر 4 أرقام لنفس الطرف. لا يوجد رقم عملية، فالقرار لك.',
@@ -26,6 +45,7 @@ const detailEl = document.getElementById('detail');
 const inboxView = document.getElementById('view-inbox');
 
 function listFor(tab) {
+  if (tab === 'auto') return M.items.filter(i => i.autoCommitted);
   if (tab === 'conflict') return M.items.filter(i => i.status === 'Conflict');
   if (tab === 'all') return M.items;
   return M.items.filter(i => i.status === 'Pending Review');
@@ -34,6 +54,8 @@ function renderCounts() {
   document.getElementById('c-review').textContent = M.items.filter(i => i.status === 'Pending Review').length;
   document.getElementById('c-conflict').textContent = M.items.filter(i => i.status === 'Conflict').length;
   document.getElementById('c-all').textContent = M.items.length;
+  const ca = document.getElementById('c-auto');
+  if (ca) ca.textContent = M.items.filter(i => i.autoCommitted).length;
   const h = document.getElementById('health');
   h.textContent = 'المزامنة متصلة · ' + M.items.length + ' رسائل';
 }
@@ -50,6 +72,7 @@ function renderRows() {
       <div class="meta"><span>${dir} ${KINDS[s.kind] || s.kind}</span><span>${when(s.occurredAt || s.receivedAt)}</span></div>`));
     const side = el('div', 'side');
     side.appendChild(el('span', 'pill ' + s.confidenceBand, 'الثقة ' + s.confidence));
+    if (it.autoCommitted) side.appendChild(el('span', 'pill auto', 'تلقائي'));
     side.appendChild(el('span', 'pill ' + it.status, STATUS[it.status] || it.status));
     li.appendChild(side);
     li.onclick = () => { state.sel = it.id; renderRows(); renderDetail(); inboxView.classList.add('picking'); };
@@ -72,6 +95,8 @@ function renderDetail() {
     <div class="sub">${PROVIDERS[s.provider] || s.provider} · ${KINDS[s.kind] || s.kind} · ${DIRS[s.direction] || s.direction}</div></div>
     <div class="spacer"><span class="pill ${s.confidenceBand}">الثقة ${num(s.confidence)}</span><span class="pill ${it.status}">${STATUS[it.status]}</span></div>`;
   detailEl.appendChild(head);
+  if (it.autoCommitted) detailEl.appendChild(el('div', 'note auto', 'حُفظ تلقائيًا حسب إعداد المحل، بلا مراجعة يدوية. تقدر تراجعه وتلغيه في أي وقت، والإلغاء بيتسجل باسمك في سجل التدقيق.'));
+  else if (it.autoGate && it.autoGate !== 'setting_disabled') detailEl.appendChild(el('div', 'note', 'لم يُحفظ تلقائيًا: ' + (AUTO_GATES[it.autoGate] || it.autoGate) + '. راجعه كالمعتاد.'));
 
   detailEl.appendChild(el('h2', 'sec', 'ما سيُسجل'));
   const g = el('div', 'fields');
@@ -145,6 +170,10 @@ function renderDetail() {
   acts.appendChild(mk('اعتماد ومراجعة', 'primary', () => act({ decision: 'review', expectedVersion: it.version }, 'تم الاعتماد')));
   if (it.status === 'Conflict') acts.appendChild(mk('تكرار للأصل، أغلق النسخة', 'ghost', () => act({ decision: 'duplicate', duplicateOf: it.conflict.with, expectedVersion: it.version }, 'أُغلقت النسخة كتكرار، والسجل باقٍ')));
   acts.appendChild(mk('رفض', 'danger', () => act({ decision: 'reject', expectedVersion: it.version }, 'تم الرفض')));
+  if (it.autoCommitted) {
+    acts.appendChild(mk('لم تكن معاملة', 'ghost', () => act({ decision: 'reject', reasonCode: 'not_a_transaction', expectedVersion: it.version }, 'أُلغيت المعاملة، والإلغاء مسجل')));
+    acts.appendChild(mk('رسالة نصب', 'danger', () => act({ decision: 'reject', reasonCode: 'scam_suspected', expectedVersion: it.version }, 'سُجلت كرسالة نصب')));
+  }
   const link = mk('ربط بقيد محاسبي', 'ghost', () => {});
   link.disabled = true; link.title = 'مرحلة غير معتمدة بعد';
   acts.appendChild(link);
@@ -166,6 +195,49 @@ detailEl.addEventListener('click', e => {
     if (ev.key === 'Escape') renderDetail();
   };
 });
+
+// --- Auto-save setting: the wording and the policy version come from the engine, never from this file -----
+async function loadAutoSettings() {
+  if (!API) return;
+  try { state.auto = await API.autoSaveSettings(); renderAutoSettings(); } catch (e) { /* flag off: leave the card */ }
+}
+function renderAutoSettings() {
+  const card = document.getElementById('autosave-card'); if (!card || !state.auto) return;
+  const settings = state.auto.settings, copy = state.auto.copy;
+  document.getElementById('as-title').textContent = copy.title;
+  const esc = t => String(t).replace(/</g, '&lt;');
+  document.getElementById('as-body').innerHTML =
+    copy.body.map(p => '<p>' + esc(p) + '</p>').join('') +
+    '<div class="as-sub">' + esc(copy.subLine) + '</div>' +
+    '<div class="as-controls">' +
+      '<label>الحد الأقصى للمبلغ (جنيه)<input id="as-cap" type="number" min="1" step="100" value="' + Math.round(settings.amountCapMinor / 100) + '"></label>' +
+      '<label>الحركة المسموحة<select id="as-dir"><option value="in"' + (settings.directions.length === 1 ? ' selected' : '') + '>استلام فقط</option><option value="in,out"' + (settings.directions.length === 2 ? ' selected' : '') + '>استلام وصادر</option></select></label>' +
+      '<label class="chk"><input id="as-known" type="checkbox"' + (settings.knownNumbersOnly ? ' checked' : '') + '> من الأرقام المعروفة فقط</label>' +
+      '<label>سقف العدد في اليوم<input id="as-dcount" type="number" min="1" value="' + settings.dailyCountCap + '"></label>' +
+      '<label>سقف المبلغ في اليوم (جنيه)<input id="as-damount" type="number" min="1" step="500" value="' + Math.round(settings.dailyAmountCapMinor / 100) + '"></label>' +
+    '</div>' +
+    '<div class="as-actions"><button class="primary" id="as-accept">' + esc(copy.accept) + '</button><button class="ghost" id="as-off">إيقاف الحفظ التلقائي</button></div>' +
+    '<div class="as-state' + (settings.enabled ? ' on' : '') + '" id="as-state"></div>';
+  document.getElementById('as-state').textContent = settings.enabled
+    ? 'مفعّل · قبله ' + settings.acceptedBy + ' في ' + new Date(settings.acceptedAt).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) + ' · إصدار النص ' + settings.policyVersion
+    : 'مقفول. لا يُحفظ أي سجل تلقائيًا قبل الموافقة.';
+  document.getElementById('as-accept').onclick = async () => {
+    try {
+      await API.saveAutoSave({ enabled: true, accepted: true, policyVersion: copy.version,
+        amountCapMinor: Math.round(Number(document.getElementById('as-cap').value) * 100),
+        directions: document.getElementById('as-dir').value === 'in' ? ['in'] : ['in', 'out'],
+        knownNumbersOnly: document.getElementById('as-known').checked,
+        dailyCountCap: Number(document.getElementById('as-dcount').value),
+        dailyAmountCapMinor: Math.round(Number(document.getElementById('as-damount').value) * 100) });
+      toast('تم تشغيل الحفظ التلقائي، والموافقة مسجلة في سجل التدقيق.');
+      await loadAutoSettings(); await reload();
+    } catch (e) { toast('تعذر التشغيل: ' + e.message); }
+  };
+  document.getElementById('as-off').onclick = async () => {
+    try { await API.saveAutoSave({ enabled: false }); toast('تم إيقاف الحفظ التلقائي.'); await loadAutoSettings(); await reload(); }
+    catch (e) { toast('تعذر الإيقاف: ' + e.message); }
+  };
+}
 
 let toastTimer;
 function toast(msg) {
@@ -205,7 +277,7 @@ const token = params.get('token');
 if (token) {
   history.replaceState(null, '', location.pathname);
   API = window.ConnectApi.create(token);
-  API.list().then(data => { M = { items: data.rows || [], counts: data }; setMode('server'); renderCounts(); renderRows(); renderDetail(); })
+  API.list().then(data => { M = { items: data.rows || [], counts: data }; setMode('server'); renderCounts(); renderRows(); renderDetail(); loadAutoSettings(); })
     .catch(() => { setMode('mock'); toast('تعذر الاتصال بالخادم، عرض بيانات اصطناعية'); });
 } else setMode('mock');
 renderCounts(); renderRows(); renderDetail();

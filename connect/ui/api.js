@@ -22,6 +22,8 @@
       decide: (id, payload) => call('POST', '/api/items/' + encodeURIComponent(id) + '/decide', payload),
       erase: (id, reason) => call('POST', '/api/items/' + encodeURIComponent(id) + '/erase', { reason: reason || 'owner_request' }),
       counts: () => call('GET', '/api/counts'),
+      autoSaveSettings: () => call('GET', '/api/settings/autosave'),
+      saveAutoSave: (payload) => call('POST', '/api/settings/autosave', payload),
     };
   }
   window.ConnectApi = { create };

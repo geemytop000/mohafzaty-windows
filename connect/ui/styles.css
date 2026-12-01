@@ -37,7 +37,8 @@ main{padding:16px;max-width:1240px;margin:0 auto}
 #view-inbox.on{display:grid}
 .listpane{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
-.tabs button{flex:1;border:0;background:transparent;padding:12px 6px;color:var(--muted);font-size:13px;border-bottom:2px solid transparent}
+.tabs{overflow-x:auto}
+.tabs button{flex:1 1 auto;white-space:nowrap;border:0;background:transparent;padding:12px 6px;color:var(--muted);font-size:13px;border-bottom:2px solid transparent}
 .tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;background:#fbfdfc}
 .tabs b{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:#eef1f4;font-size:11px;color:var(--ink);margin-inline-start:4px}
 .rows{list-style:none;margin:0;padding:0;max-height:calc(100vh - 240px);overflow:auto}
@@ -138,3 +139,18 @@ h2.sec{font-size:13px;color:var(--muted);font-weight:600;margin:18px 0 8px;lette
   .views{order:4}
   .dhead .big{font-size:24px}
 }
+
+/* Auto-save setting. The wording is served by the engine so it always matches the accepted policy version. */
+.autosave { margin: 22px 0 26px; padding: 18px 20px; background: #fff; border: 1px solid #e4e7ec; border-radius: 14px; }
+.autosave h2 { margin: 0 0 12px; font-size: 18px; }
+.as-body p { margin: 0 0 10px; line-height: 1.9; color: #344054; }
+.as-sub { margin: 12px 0 14px; padding: 10px 12px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; color: #475467; font-size: 13px; line-height: 1.8; }
+.as-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; margin: 0 0 14px; }
+.as-controls label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #475467; }
+.as-controls input[type=number], .as-controls select { padding: 8px 10px; border: 1px solid #d0d5dd; border-radius: 9px; font: inherit; background: #fff; }
+.as-controls label.chk { flex-direction: row; align-items: center; gap: 8px; }
+.as-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.as-state { margin-top: 12px; font-size: 13px; color: #475467; line-height: 1.8; }
+.as-state.on { color: #067647; }
+.pill.auto { background: #ecfdf3; color: #067647; border-color: #abefc6; }
+.note.auto { background: #ecfdf3; border-color: #abefc6; color: #05603a; }

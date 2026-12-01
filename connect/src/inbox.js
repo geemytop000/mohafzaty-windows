@@ -6,9 +6,13 @@ const STATES = ['New', 'Pending Review', 'Conflict', 'Reviewed', 'Matched', 'Rej
 const RESERVED = ['Approved', 'Posted', 'Reversed']; // need a separate approval phase; refused here
 const ROLES_REVIEW = ['owner', 'reviewer'];
 const DEDUPE_WINDOW_MS = 10 * 60 * 1000;
-// Owner decision (Telegram 2026-12-01): transaction data is deleted automatically after one month.
+// Retention window: inbox records are deleted after 30 days. The window is a product setting, changed only
+// through the owner's channel and never from a client request.
 const DEFAULT_RETENTION_DAYS = 30;
-const ERASE_REASONS = ['owner_request', 'retention', 'correction']; // two copies of one SMS can arrive minutes apart from two devices
+const ERASE_REASONS = ['owner_request', 'retention', 'correction'];
+// An auto-saved record is reversed with a reason code, never with free text, so nothing personal reaches the audit.
+const AUTO_ACTOR = 'auto-save';
+const AUTO_REASON_CODES = ['auto_reversal', 'not_a_transaction', 'scam_suspected']; // two copies of one SMS can arrive minutes apart from two devices
 // Decides whether two records are the same transaction, and says why. Never drops anything: the caller
 // marks the second copy Conflict and a human resolves it in one tap.
 function withinWindow(a, b, ms) {
@@ -33,8 +37,8 @@ class Denied extends Error { constructor(code) { super(code); this.code = code; 
 
 // membership(uid, orgId) must come from a trusted server-side source (never from the client payload).
 class Inbox {
-  constructor({ membership, flags, orgSalts = {}, dedupeWindowMs = DEDUPE_WINDOW_MS }) {
-    this.membership = membership; this.flags = flags; this.orgSalts = orgSalts; this.dedupeWindowMs = dedupeWindowMs;
+  constructor({ membership, flags, orgSalts = {}, dedupeWindowMs = DEDUPE_WINDOW_MS, autoSave = null }) {
+    this.membership = membership; this.flags = flags; this.orgSalts = orgSalts; this.dedupeWindowMs = dedupeWindowMs; this.autoSave = autoSave;
     this.items = new Map(); this.idem = new Map(); this.audit = []; this.seq = 0; this.lock = Promise.resolve();
   }
   _role(uid, orgId) { const r = this.membership(uid, orgId); if (!r) throw new Denied('not_a_member'); return r; }
@@ -67,25 +71,64 @@ class Inbox {
       }
       if (found) { item.status = 'Conflict'; item.conflict = Object.assign({ with: found.with }, found.conflict); }
       this.items.set(item.id, item); this.idem.set(ik, item.id);
+      // Auto-save runs the gates the organisation's setting describes. A record that fails any gate stays in
+      // review and keeps the gate name, so the owner can see why it was not saved automatically.
+      if (this.autoSave) {
+        const verdict = this.autoSave.decide({ orgId, summary: item.summary, conflict: item.conflict,
+          known: this._knownNumbers(orgId), usage: this._autoUsage(orgId) });
+        item.autoGate = verdict.gate;
+        if (verdict.allow) {
+          item.status = 'Reviewed'; item.autoCommitted = true; item.autoPolicyVersion = verdict.policyVersion;
+          item.decisions.push({ by: AUTO_ACTOR, from: 'Pending Review', to: 'Reviewed', note: '', at: Date.now() });
+          this._log({ action: 'auto_commit', orgId, id: item.id, gate: verdict.gate, ruleId: item.summary.ruleId, policyVersion: verdict.policyVersion }); // ids only
+        } else if (verdict.gate !== 'setting_disabled') {
+          this._log({ action: 'auto_skipped', orgId, id: item.id, gate: verdict.gate }); // ids only
+        }
+      }
       this._log({ action: 'submit', uid, orgId, id: item.id, status: item.status }); // ids only, never names, numbers or references
       return { id: item.id, status: item.status, conflict: item.conflict };
     });
   }
+  // A counterparty counts as known once a person in this shop has reviewed a record from that number. Rejected
+  // records do not count: a number a reviewer threw out is not a trusted counterparty.
+  _knownNumbers(orgId) {
+    const out = new Set();
+    for (const i of this.items.values()) {
+      if (i.orgId !== orgId || !i.summary || !i.summary.counterpartyHash) continue;
+      if (i.status !== 'Reviewed' && i.status !== 'Matched') continue;
+      if (!i.decisions.some(d => d.by !== AUTO_ACTOR)) continue;
+      out.add(i.summary.counterpartyHash);
+    }
+    return out;
+  }
+  // Daily caps count the records this inbox already auto-saved today (UTC day).
+  _autoUsage(orgId, now = Date.now()) {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const out = { count: 0, amountMinor: 0 };
+    for (const i of this.items.values()) {
+      if (i.orgId !== orgId || !i.autoCommitted) continue;
+      if (new Date(i.createdAt).toISOString().slice(0, 10) !== day) continue;
+      out.count++; out.amountMinor += Number(i.summary && i.summary.amountMinor) || 0;
+    }
+    return out;
+  }
   // Personal data is shown only to owner and reviewer of THIS org. Staff see the non-identifying summary.
   _view(item, role) { const v = JSON.parse(JSON.stringify(item)); if (!ROLES_REVIEW.includes(role)) delete v.private; return v; }
-  list({ uid, orgId, status, q, sort = 'receivedAt', page = 1, pageSize = 20 }) {
+  list({ uid, orgId, status, q, auto, sort = 'receivedAt', page = 1, pageSize = 20 }) {
     const role = this._role(uid, orgId); this._flag(orgId);
     let rows = [...this.items.values()].filter(i => i.orgId === orgId);
     if (status) rows = rows.filter(i => i.status === status);
+    if (auto) rows = rows.filter(i => !!i.autoCommitted);
     if (q) rows = rows.filter(i => [i.summary.provider, i.summary.kind, i.summary.walletLast4].join(' ').includes(q));
     rows.sort((a, b) => sort === 'amount' ? b.summary.amountMinor - a.summary.amountMinor : String(b.summary.receivedAt).localeCompare(String(a.summary.receivedAt)));
     return { total: rows.length, rows: rows.slice((page - 1) * pageSize, page * pageSize).map(i => this._view(i, role)) };
   }
   // Review decision with optimistic concurrency: a second reviewer holding a stale version is rejected.
-  decide({ uid, orgId, id, expectedVersion, decision, matchedOpId, duplicateOf, note }) {
+  decide({ uid, orgId, id, expectedVersion, decision, matchedOpId, duplicateOf, note, reasonCode }) {
     return this._atomic(() => {
       const role = this._role(uid, orgId); this._flag(orgId);
       if (!ROLES_REVIEW.includes(role)) throw new Denied('role_cannot_review');
+      if (reasonCode != null && !AUTO_REASON_CODES.includes(reasonCode)) throw new Denied('bad_reason_code');
       if (RESERVED.includes(decision)) throw new Denied('phase_not_approved');
       const map = { review: 'Reviewed', reject: 'Rejected', match: 'Matched', duplicate: 'Rejected' };
       const next = map[decision]; if (!next) throw new Denied('bad_decision');
@@ -99,17 +142,21 @@ class Inbox {
         if (!canon || canon.orgId !== orgId || canon.id === id) throw new Denied('not_found');
         item.duplicateOf = canon.id; canon.duplicates = (canon.duplicates || []).concat([item.id]); // the copy is closed, never deleted
       }
-      item.decisions.push({ by: uid, from: item.status, to: next, note: String(note || '').slice(0, 200), at: Date.now() });
+      item.decisions.push({ by: uid, from: item.status, to: next, note: String(note || '').slice(0, 200), reasonCode: reasonCode || null, at: Date.now() });
       item.status = next; item.version++; if (decision === 'match') item.matchedOpId = String(matchedOpId); if (item.conflict) item.conflict.resolved = true;
-      this._log({ action: 'decide', uid, orgId, id, to: next, duplicateOf: item.duplicateOf || null }); // ids only
+      // Reversing an auto-saved record is recorded as such, with the code, so the trail says the system saved it
+      // and a person undid it. The record itself stays, marked, and can still be erased on request.
+      const reversal = item.autoCommitted && decision === 'reject' && !!reasonCode;
+      if (reversal) { item.autoReversedAt = Date.now(); item.autoReversedBy = uid; }
+      this._log({ action: reversal ? 'auto_reversal' : 'decide', uid, orgId, id, to: next, reasonCode: reasonCode || null, duplicateOf: item.duplicateOf || null }); // ids only
       return { id, status: next, version: item.version };
     });
   }
 }
 // Aggregates for the platform (Admin Center) are counts only. This function cannot return personal data by construction.
 Inbox.prototype.operationalCounts = function (orgId) {
-  const c = { total: 0, byStatus: {}, byProvider: {} };
-  for (const i of this.items.values()) { if (orgId && i.orgId !== orgId) continue; c.total++; c.byStatus[i.status] = (c.byStatus[i.status] || 0) + 1; c.byProvider[i.summary.provider] = (c.byProvider[i.summary.provider] || 0) + 1; }
+  const c = { total: 0, byStatus: {}, byProvider: {}, autoCommitted: 0 };
+  for (const i of this.items.values()) { if (orgId && i.orgId !== orgId) continue; c.total++; c.byStatus[i.status] = (c.byStatus[i.status] || 0) + 1; c.byProvider[i.summary.provider] = (c.byProvider[i.summary.provider] || 0) + 1; if (i.autoCommitted) c.autoCommitted++; }
   return c;
 };
 // Export is OFF for personal data by default. Personal columns need owner role, the org flag allowPrivateExport, and are audited.
@@ -156,4 +203,4 @@ Inbox.prototype.erasePrivate = function ({ uid, orgId, id, reason = 'owner_reque
   this._log({ action: 'erase_private', uid, orgId, id, reason, hadPrivate: had });
   return { id, erased: had };
 };
-module.exports = { Inbox, Denied, STATES, RESERVED, DEFAULT_RETENTION_DAYS };
+module.exports = { Inbox, Denied, STATES, RESERVED, DEFAULT_RETENTION_DAYS, AUTO_ACTOR, AUTO_REASON_CODES };

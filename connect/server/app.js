@@ -6,13 +6,15 @@ const fs = require('fs');
 const path = require('path');
 const { Inbox, Denied, DEFAULT_RETENTION_DAYS } = require('../src/inbox');
 const { Flags } = require('../src/flags');
+const { AutoSave } = require('../src/autoSave');
 
 const CODES = {
   not_a_member: 403, feature_disabled: 403, role_cannot_submit: 403, role_cannot_review: 403,
   role_cannot_erase: 403, role_cannot_export: 403, private_export_not_allowed: 403,
   not_found: 404, version_conflict: 409, duplicate_of_required: 400, matched_op_required: 400,
   bad_decision: 400, bad_reason: 400, idempotency_key_required: 400, raw_text_not_allowed: 400,
-  phase_not_approved: 403,
+  phase_not_approved: 403, role_cannot_configure: 403, acceptance_required: 400,
+  policy_version_mismatch: 400, bad_setting: 400, bad_reason_code: 400,
 };
 
 function send(res, code, payload, type) {
@@ -33,7 +35,8 @@ function readBody(req, limit = 65536) {
 // members: uid -> { orgId, role }. tokens: token -> uid. Both come from the caller's config, never from a request.
 function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = () => Date.now(), log = () => {} }) {
   const flags = new Flags({ orgs, privateExportOrgs });
-  const inbox = new Inbox({ membership: (uid, orgId) => { const m = members[uid]; return m && m.orgId === orgId ? m.role : null; }, flags });
+  const autoSave = new AutoSave({ flags });
+  const inbox = new Inbox({ membership: (uid, orgId) => { const m = members[uid]; return m && m.orgId === orgId ? m.role : null; }, flags, autoSave });
 
   function user(req) {
     const h = String(req.headers.authorization || '');
@@ -59,16 +62,18 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = (
     }
     const me = user(req);
     if (!me) return send(res, 401, { error: 'unauthenticated' });
-    const ctx = { uid: me.uid, orgId: me.orgId };
+    const ctx = { uid: me.uid, orgId: me.orgId, role: me.role };
 
     if (req.method === 'GET' && url.pathname === '/api/me') {
       return send(res, 200, { uid: me.uid, orgId: me.orgId, role: me.role,
-        flags: { connect: flags.connectEnabled(me.orgId), privateExport: flags.allowPrivateExport(me.orgId) },
+        flags: { connect: flags.connectEnabled(me.orgId), privateExport: flags.allowPrivateExport(me.orgId),
+          autoSave: autoSave.get(me.orgId).enabled },
         retentionDays: DEFAULT_RETENTION_DAYS });
     }
     if (req.method === 'GET' && url.pathname === '/api/items') {
       const q = url.searchParams;
       const out = inbox.list(Object.assign(ctx, { status: q.get('status') || undefined, q: q.get('q') || undefined,
+        auto: q.get('auto') === '1',
         sort: q.get('sort') || 'receivedAt', page: Number(q.get('page') || 1), pageSize: Math.min(100, Number(q.get('pageSize') || 50)) }));
       return send(res, 200, out);
     }
@@ -92,6 +97,22 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = (
       if (!flags.connectEnabled(me.orgId)) return send(res, 403, { error: 'feature_disabled' });
       return send(res, 200, inbox.operationalCounts(me.orgId));
     }
+    // Auto-save settings. The copy the owner accepts is served from the engine, so the words in the UI and the
+    // version stored with an acceptance cannot drift apart.
+    if (req.method === 'GET' && url.pathname === '/api/settings/autosave') {
+      if (!flags.connectEnabled(me.orgId)) return send(res, 403, { error: 'feature_disabled' });
+      return send(res, 200, { settings: autoSave.get(me.orgId), copy: autoSave.copy() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings/autosave') {
+      const body = await readBody(req);
+      if (body.enabled === false) return send(res, 200, { settings: autoSave.disable(ctx) });
+      // Only the settings actually sent are changed; anything absent keeps its default.
+      const patch = {};
+      for (const k of ['amountCapMinor', 'directions', 'knownNumbersOnly', 'dailyCountCap', 'dailyAmountCapMinor'])
+        if (body[k] !== undefined) patch[k] = body[k];
+      const out = autoSave.enable(Object.assign(ctx, { accepted: body.accepted, policyVersion: body.policyVersion, patch }));
+      return send(res, 200, { settings: out });
+    }
     if (req.method === 'GET' && url.pathname === '/api/export.csv') {
       const csv = inbox.exportCsv(Object.assign(ctx, { includePrivate: url.searchParams.get('private') === '1' }));
       return send(res, 200, csv, 'text/csv; charset=utf-8');
@@ -112,7 +133,7 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = (
       log({ at: now(), method: req.method, path: req.url.split('?')[0], status: code }); // no bodies, no query values
     }
   });
-  return { server, inbox, flags };
+  return { server, inbox, flags, autoSave };
 }
 
 module.exports = { createApp, CODES };

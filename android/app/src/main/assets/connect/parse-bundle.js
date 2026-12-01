@@ -223,8 +223,26 @@ const PROVIDER_HINTS = [
 function providerFromText(text) { for (const p of PROVIDER_HINTS) if (p.re.test(text)) return p.provider; return null; }
 function providerFromSender(sender) { return sender ? providerFromText(String(sender)) : null; }
 
+
+// Scam signals. These never change what is extracted and never block a message on their own: they force a
+// record to a human review even when the read is confident. Codes only, never text.
+const LINK = /(?:https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|me|ly|app|info|xyz|shop|link|top)\b)/i;
+const CLICK = /(?:اضغط|اضغطي|اضغطوا|ادخل|دخول|سجل|سجّل|فعّل|فعل|استلم|اقبل|click|verify|login|log\s*in|sign\s*in|claim|confirm)/i;
+const ASKS_DATA = /(?:بياناتك|بيانات\s*البطاقة|رقم\s*البطاقة|كلمة\s*السر|كلمة\s*المرور|الرقم\s*السري|رمز\s*التحقق|كود\s*التحقق|الرقم\s*القومي|\botp\b|password|card\s*number|\bcvv\b|\bpin\b)/i;
+const PRIZE = /(?:مبروك|جائزة|فزت|كسبت|هدية|قسيمة|كاش\s*باك|cashback|coupon|prize|winner|reward|استرداد\s*مبلغ|refund\s*your)/i;
+const URGENT = /(?:خلال\s*24|فورًا|فورا|بسرعة|آخر\s*فرصة|سيتم\s*(?:إغلاق|ايقاف|إيقاف)|\burgent\b|immediately|within\s*24)/i;
+function scamSignals(text) {
+  const out = [];
+  const link = LINK.test(text), click = CLICK.test(text), data = ASKS_DATA.test(text), urgent = URGENT.test(text);
+  if (link && click) out.push('link_with_click');
+  if (data) out.push('asks_for_credentials');
+  if (PRIZE.test(text) && (link || click || urgent)) out.push('prize_bait');
+  if (urgent && (link || data)) out.push('urgency_pressure');
+  return out;
+}
+
 module.exports = { normalizeText, amounts, promoMask, masked, verbs, phones, labeledPhone, refNumber, amountAfterLabel,
-  dateTime, nameAfterLabel, providerFromText, providerFromSender, WALLET_LABELS, COUNTERPARTY_LABELS, BALANCE_LABEL, FEE_LABEL };
+  dateTime, nameAfterLabel, providerFromText, providerFromSender, scamSignals, WALLET_LABELS, COUNTERPARTY_LABELS, BALANCE_LABEL, FEE_LABEL };
 
 };
 __m["rules"]=function(module,exports,require){
@@ -289,6 +307,9 @@ const last4 = s => { const d = normalizeDigits(s || '').replace(/\D/g, ''); retu
 function refHash(ref, salt) { return ref ? crypto.createHmac('sha256', salt).update(normalizeDigits(ref).replace(/\s/g, '')).digest('hex').slice(0, 32) : null; }
 
 const salt2 = s => s + ':balance';
+// The counterparty number is compared across records as a salted hash, so "known number" checks never need
+// the number itself. Same key contract as refHash: the salt is the HMAC key.
+const cpHash = (p, salt) => (p ? refHash(p, salt + ':counterparty') : null);
 const clean = (v, max) => (v == null ? null : String(v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) || null);
 const phone = v => { const d = normalizeDigits(v || '').replace(/\D/g, ''); return d.length >= 8 && d.length <= 15 ? d : null; };
 const band = c => (c >= 90 ? 'high' : c >= 60 ? 'review' : 'low');
@@ -312,7 +333,8 @@ function templateParse(t, pack, { receivedAt, orgSalt }) {
       amountMinor, feeMinor, currency: 'EGP', walletLast4: last4(g.wallet), counterpartyLast4: last4(g.counterparty),
       occurredAt, receivedAt, confidence: conf, confidenceBand: band(conf),
       balanceHash: g.balance && balanceOk ? refHash(String(amountToMinor(g.balance)), salt2(orgSalt)) : null,
-      ruleId: r.id, ruleVersion: pack.version, refHash: refHash(g.ref, orgSign(orgSalt)) },
+      ruleId: r.id, ruleVersion: pack.version, refHash: refHash(g.ref, orgSign(orgSalt)),
+      counterpartyHash: cpHash(phone(g.counterparty), orgSign(orgSalt)), scamFlags: X.scamSignals(t) },
       private: { counterpartyName: clean(g.name, 60), counterpartyPhone: phone(g.counterparty), walletPhone: phone(g.wallet),
         reference: g.ref ? normalizeDigits(g.ref).replace(/\s/g, '').slice(0, 40) : null } };
   }
@@ -355,7 +377,8 @@ function tolerantParse(t, pack, { receivedAt, orgSalt, sender }) {
     walletLast4: last4(wallet), counterpartyLast4: last4(counterparty), occurredAt, receivedAt,
     confidence: conf, confidenceBand: band(conf),
     balanceHash: balance !== null ? refHash(String(balance), salt2(orgSalt)) : null,
-    ruleId: 'tolerant', ruleVersion: pack.version, refHash: refHash(ref, orgSign(orgSalt)) },
+    ruleId: 'tolerant', ruleVersion: pack.version, refHash: refHash(ref, orgSign(orgSalt)),
+    counterpartyHash: cpHash(phone(counterparty), orgSign(orgSalt)), scamFlags: X.scamSignals(t) },
     private: { counterpartyName: clean(X.nameAfterLabel(t), 60), counterpartyPhone: phone(counterparty), walletPhone: phone(wallet),
       reference: ref ? String(ref).slice(0, 40) : null } };
 }

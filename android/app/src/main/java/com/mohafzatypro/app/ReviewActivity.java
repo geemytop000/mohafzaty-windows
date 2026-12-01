@@ -124,10 +124,8 @@ public class ReviewActivity extends Activity {
             if (key == null || key.isEmpty()) return false;
             if (!ReviewStore.markConfirmPending(ReviewActivity.this, key)) return false;
             CaptureNotice.cancel(ReviewActivity.this, key);
-            new Thread(() -> {
-                ConnectClient.syncDecisions(ReviewActivity.this);
-                runOnUiThread(ReviewActivity.this::reload);
-            }, "connect-confirm").start();
+            // A full pass, so a record still sitting in the send queue goes up first and the confirm lands on it.
+            ConnectClient.syncNow(ReviewActivity.this, ReviewActivity.this::reload);
             return true;
         }
 

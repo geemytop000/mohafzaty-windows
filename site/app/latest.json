@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 4,
-  "versionName": "1.2.0",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.2.0.apk",
-  "sha256": "0f984611e87149ed73ddea20f15852dbd5f3bf044eeaedb8b4c3f733217ab3c1",
-  "sizeBytes": 2493031,
-  "publishedAt": "2026-12-01T06:17:37Z",
+  "versionCode": 5,
+  "versionName": "1.3.0",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.3.0.apk",
+  "sha256": "c411dc1061c9ca64c0ec2543e2ea977f06a1b8120dc13996890f545271088e8f",
+  "sizeBytes": 2495838,
+  "publishedAt": "2026-12-01T06:58:13Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -15,6 +15,10 @@
     "4": {
       "ar": "إصلاح رسالة «السيرفر رفض شكل السجل»\nمزامنة تلقائية بعد كل رسالة وكل ٣٠ دقيقة في الخلفية\nإصلاح فتح تطبيق المحفظة وتطبيق الاستقبال مكان بعض",
       "en": "Fixed \"server rejected the record shape\"\nAutomatic sync after each message and every 30 minutes in the background\nFixed the wallet app and the capture app opening each other"
+    },
+    "5": {
+      "ar": "إصلاح التعرف على المرسل: رسائل VF-Cash وباقي المحافظ بتتعرف على المزود صح\nقالب رسالة استلام فودافون كاش بيقبل النقطة بعد رقم المحفظة\nاختبار للقارئ على التليفون وسبب آخر رفض في شاشة الحالة\nفحص التحديث بيشتغل أسرع عند فتح الشاشة",
+      "en": "Sender fix: VF-Cash and the other wallet senders now resolve to the right provider\nVodafone Cash received-transfer template accepts the full stop after the wallet number\nOn-phone reader self test and last reject reason on the status screen\nFaster update check when the screen opens"
     }
   }
 }

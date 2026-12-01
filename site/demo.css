@@ -13,5 +13,4 @@
 .demo form .btn { justify-self: start; margin: 8px 0 0; }
 .demo [role="status"] { margin: 0; color: var(--blue); }
 .demo-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.analytics-settings { padding: 8px 12px; min-height: 44px; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; cursor: pointer; }
 @media (max-width:620px) { .demo-grid { grid-template-columns: 1fr; } }

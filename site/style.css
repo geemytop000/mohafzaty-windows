@@ -223,3 +223,14 @@ section.dark .text-link,section.dark .feature-copy .eyebrow{color:#78baff}
 .feature-visual{background:linear-gradient(145deg,#fff,#eef1f6)}
 .hero-art img{border:1px solid rgba(0,0,0,.06)}
 @media(max-width:620px){.feature-visual img.detailed-screen{max-height:420px}}
+
+.analytics-settings {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

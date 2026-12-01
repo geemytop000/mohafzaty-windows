@@ -40,6 +40,7 @@
     rows += row('ربط المتجر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn');
     el('status').innerHTML = rows;
     renderReview(s);
+    renderSync(s);
     renderPair(s);
     updateCard.render(s.update);
     el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
@@ -84,7 +85,35 @@
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
   el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
-  el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(load, 600); } };
+  var REASONS = {
+    network: 'مفيش اتصال بالنت أو السيرفر مردّش',
+    signin: 'تسجيل دخول التليفون فشل. افصل الربط واربط تاني',
+    denied: 'السيرفر رفض الكتابة (صلاحيات). ابعت الموضوع للدعم',
+    rejected: 'السيرفر رفض شكل السجل',
+    missing: 'السيرفر مش لاقي المحل أو السجل',
+    busy: 'السيرفر مشغول، جرّب بعد شوية',
+    server: 'السيرفر فيه مشكلة مؤقتة',
+    revoked: 'المحل شال الربط عن التليفون',
+    not_paired: 'التليفون مش مربوط بمحل'
+  };
+  function z(n) { return (n < 10 ? '0' : '') + n; }
+  function renderSync(s) {
+    var sy = s.sync || {}, line = el('syncline'), btn = el('sync');
+    if (sy.running) { line.textContent = 'بيزامن…'; btn.disabled = true; return; }
+    btn.disabled = false;
+    if (!sy.at) { line.textContent = s.pending ? 'لسه ما اتزامنش. دوس مزامنة.' : ''; return; }
+    var t = new Date(sy.at);
+    var txt = 'آخر مزامنة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + sy.sent + ' · فاضل ' + sy.left;
+    if (sy.reason) txt += ' · السبب: ' + (REASONS[sy.reason] || ('خطأ ' + sy.reason));
+    line.textContent = txt;
+  }
+  function pollSync(n) {
+    load();
+    var s = null;
+    if (bridge) { try { s = JSON.parse(bridge.status()); } catch (e) { s = null; } }
+    if (s && s.sync && s.sync.running && n < 40) setTimeout(function () { pollSync(n + 1); }, 700);
+  }
+  el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(function () { pollSync(0); }, 300); } };
   el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
     if (!bridge) { el('cfgstate').textContent = 'المعاينة بدون جهاز: الربط بيتحفظ على التليفون فقط.'; return; }

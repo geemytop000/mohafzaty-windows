@@ -59,6 +59,7 @@ public class NotificationAccessActivity extends Activity {
                 o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
                 o.put("notifyGranted", CaptureNotice.allowed(NotificationAccessActivity.this));
                 o.put("records", ReviewStore.counts(NotificationAccessActivity.this));
+                o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
                 o.put("pairError", pairError);
                 return o.toString();
@@ -79,7 +80,7 @@ public class NotificationAccessActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void syncNow() { ConnectClient.flushQueue(NotificationAccessActivity.this); }
+        @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
 
         /** The phone's own review list: amount, sender and one confirm per record. */
         @JavascriptInterface public void openReview() {

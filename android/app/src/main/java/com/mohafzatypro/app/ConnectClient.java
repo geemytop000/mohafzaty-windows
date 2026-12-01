@@ -42,6 +42,20 @@ public final class ConnectClient {
 
     private ConnectClient() {}
 
+    /** Why the last send failed, as a short code the screen turns into words. Never any record content. */
+    private static volatile String lastReason = "";
+    static String reasonFor(int code) {
+        if (code == 200 || code == 409) return "";
+        if (code == -1) return "network";
+        if (code == 401) return "signin";
+        if (code == 403) return "denied";
+        if (code == 400) return "rejected";
+        if (code == 404) return "missing";
+        if (code == 429) return "busy";
+        if (code >= 500) return "server";
+        return "http_" + code;
+    }
+
     // ---------- HTTP ----------
 
     private static JSONObject http(String method, String url, String bearer, JSONObject body) throws Exception {
@@ -71,13 +85,14 @@ public final class ConnectClient {
 
     // ---------- Auth ----------
 
+    private static volatile String signInReason = "signin";
     private static synchronized boolean signIn(Context c) throws Exception {
         if (idToken != null && System.currentTimeMillis() < idTokenExpiresAt - 60000) return true;
         String key = FirebaseConfig.apiKey(c), email = CaptureState.deviceEmail(c), pass = CaptureState.devicePassword(c);
-        if (key == null || email == null || pass == null) return false;
+        if (key == null || email == null || pass == null) { signInReason = "not_paired"; return false; }
         JSONObject b = new JSONObject().put("email", email).put("password", pass).put("returnSecureToken", true);
         JSONObject r = http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + key, null, b);
-        if (r.optInt("_status") != 200) { idToken = null; return false; }
+        if (r.optInt("_status") != 200) { idToken = null; signInReason = "signin"; return false; }
         idToken = r.getString("idToken");
         idUid = r.getString("localId");
         idTokenExpiresAt = System.currentTimeMillis() + Long.parseLong(r.optString("expiresIn", "3600")) * 1000L;
@@ -255,9 +270,9 @@ public final class ConnectClient {
     /** Returns 200 when the record is stored (or was already), or the failing status, or -1 when not paired or offline. */
     public static int submit(Context c, JSONObject entry) {
         try {
-            if (!CaptureState.configured(c) || FirebaseConfig.projectId(c) == null) return -1;
-            if ("revoked".equals(CaptureState.pairState(c))) return -1;   // the shop removed this phone: keep the queue, send nothing
-            if (!signIn(c)) return -1;
+            if (!CaptureState.configured(c) || FirebaseConfig.projectId(c) == null) { lastReason = "not_paired"; return -1; }
+            if ("revoked".equals(CaptureState.pairState(c))) { lastReason = "revoked"; return -1; }   // the shop removed this phone: keep the queue, send nothing
+            if (!signIn(c)) { lastReason = signInReason; return -1; }
             JSONObject first = send(c, entry, true);
             int code = first.optInt("status");
             String itemStatus = first.optString("itemStatus", "");
@@ -274,12 +289,15 @@ public final class ConnectClient {
                 CaptureState.bump(c, "submitted");
                 // the phone list learns where the record landed, so the review screen tells the truth
                 ReviewStore.markSent(c, key, code == 200 ? itemStatus : "");
+                lastReason = "";
                 return 200;
             }
             CaptureState.bump(c, "failed");
+            lastReason = reasonFor(code);
             return code;
         } catch (Exception e) {
             CaptureState.bump(c, "failed");
+            lastReason = "network";
             return -1;
         }
     }
@@ -449,22 +467,53 @@ public final class ConnectClient {
      */
     public static void syncNow(final Context c, final Runnable after) {
         final Context app = c.getApplicationContext();
+        if (!syncLock.compareAndSet(false, true)) {
+            // a pass is already running: the screen keeps polling its state, nothing is started twice
+            if (after != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(after);
+            return;
+        }
+        app.getSharedPreferences("connect-sync", Context.MODE_PRIVATE).edit().putBoolean("running", true).apply();
         new Thread(() -> {
+            int sent = 0;
+            String reason = "";
             try {
+                lastReason = "";
                 for (String e : PendingStore.list(app)) {
                     try {
                         JSONObject o = new JSONObject(e);
-                        if (submit(app, o) != 200) break;
-                    } catch (Exception ignored) { break; }
+                        if (submit(app, o) != 200) { reason = lastReason.isEmpty() ? "network" : lastReason; break; }
+                        sent++;
+                    } catch (Exception ignored) { reason = "network"; break; }
                 }
                 syncDecisions(app);
                 ReviewStore.purge(app, System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000);
                 purgeExpired(app);
                 refreshPairState(app);
+            } catch (Throwable t) {
+                reason = reason.isEmpty() ? "network" : reason;
             } finally {
+                int left = 0;
+                try { left = PendingStore.list(app).size(); } catch (Throwable ignored) { }
+                app.getSharedPreferences("connect-sync", Context.MODE_PRIVATE).edit()
+                        .putBoolean("running", false).putLong("at", System.currentTimeMillis())
+                        .putInt("sent", sent).putInt("left", left).putString("reason", reason).apply();
+                syncLock.set(false);
                 if (after != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(after);
             }
         }, "connect-flush").start();
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean syncLock = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** The outcome of the last sync pass for the screen: when, how many went up, how many are left, and why not. */
+    public static JSONObject syncStatus(Context c) {
+        android.content.SharedPreferences sp = c.getSharedPreferences("connect-sync", Context.MODE_PRIVATE);
+        JSONObject o = new JSONObject();
+        try {
+            o.put("running", syncLock.get()).put("at", sp.getLong("at", 0)).put("sent", sp.getInt("sent", 0))
+                    .put("left", sp.getInt("left", 0)).put("reason", sp.getString("reason", ""));
+        } catch (Exception ignored) { }
+        return o;
     }
 
     // ---------- Decisions made on the phone ----------

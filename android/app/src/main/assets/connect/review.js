@@ -141,6 +141,7 @@
   }
 
   function render(d) {
+    try { renderSync(d); } catch (e) { }
     d = d || {};
     var items = d.items || [];
     el('device').textContent = bridge ? 'جهاز حقيقي' : 'معاينة بدون جهاز';
@@ -158,6 +159,7 @@
     var rows = [
       ['ربط المحل', d.paired ? 'مربوط' : (d.pairState === 'revoked' ? 'اتلغى من المحل' : 'مش مربوط')],
       ['مستني مزامنة', pending ? String(pending) : 'مفيش'],
+      ['لسه ما اتبعتش للمحل', d.queued ? String(d.queued) : 'مفيش'],
       ['إشعارات المراجعة', d.notifyGranted ? 'شغالة' : 'مقفولة']
     ];
     for (var r = 0; r < rows.length; r++) {
@@ -195,12 +197,41 @@
   }
 
   el('notifybtn').onclick = function () { if (bridge) bridge.requestNotifications(); };
+  var REASONS = {
+    network: 'مفيش اتصال بالنت أو السيرفر مردّش',
+    signin: 'تسجيل دخول التليفون فشل. افصل الربط واربط تاني',
+    denied: 'السيرفر رفض الكتابة (صلاحيات). ابعت الموضوع للدعم',
+    rejected: 'السيرفر رفض شكل السجل',
+    missing: 'السيرفر مش لاقي المحل أو السجل',
+    busy: 'السيرفر مشغول، جرّب بعد شوية',
+    server: 'السيرفر فيه مشكلة مؤقتة',
+    revoked: 'المحل شال الربط عن التليفون',
+    not_paired: 'التليفون مش مربوط بمحل'
+  };
+  function fmtTime(ms) { var t = new Date(ms); function z(n) { return (n < 10 ? '0' : '') + n; } return z(t.getHours()) + ':' + z(t.getMinutes()); }
+  function renderSync(d) {
+    var s = d.sync || {}, line = el('syncline'), btn = el('sync');
+    if (s.running) { line.textContent = 'بيزامن…'; btn.disabled = true; return; }
+    btn.disabled = false;
+    if (!s.at) { line.textContent = d.queued ? 'لسه ما اتزامنش. دوس مزامنة.' : ''; return; }
+    var txt = 'آخر مزامنة ' + fmtTime(s.at) + ' · اتبعت ' + s.sent + ' · فاضل ' + s.left;
+    if (s.reason) txt += ' · السبب: ' + (REASONS[s.reason] || ('خطأ ' + s.reason));
+    line.textContent = txt;
+  }
+  var pollTimer = null;
+  function poll(n) {
+    if (pollTimer) clearTimeout(pollTimer);
+    var d = null;
+    if (bridge) { try { d = JSON.parse(bridge.records()); } catch (e) { d = null; } }
+    if (d) { render(d); }
+    if (d && d.sync && d.sync.running && n < 40) { pollTimer = setTimeout(function () { poll(n + 1); }, 700); }
+    else if (d && d.sync) { toast(d.sync.reason ? 'المزامنة وقفت: ' + (REASONS[d.sync.reason] || d.sync.reason) : (d.sync.left ? 'فاضل ' + d.sync.left + ' ما اتبعتش' : 'المزامنة خلصت. اتبعت ' + d.sync.sent)); }
+  }
   el('sync').onclick = function () {
     if (!bridge) { toast('معاينة بدون جهاز.'); return; }
     bridge.sync();
     toast('بيزامن…');
-    setTimeout(load, 1200);
-    setTimeout(load, 3000);
+    setTimeout(function () { poll(0); }, 300);
   };
   el('setup').onclick = function () { if (bridge) bridge.openSetup(); };
   el('showamount').onchange = function () { if (bridge) bridge.setShowAmount(this.checked); };

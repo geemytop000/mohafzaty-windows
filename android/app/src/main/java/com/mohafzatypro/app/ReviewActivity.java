@@ -86,6 +86,8 @@ public class ReviewActivity extends Activity {
                 o.put("pairState", CaptureState.pairState(ReviewActivity.this));
                 o.put("focus", focusKey);
                 o.put("counts", ReviewStore.counts(ReviewActivity.this));
+                o.put("sync", ConnectClient.syncStatus(ReviewActivity.this));
+                o.put("queued", com.mohafzatypro.app.store.PendingStore.list(ReviewActivity.this).size());
                 o.put("update", UpdateChecker.statusJson(ReviewActivity.this));
                 JSONArray items = new JSONArray();
                 List<JSONObject> all = ReviewStore.list(ReviewActivity.this);
@@ -130,10 +132,7 @@ public class ReviewActivity extends Activity {
         }
 
         @JavascriptInterface public void sync() {
-            new Thread(() -> {
-                ConnectClient.flushQueue(ReviewActivity.this);
-                runOnUiThread(ReviewActivity.this::reload);
-            }, "connect-sync").start();
+            ConnectClient.syncNow(ReviewActivity.this, ReviewActivity.this::reload);
         }
 
         @JavascriptInterface public void setShowAmount(boolean on) { CaptureNotice.setShowAmount(ReviewActivity.this, on); }

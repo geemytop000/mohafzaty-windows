@@ -1874,9 +1874,9 @@ function walletsOverviewHtml() {
     '</div></div>';
 }
 
-async function addMainTxn() {
+async function addMainTxn(manualDraft) {
   if (!canWrite()) return;
-  const d = state.draftMain;
+  const d = manualDraft || state.draftMain;
   const amt = parseFloat(d.amount);
   if (!amt || amt <= 0) { state.err = 'اكتب مبلغ صحيح أكبر من صفر'; return render(); }
   if (!d.date) { state.err = 'اختار التاريخ'; return render(); }
@@ -1923,7 +1923,7 @@ async function addMainTxn() {
     return render();
   }
 
-  const name = pickName(d.name), pid = uid();
+  const name = pickName(d.name), pid = manualDraft ? manualDraft.entryId : uid();
   const recs = [{
     id: pid, date: d.date, time: curTimeStr(), at: Date.now(), type: td.base || d.type, name, notes: d.notes.trim(), amount: amt, flow: td.flow, sourceImportId: state.importingId || undefined,
     drawerDelta: round2(td.drawer * amt), phoneDelta: round2(td.phone * amt), payments: td.fawry ? [] : undefined, walletId: td.phone !== 0 ? wid : undefined,
@@ -1945,9 +1945,13 @@ async function addMainTxn() {
   if (!(await persist('txns'))) { state.txns = prev; state.err = 'تعذر حفظ البيانات، حاول مرة أخرى.'; return render(); }
 
   audit('add', typeLabel(recs[0].type) + ' ' + fmt(amt) + ' — ' + name + ' — ' + recs[0].id);
-  state.draftMain = { date: d.date, type: 'سحب', secDir: 'w', name: S().people[0], amount: '', notes: '', walletId: '', ref: '' };
-  state.err = ''; state.panel = null;
+  if (!manualDraft) {
+    state.draftMain = { date: d.date, type: 'سحب', secDir: 'w', name: S().people[0], amount: '', notes: '', walletId: '', ref: '' };
+    state.panel = null;
+  }
+  state.err = '';
   render(); autoExport();
+  return true;
 }
 
 async function addLedgerTxn() {
@@ -2722,7 +2726,7 @@ function tabsHtml() {
     ['rep', 'التقارير', 'compact-only'],
     ['wallets', 'إدارة الخطوط']
   ];
-  if (!isCashier) menuTabs.push(['connect', 'ربط الإشعارات']);
+  if (!isCashier) menuTabs.push(['bell', 'عمليات الإشعارات'], ['connect', 'ربط الإشعارات']);
   if (!isCashier) menuTabs.push(['set', 'الإعدادات']);
   menuTabs.push(['support', 'تواصل ودعم']);
   const compactNav = typeof document !== 'undefined' && document.body.classList.contains('nav-scrolled');
@@ -3445,17 +3449,73 @@ function connectDraftFor(item, reasonPlan) {
   const p = reasonPlan.draft || {};
   return (state.connect.drafts[item.id] = { walletId: p.walletId || '', type: p.type || '', amount: p.amount ? String(p.amount) : '' });
 }
-function viewBell() {
-  return ConnectBellView.viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectWho, connectDraftFor});
+let manualTransferBusy = false;
+async function addManualTransfer() {
+  if (manualTransferBusy || state.connect.busy || getCurrentUser().role === 'cashier' || !canWrite()) return;
+  manualTransferBusy = true;
+  try {
+    const wallets = getWallets();
+    const lines = '<option value="">اختار الخط</option>' + wallets.map(w => '<option value="' + esc(w.id) + '">' + esc(w.label + ' · ' + w.phone) + '</option>').join('');
+    const fields = [
+      {k:'type', label:'اتجاه التحويل', type:'select', options:'<option value="سحب">استلام (سحب)</option><option value="ايداع">إرسال (إيداع)</option>'},
+      {k:'walletId', label:'خط المحفظة', type:'select', options:lines},
+      {k:'amount', label:'المبلغ بالجنيه', type:'number'},
+      {k:'date', label:'تاريخ المعاملة', type:'date', value:todayStr()}
+    ];
+    const d = await askModal('إضافة تحويل يدويًا', fields, 'مراجعة', data => {
+      if (!wallets.some(w => w.id === data.walletId)) return 'اختار خط المحفظة';
+      if (!/^\d+(?:\.\d{1,2})?$/.test(data.amount) || !Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0) return 'اكتب مبلغ صحيح';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date)) return 'اختار تاريخ المعاملة';
+      return '';
+    });
+    if (!d) return;
+    const wallet = getWallets().find(w => w.id === d.walletId);
+    if (!wallet || !['سحب','ايداع'].includes(d.type)) { toast('اختار خط المحفظة ونوع العملية'); return; }
+    if (!(await askConfirm('تأكد إن التحويل مش متسجّل بالفعل. تسجيل ' + d.type + ' بمبلغ ' + d.amount + ' على ' + wallet.label + '؟'))) return;
+    if (state.connect.busy || !getWallets().some(w => w.id === d.walletId)) { toast('تعذّر التسجيل الآن، راجع الخط وحاول تاني'); return; }
+    state.connect.busy = true;
+    state.err = '';
+    try {
+      const ok = await addMainTxn(Object.assign(d, {entryId:uid(), notes:ConnectLedger.MANUAL_NOTE, name:'', ref:'', secDir:'w'}));
+      toast(ok ? 'اتسجّل التحويل اليدوي' : state.err || 'تعذّر تسجيل التحويل');
+    } finally { state.connect.busy = false; }
+  } finally { manualTransferBusy = false; }
 }
+
+function viewBell() {
+  return ConnectBellView.viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectWho, connectDraftFor, getCurrentUser, active});
+}
+async function bellMatch(id) {
+  const item = state.connect.items.find(row => row.id === id), source = state.connect.source;
+  if (!item || !source || state.connect.busy || getCurrentUser().role === 'cashier') return;
+  const choices = () => ConnectLedger.possibleManualMatches(item, getWallets(), active());
+  const options = choices();
+  if (!options.length) return;
+  state.connect.busy = true;
+  try {
+    const selected = await askModal('اربط بقيد يدوي موجود', [{k:'id', label:'القيد الموجود', type:'select',
+      options:'<option value="">اختار القيد</option>' + options.map(t => '<option value="' + esc(t.id) + '">' +
+        esc(t.date + ' · ' + (t.time || '') + ' · ' + fmt(t.amount) + ' · ' + t.id) + '</option>').join('')}],
+      'ربط', data => data.id ? '' : 'اختار القيد');
+    if (!selected || state.connect.source !== source || !choices().some(t => t.id === selected.id)) return;
+    await source.decide(item, 'Matched', 'linked to existing manual entry', selected.id);
+    toast('اتربطت بالقيد الموجود');
+  } catch (e) { toast('تعذّر الربط. راجع حالة العملية وحاول تاني'); }
+  finally { state.connect.busy = false; render(); }
+}
+
 async function bellConfirm(id) {
   const it = state.connect.items.find(x => x.id === id); if (!it || state.connect.busy) return;
   const d = state.connect.drafts[id] || {};
   if (it.status === 'Conflict' && !(await askConfirm('العملية دي متعلّمة إنها ممكن تكون مكررة. تسجّلها برضه؟'))) return;
   if (state.connect.busy) return;
+  const edits = { walletId: d.walletId || undefined, type: d.type || undefined, amount: d.amount ? parseFloat(d.amount) : undefined };
+  if (ConnectLedger.possibleManualMatches(it, getWallets(), active(), edits).length) {
+    if (!(await askConfirm('في تحويل يدوي مشابه. تأكد من الدفتر، وسجّل العملية دي بس لو هي تحويل مختلف. متأكد؟'))) return;
+    if (state.connect.busy) return;
+  }
   state.connect.busy = true;
   try {
-    const edits = { walletId: d.walletId || undefined, type: d.type || undefined, amount: d.amount ? parseFloat(d.amount) : undefined };
     const provisional = ConnectLedger.preview(it, getWallets(), state.txns, edits);
     if (provisional.action === 'hold') { toast(provisional.message); return render(); }
     if (provisional.action === 'skip') return render();
@@ -3536,16 +3596,18 @@ function connectFirestoreSource(app, ident) {
       return p.exists ? p.data() : null;
     },
     // Same write set as the web inbox: version +1, one decision entry, one audit entry.
-    async decide(item, status, note) {
+    async decide(item, status, note, matchedOpId) {
       const ref = org.collection('items').doc(item.id);
       return db.runTransaction(async b => {
         const snap = await b.get(ref);
         if (!snap.exists) throw new Error('not_found');
         const cur = snap.data();
         if (cur.version !== item.version || cur.status !== item.status) throw new Error('stale_review');
-        if (!['Pending Review', 'Conflict'].includes(cur.status)) throw new Error('invalid_review_state');
+        if (!['Pending Review', 'Conflict'].includes(cur.status) && !(status === 'Matched' && cur.status === 'Reviewed')) throw new Error('invalid_review_state');
+        if (status === 'Matched' && !matchedOpId) throw new Error('missing_matched_entry');
         const version = cur.version + 1;
         const rec = { status: status, version: version, decisions: (cur.decisions || []).concat([{ by: ident.uid, from: cur.status, to: status, at: Date.now(), note: String(note || '').slice(0, 200), reasonCode: null }]) };
+        if (status === 'Matched') rec.matchedOpId = matchedOpId;
         if (cur.conflict) rec.conflict = Object.assign({}, cur.conflict, { resolved: true });
         b.update(ref, rec);
         b.set(org.collection('audit').doc(item.id + '_' + version), { uid: ident.uid, at: firebase.firestore.FieldValue.serverTimestamp(), orgId: ident.orgId, action: 'decide', id: item.id, status: status });
@@ -3745,6 +3807,8 @@ async function handleClick(e) {
     case 'connectRetry': if (state.connect.source) connectAttach(state.connect.source); return;
     case 'connectLink': return connectLink();
     case 'connectUnlink': return connectUnlink();
+    case 'bellMatch': return bellMatch(el.dataset.id);
+    case 'bellManual': return addManualTransfer();
     case 'bellConfirm': return bellConfirm(el.dataset.id);
     case 'bellReject': return bellReject(el.dataset.id);
     case 'saveMain': el.disabled = true; await addMainTxn(); return;

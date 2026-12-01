@@ -73,6 +73,19 @@
     return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: PREFIX + item.id } };
   }
 
+  var MANUAL_NOTE = 'تحويل اتسجل يدويًا من الجرس';
+
+  function possibleManualMatches(item, wallets, txns, overrides) {
+    var candidate = preview(item, wallets, txns, overrides);
+    if (candidate.action !== 'post') return [];
+    var d = candidate.draft;
+    return (txns || []).filter(function (t) {
+      return t && t.id && !t.voided && !t.voidedAt && t.notes === MANUAL_NOTE &&
+        t.type === d.type && t.walletId === d.walletId && t.date === d.date &&
+        Math.round(t.amount * 100) === Math.round(d.amount * 100);
+    });
+  }
+
   // Form defaults only. Accounting code still requires the server-confirmed Reviewed state.
   function preview(item, wallets, txns, overrides) {
     return plan(Object.assign({}, item, { status: 'Reviewed' }), wallets, txns, overrides);
@@ -85,7 +98,9 @@
       if (!it) return;
       if (it.status === 'Pending Review' || it.status === 'Conflict') { if (!alreadyPosted(txns, it.id)) out.pending.push(it); return; }
       var p = plan(it, wallets, txns);
-      if (p.action === 'post') out.toPost.push({ item: it, plan: p });
+      if (p.action === 'post' && possibleManualMatches(it, wallets, txns).length) {
+        out.held.push({item: it, plan: Object.assign({}, p, {action:'hold', message:'في تحويل يدوي مشابه. راجع القيد قبل التسجيل.'})});
+      } else if (p.action === 'post') out.toPost.push({ item: it, plan: p });
       else if (p.action === 'hold') out.held.push({ item: it, plan: p });
     });
     out.count = out.pending.length + out.held.length;
@@ -126,5 +141,5 @@
     }
   }
 
-  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, preview: preview, classify: classify, legacyPending: legacyPending };
+  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, preview: preview, MANUAL_NOTE: MANUAL_NOTE, possibleManualMatches: possibleManualMatches, classify: classify, legacyPending: legacyPending };
 });

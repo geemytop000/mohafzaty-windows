@@ -116,3 +116,12 @@ test('pending preview selects only a uniquely matching wallet, without allowing 
   assert.equal(ambiguous.reason, 'ambiguous_wallet');
   assert.equal(ambiguous.draft.walletId, '');
 });
+
+test('manual lookalike is held rather than merged or posted', () => {
+  const tx = {id:'manual',notes:L.MANUAL_NOTE,type:'سحب',amount:250.5,date:'2026-12-01',walletId:'w2'};
+  assert.deepEqual(L.possibleManualMatches(item(),wallets,[tx]),[tx]);
+  assert.equal(L.classify([item()],wallets,[tx]).held.length,1);
+  assert.equal(L.classify([item()],wallets,[tx]).toPost.length,0);
+  assert.equal(L.classify([item({status:'Matched'})],wallets,[tx]).count,0);
+  assert.equal(L.possibleManualMatches(item(),wallets,[{...tx,amount:5}]).length,0);
+});

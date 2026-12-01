@@ -3339,8 +3339,17 @@ function printShiftReport() {
 state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, primed: false, seen: {}, priv: {} };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  state.connect.source = source; state.connect.items = []; state.connect.primed = false; state.connect.seen = {}; state.connect.priv = {};
-  state.connect.unsub = source.subscribe(connectApply);
+  state.connect.source = source; state.connect.items = []; state.connect.feed = 'loading'; state.connect.primed = false; state.connect.seen = {}; state.connect.priv = {};
+  state.connect.unsub = source.subscribe(function (items, meta) {
+    if (state.connect.source !== source) return;
+    state.connect.feed = meta && meta.fromCache ? 'offline' : 'ready';
+    return connectApply(items, meta);
+  }, function (error) {
+    if (state.connect.source !== source) return;
+    state.connect.feed = error && error.code === 'permission-denied' ? 'denied' : 'unavailable';
+    state.connect.items = []; state.connect.priv = {};
+    render();
+  });
   render();
 }
 function connectDetach() {
@@ -3427,7 +3436,10 @@ async function connectApply(items, meta) {
   if (state.tab === 'bell' && !(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); else { connectUpdateBadge(); if (state.tab === 'home' || state.tab === 'ops') render(); }
 }
 function connectBellChip() {
-  if (!state.connect.source) return '';
+  if (!state.connect.source) {
+    if (getCurrentUser().role === 'cashier') return '';
+    return '<button type="button" class="chip noprint" data-act="tab" data-tab="connect" aria-label="ربط الإشعارات للدفتر">🔔 ربط الإشعارات</button>';
+  }
   const n = connectBellCount().count;
   return '<button type="button" class="chip noprint" style="cursor:pointer;position:relative" data-act="bell" title="عمليات من الإشعارات محتاجة مراجعتك">🔔 <span id="bellBadge" style="display:' + (n ? 'inline-block' : 'none') + ';background:#B3261E;color:#fff;border-radius:10px;min-width:18px;padding:0 5px;font-size:11px;text-align:center;font-weight:700">' + (n > 99 ? '99+' : n) + '</span></button>';
 }
@@ -3438,6 +3450,16 @@ function connectDraftFor(item, reasonPlan) {
   return (state.connect.drafts[item.id] = { walletId: p.walletId || '', type: p.type || '', amount: p.amount ? String(p.amount) : '' });
 }
 function viewBell() {
+  if (!state.connect.source) return '<div class="card"><h3>عمليات من الإشعارات</h3><p>اربط حساب الاستقبال بالدفتر ده عشان تظهر العمليات هنا.</p><button class="btn-save" data-act="tab" data-tab="connect">ربط الإشعارات</button></div>';
+  const feed = state.connect.feed;
+  if (feed === 'denied' || feed === 'unavailable') {
+    const reason = feed === 'denied' ? 'السيرفر رفض قراءة صندوق الوارد. تأكد إن حساب الاستقبال تابع للمحل وله دور مالك أو مراجع.' : 'تعذّر تحميل صندوق الوارد. تأكد من الاتصال وحاول مرة أخرى.';
+    return '<div class="card"><h3>عمليات من الإشعارات</h3><p role="status">' + reason + '</p><button class="btn-save" data-act="connectRetry">إعادة تحميل صندوق الوارد</button></div>';
+  }
+  if (feed === 'loading' || feed === 'offline') {
+    return '<div class="card"><h3>عمليات من الإشعارات</h3><p role="status">' +
+      (feed === 'offline' ? 'مستني اتصال بصندوق الوارد عشان أتأكد من حالة المعاملات.' : 'جارِ تحميل صندوق الوارد…') + '</p></div>';
+  }
   const c = connectBellCount();
   const rows = [].concat(
     c.held.map(x => ({ item: x.item, msg: x.plan.message, kind: 'held', plan: x.plan })),
@@ -3462,7 +3484,7 @@ function viewBell() {
   }).join('');
   const note = state.connect.justPosted ? '<div class="banner noprint"><span>✅ اترحّل ' + state.connect.justPosted + ' عملية للدفتر أوتوماتيك من وقت ما فتحت التطبيق.</span></div>' : '';
   return '<div class="card"><h3 style="margin:0 0 4px">🔔 عمليات من الإشعارات</h3><p style="margin:0;color:var(--ink-soft);font-size:13px;">العمليات المؤكدة بتتسجل في الدفتر لوحدها. اللي هنا محتاج منك خط أو تأكيد.</p></div>' + note +
-    (cards || '<div class="card" style="text-align:center;color:var(--ink-soft)">مفيش عمليات مستنية. كله متسجل ✅</div>');
+    (cards || '<div class="card" style="text-align:center;color:var(--ink-soft)">مفيش عمليات محتاجة مراجعة في القائمة الحالية.</div>');
 }
 async function bellConfirm(id) {
   const it = state.connect.items.find(x => x.id === id); if (!it || state.connect.busy) return;
@@ -3536,10 +3558,10 @@ async function connectIdentity(app) {
 function connectFirestoreSource(app, ident) {
   const db = app.firestore(), org = db.collection('orgs').doc(ident.orgId);
   return {
-    subscribe(cb) {
+    subscribe(cb, onError) {
       return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
         .onSnapshot({ includeMetadataChanges: true }, snap => cb(snap.docs.map(d => connectItem(d.id, d.data())).filter(i => i.expiresAt > Date.now()), { fromCache: !!(snap.metadata && (snap.metadata.fromCache || snap.metadata.hasPendingWrites)) }),
-          err => { console.warn('connect listener', err && err.code); });
+          onError);
     },
     async getPrivate(item) {
       const p = await org.collection('items').doc(item.id).collection('private').doc('block').get();
@@ -3607,7 +3629,7 @@ function connectBoot() {
     off();
     if (!u) { try { localStorage.removeItem('wl:connect'); } catch (e) {} return; }
     try { const ident = await connectIdentity(app); state.connect.account = ident.email; connectAttach(connectFirestoreSource(app, ident)); }
-    catch (e) { console.warn('connect boot', e && e.message); }
+    catch (e) { state.connectForm.err = connectErrMsg(e); render(); }
   });
 }
 var CAPTURE_SETUP_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;end';
@@ -3720,6 +3742,7 @@ async function handleClick(e) {
     case 'mobileMore': state.mobileMenuOpen = !state.mobileMenuOpen; return render();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
+    case 'connectRetry': if (state.connect.source) connectAttach(state.connect.source); return;
     case 'connectLink': return connectLink();
     case 'connectUnlink': return connectUnlink();
     case 'bellConfirm': return bellConfirm(el.dataset.id);

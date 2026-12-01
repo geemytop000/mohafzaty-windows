@@ -21,7 +21,7 @@ const base = url.origin;
    if(u.origin===base && u.pathname==='/app/'){
     const response=await r.fetch();
     const body=(await response.text()).replace('function connectErrMsg(e) {',`
-      window.pilotHarness = {state, bellConfirm, connectApply};
+      window.pilotHarness = {state, bellConfirm, connectApply, connectAttach, connectDetach};
       function connectErrMsg(e) {
     `);
     return r.fulfill({response,body});
@@ -44,6 +44,23 @@ const base = url.origin;
   await p.locator('#frP1').fill('fixture-password');
   await p.locator('#frP2').fill('fixture-password');
   await p.locator('#frOk').click();
+  await p.getByRole('button',{name:'ربط الإشعارات للدفتر'}).click();
+  await p.getByRole('button',{name:'ربط',exact:true}).waitFor();
+  await p.evaluate(()=>{
+   pilotHarness.connectAttach({subscribe(update, error){
+    window.denyInbox=()=>error({code:'permission-denied'});
+    window.allowInbox=()=>update([],{fromCache:false});
+    return ()=>{};
+   }});
+  });
+  await p.getByRole('button',{name:'افتح الجرس'}).click();
+  await p.getByText('جارِ تحميل صندوق الوارد…').waitFor();
+  await p.evaluate(()=>denyInbox());
+  await p.getByText(/السيرفر رفض قراءة صندوق الوارد/).waitFor();
+  await p.getByRole('button',{name:'إعادة تحميل صندوق الوارد'}).click();
+  await p.evaluate(()=>allowInbox());
+  await p.getByText('مفيش عمليات محتاجة مراجعة في القائمة الحالية.').waitFor();
+  await p.evaluate(()=>pilotHarness.connectDetach());
   await p.getByRole('button',{name:'عرض القائمة القديمة'}).click();
   assert.equal(await p.locator('section.card ul li').count(),1);
   assert.doesNotMatch(await p.locator('body').innerText(),/MUST_NOT_RENDER/);

@@ -1,0 +1,173 @@
+package com.mohafzatypro.app;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+
+import androidx.core.content.FileProvider;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+
+/**
+ * In-app update: download the published APK, verify it against the sha256 in latest.json, then hand it to
+ * Android's own installer. Nothing is installed by this class.
+ *
+ * Two checks stand between a download and the installer: the sha256 must match the manifest (a file that does
+ * not match is deleted, not installed), and Android itself refuses any APK not signed with the same key as the
+ * installed app. The URL is never taken from a page: it comes from the validated manifest entry, https on
+ * mohafzatypro.com only.
+ */
+final class UpdateInstaller {
+    private static final String PREFS = "connect-update-dl";
+    private static final String STATE = "state", PROGRESS = "progress", CODE = "versionCode", MESSAGE = "message";
+    private static final long MAX_BYTES = 200L * 1024 * 1024;
+    private static final String DIR = "update";
+    private static final String NAME = "app.apk";
+    private static volatile boolean running;
+
+    private UpdateInstaller() {}
+
+    private static SharedPreferences p(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    private static File target(Context c) { return new File(new File(c.getCacheDir(), DIR), NAME); }
+
+    /** {state: ""|downloading|ready|error, progress, versionCode, message, busy}. */
+    static JSONObject statusJson(Context c) {
+        JSONObject o = new JSONObject();
+        try {
+            SharedPreferences sp = p(c);
+            o.put("state", sp.getString(STATE, ""));
+            o.put("progress", sp.getInt(PROGRESS, 0));
+            o.put("versionCode", sp.getInt(CODE, 0));
+            o.put("message", sp.getString(MESSAGE, ""));
+            o.put("busy", running);
+        } catch (Exception ignored) { }
+        return o;
+    }
+
+    /** Starts the download of the published build. Safe to call twice: the second call does nothing. */
+    static synchronized void start(final Context context) {
+        if (running) return;
+        final Context app = context.getApplicationContext();
+        final JSONObject f = UpdateChecker.found(app);
+        if (f == null) return;
+        final String url = f.optString("apkUrl", "");
+        final String sha = f.optString("sha256", "").toLowerCase();
+        final int code = f.optInt("versionCode", 0);
+        if (!url.startsWith("https://mohafzatypro.com/") || sha.length() != 64 || code <= 0) return;
+        running = true;
+        p(app).edit().putString(STATE, "downloading").putInt(PROGRESS, 0)
+                .putInt(CODE, code).putString(MESSAGE, "").apply();
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            File out = target(app);
+            try {
+                File dir = out.getParentFile();
+                if (dir != null && !dir.exists()) dir.mkdirs();
+                if (out.exists()) out.delete();
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(20000);
+                conn.setRequestProperty("accept", "application/vnd.android.package-archive");
+                if (conn.getResponseCode() != 200) { fail(app, "http"); return; }
+                long total = conn.getContentLengthLong();
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                long read = 0, lastMark = 0;
+                try (InputStream in = conn.getInputStream(); FileOutputStream os = new FileOutputStream(out)) {
+                    byte[] buf = new byte[16384];
+                    for (int n; (n = in.read(buf)) != -1; ) {
+                        os.write(buf, 0, n);
+                        md.update(buf, 0, n);
+                        read += n;
+                        if (read > MAX_BYTES) { out.delete(); fail(app, "too_large"); return; }
+                        long now = System.currentTimeMillis();
+                        if (now - lastMark > 250) {
+                            lastMark = now;
+                            p(app).edit().putInt(PROGRESS, total > 0 ? (int) Math.min(99, read * 100 / total) : 0).apply();
+                        }
+                    }
+                }
+                if (!hex(md.digest()).equals(sha)) {
+                    // the file is not the published one: it never reaches the installer
+                    out.delete();
+                    fail(app, "hash");
+                    return;
+                }
+                p(app).edit().putString(STATE, "ready").putInt(PROGRESS, 100).apply();
+                UpdateChecker.notifyReady(app, code);
+            } catch (Exception e) {
+                if (out.exists()) out.delete();
+                fail(app, "network");
+            } finally {
+                if (conn != null) conn.disconnect();
+                running = false;
+            }
+        }, "connect-update").start();
+    }
+
+    /**
+     * Hands the verified file to Android's installer. Returns false when nothing is ready, when the hash no
+     * longer matches, or when the person still has to allow installs from this app (that screen is opened).
+     */
+    static boolean launch(Context c) {
+        try {
+            if (!"ready".equals(p(c).getString(STATE, ""))) return false;
+            File apk = target(c);
+            if (!apk.exists()) { p(c).edit().putString(STATE, "").apply(); return false; }
+            JSONObject f = UpdateChecker.found(c);
+            String sha = f == null ? "" : f.optString("sha256", "").toLowerCase();
+            // verified again at the hand-off: a file changed on disk after the download is not installed
+            if (sha.length() != 64 || !sha.equals(hashFile(apk))) {
+                apk.delete();
+                p(c).edit().putString(STATE, "error").putString(MESSAGE, "hash").apply();
+                return false;
+            }
+            if (Build.VERSION.SDK_INT >= 26 && !c.getPackageManager().canRequestPackageInstalls()) {
+                Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + c.getPackageName()));
+                s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(s);
+                return false;   // one switch in that screen, then the person taps install again
+            }
+            Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".files", apk);
+            Intent i = new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static void fail(Context c, String message) {
+        p(c).edit().putString(STATE, "error").putString(MESSAGE, message).putInt(PROGRESS, 0).apply();
+    }
+
+    private static String hashFile(File f) {
+        try (InputStream in = new java.io.FileInputStream(f)) {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) != -1; ) md.update(buf, 0, n);
+            return hex(md.digest());
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String hex(byte[] d) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : d) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+}

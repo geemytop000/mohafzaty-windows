@@ -11,6 +11,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import com.mohafzatypro.app.store.ReviewStore;
+
 import com.google.zxing.integration.android.IntentIntegrator;
 import com.google.zxing.integration.android.IntentResult;
 
@@ -55,6 +57,9 @@ public class NotificationAccessActivity extends Activity {
                 JSONObject o = new JSONObject(CaptureState.statusJson(NotificationAccessActivity.this));
                 o.put("granted", CaptureState.listenerEnabled(NotificationAccessActivity.this));
                 o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
+                o.put("notifyGranted", CaptureNotice.allowed(NotificationAccessActivity.this));
+                o.put("records", ReviewStore.counts(NotificationAccessActivity.this));
+                o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
                 o.put("pairError", pairError);
                 return o.toString();
@@ -75,13 +80,33 @@ public class NotificationAccessActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void syncNow() { ConnectClient.flushQueue(NotificationAccessActivity.this); }
+        @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
 
+        /** The phone's own review list: amount, sender and one confirm per record. */
+        @JavascriptInterface public void openReview() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(NotificationAccessActivity.this, ReviewActivity.class)); }
+                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
+            });
+        }
+
+        /** Asks Android 13+ for the permission the review notification needs. */
+        @JavascriptInterface public void requestNotifications() {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIFY_REQ);
+                }
+            });
+        }
+
+        /** Opens the shop's web inbox in the browser. A fixed https address, never one taken from a page. */
         @JavascriptInterface public void openApp() {
             runOnUiThread(() -> {
-                try { startActivity(new Intent(NotificationAccessActivity.this,
-                        com.google.androidbrowserhelper.trusted.LauncherActivity.class)); }
-                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(WEB_INBOX_URL));
+                    i.addCategory(Intent.CATEGORY_BROWSABLE);
+                    startActivity(i);
+                } catch (Exception e) { toast(getString(R.string.connect_open_inbox_failed)); }
             });
         }
 
@@ -118,15 +143,11 @@ public class NotificationAccessActivity extends Activity {
             }).start();
         }
 
-        /** Opens the download link the checker validated (never one the page passes in) in the browser. */
-        @JavascriptInterface public void openUpdate() {
-            final String u = UpdateChecker.link(NotificationAccessActivity.this);
-            if (u == null) return;
-            runOnUiThread(() -> {
-                try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); }
-                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
-            });
-        }
+        /** Downloads the published build, verifies its sha256, and offers it to Android's installer. */
+        @JavascriptInterface public void installUpdate() { UpdateInstaller.start(NotificationAccessActivity.this); }
+
+        /** Hands the already downloaded and verified file to the installer. */
+        @JavascriptInterface public boolean installReady() { return UpdateInstaller.launch(NotificationAccessActivity.this); }
 
         /** The install guide is bundled, so it works offline. */
         @JavascriptInterface public void openGuide() {
@@ -145,6 +166,8 @@ public class NotificationAccessActivity extends Activity {
     }
 
     private static final int SMS_REQ = 7717;
+    private static final int NOTIFY_REQ = 9911;
+    static final String WEB_INBOX_URL = "https://mohafzaty-pro.web.app/";
     private volatile boolean pairBusy = false;
     private volatile String pairError = "";
 
@@ -181,7 +204,7 @@ public class NotificationAccessActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
-        if (req == SMS_REQ && web != null) {
+        if ((req == SMS_REQ || req == NOTIFY_REQ) && web != null) {
             web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
         }
     }

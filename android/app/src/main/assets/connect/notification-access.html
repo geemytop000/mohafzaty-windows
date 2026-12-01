@@ -10,6 +10,13 @@
 <body>
 <div class="top"><div class="brand"><span class="logo">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>الاستقبال التلقائي للرسائل</small></div></div><span class="chip" id="device">معاينة بدون جهاز</span></div>
 <main>
+  <div class="card" id="reviewcard">
+    <h2>المعاملات المستلمة</h2>
+    <p class="muted">كل تحويل بيتقري على التليفون بيظهر هنا بالمبلغ والمرسل. تقدر تأكده من التليفون، والقرار بيتحفظ على التليفون أول حاجة وبيتبعت للمحل أول ما يكون فيه اتصال.</p>
+    <div class="kv" id="reviewstate"></div>
+    <div class="actions"><button class="btn primary" id="openreview">افتح المعاملات المستلمة</button><button class="btn ghost" id="notifperm">فعّل إشعارات المراجعة</button></div>
+    <p class="hint" id="notifhint"></p>
+  </div>
   <div class="card" id="paircard">
     <h2>ربط التليفون بالمحل</h2>
     <p class="muted" id="pairtext">الطريقة: على كمبيوتر المحل افتح صفحة محفظتي برو على الويب واضغط «اعرض كود ربط»، وبعدين دوس «اسكن كود الربط» هنا ووجّه الكاميرا على الكود. الكود بيشتغل مرة واحدة وبيخلص بعد ١٠ دقايق. التليفون بيعمل لنفسه حساب مخفي، ومفيش باسورد بتكتبه ولا بتشوفه.</p>
@@ -40,6 +47,7 @@
       <button class="btn primary" id="grant">افتح إعدادات الوصول للإشعارات</button>
       <button class="btn ghost" id="sync">مزامنة الآن</button>
     </div>
+    <p class="muted" id="syncline"></p>
     <p class="hint">اختار «محفظتي برو» من قائمة التطبيقات في شاشة أندرويد، وشغّل الوصول. تقدر تقفله من نفس الشاشة في أي وقت.</p>
   </div>
 
@@ -51,12 +59,7 @@
     <p class="hint">أندرويد نفسه هو اللي بيعرض طلب الإذن، وتقدر تسحبه في أي وقت من إعدادات التطبيق.</p>
   </div>
 
-  <div class="card" id="updcard">
-    <h2>التحديثات</h2>
-    <div class="kv" id="updstate"></div>
-    <div class="actions"><button class="btn primary" id="updopen" hidden>نزّل التحديث</button><button class="btn ghost" id="updcheck">دوّر على تحديث</button><button class="btn ghost" id="guide">دليل التثبيت</button></div>
-    <p class="hint" id="updmsg">التحديث بيتنزل من موقع محفظتي برو بس، وأندرويد نفسه بيرفض أي ملف مش موقّع بنفس مفتاح التطبيق. التطبيق ما بينزّلش ولا بيثبّت أي حاجة لوحده.</p>
-  </div>
+  <div class="card" id="updcard"></div>
 
   <div class="card">
     <h2>الحالة</h2>
@@ -76,6 +79,7 @@
 
 </main>
 <p class="foot">النص الكامل للرسالة لا يُحفظ ولا يُرسل ولا يظهر في هذه الشاشة.</p>
+<script src="update.js"></script>
 <script src="notification-access.js"></script>
 </body>
 </html>

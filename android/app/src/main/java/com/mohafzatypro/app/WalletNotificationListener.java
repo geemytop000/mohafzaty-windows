@@ -31,6 +31,8 @@ public class WalletNotificationListener extends NotificationListenerService {
         CaptureState.markConnected(this);
         NetworkMonitor.registerOnce(this);
         ConnectClient.flushQueue(this);
+        // Update awareness without opening a screen: throttled inside the checker to once every few hours.
+        new Thread(() -> UpdateChecker.check(this, false), "connect-update-check").start();
     }
 
     @Override public void onListenerDisconnected() {

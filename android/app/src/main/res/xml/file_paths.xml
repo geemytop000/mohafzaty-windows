@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only thing this app ever shares through a content:// URI is the update APK it downloaded and
+     verified, from its own cache. Nothing else on the device is exposed. -->
+<paths>
+    <cache-path name="update" path="update/" />
+</paths>

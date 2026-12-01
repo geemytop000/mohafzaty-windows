@@ -23,8 +23,9 @@ final class NetworkMonitor {
             if (cm == null) return;
             cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
-                    PendingStore.purgeOlderThan(app,
-                            System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000); // same 30-day window as the server
+                    long cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000; // the server's 30-day window
+                    PendingStore.purgeOlderThan(app, cutoff);
+                    com.mohafzatypro.app.store.ReviewStore.purge(app, cutoff);
                     ConnectClient.flushQueue(app);
                 }
             });

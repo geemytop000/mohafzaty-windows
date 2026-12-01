@@ -2,6 +2,10 @@
 // Setup screen for automatic capture. It shows state and counts only: the page never receives message text.
 (function () {
   var bridge = (typeof AndroidBridge !== 'undefined') ? AndroidBridge : null;
+  var updateCard = window.UpdateCard ? UpdateCard.mount('updcard', {
+    guide: true,
+    status: function () { return JSON.parse(bridge.status()); }
+  }) : { render: function () {} };
   var el = function (id) { return document.getElementById(id); };
   function when(ms) {
     if (!ms) return '—';
@@ -13,7 +17,8 @@
   function demoStatus() {
     return { granted: false, connected: false, lastCaptureAt: 0, lastConnectedAt: 0, disconnectedAt: 0,
       counts: { captured: 0, blocked: 0, unknown: 0, duplicates: 0, queued: 0, submitted: 0, failed: 0 },
-      pending: 0, configured: false, smsGranted: false, path: 'none' };
+      pending: 0, configured: false, smsGranted: false, path: 'none', notifyGranted: false,
+      records: { total: 0, pending: 0 } };
   }
   function render(s) {
     el('device').textContent = bridge ? 'جهاز حقيقي' : 'معاينة بدون جهاز';
@@ -34,9 +39,22 @@
     rows += row('فشل الإرسال', String(s.counts.failed), s.counts.failed ? 'bad' : '');
     rows += row('ربط المتجر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn');
     el('status').innerHTML = rows;
+    renderReview(s);
+    renderSync(s);
     renderPair(s);
-    renderUpdate(s.update);
+    updateCard.render(s.update);
     el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
+  }
+  function renderReview(s) {
+    var r = s.records || { total: 0, pending: 0 };
+    el('reviewstate').innerHTML =
+      row('معاملات على التليفون', String(r.total || 0)) +
+      row('مستنية مزامنة', String(r.pending || 0), r.pending ? 'warn' : '') +
+      row('إشعارات المراجعة', s.notifyGranted ? 'شغالة' : 'مقفولة', s.notifyGranted ? 'ok' : 'warn');
+    el('notifperm').style.display = s.notifyGranted ? 'none' : '';
+    el('notifhint').textContent = s.notifyGranted
+      ? 'الإشعار بيقول «تحويل وارد · افتح للمراجعة» من غير مبلغ، وتقدر تخلي المبلغ يظهر من شاشة المعاملات.'
+      : 'من غير إذن الإشعارات مش هتعرف إن فيه تحويل جديد غير لما تفتح التطبيق بنفسك.';
   }
   var PAIR_ERR = {
     bad_code: 'الكود مش صالح. اطلب من المحل كود جديد.',
@@ -57,34 +75,45 @@
     if (state === 'revoked') m = 'المحل شال الجهاز ده. السجلات الجديدة بتتخزن مشفّرة على التليفون ومش هتتبعت لحد ما تتربط بكود جديد.';
     el('pairmsg').textContent = m;
   }
-  function renderUpdate(u) {
-    u = u || {};
-    var f = u.found, rows = row('النسخة المثبتة', '<span dir="ltr">' + (u.installedName || '—') + '</span>');
-    if (f) {
-      rows += row(f.required ? 'تحديث مطلوب' : 'تحديث متاح', '<span dir="ltr">' + (f.versionName || f.versionCode) + '</span>', f.required ? 'bad' : 'warn');
-      if (f.sizeBytes) rows += row('الحجم', '<span dir="ltr">' + (f.sizeBytes / 1048576).toFixed(1) + ' MB</span>');
-    } else {
-      rows += row('آخر فحص', u.checkedAt ? when(u.checkedAt) : 'لسه ما اتفحصش');
-      var UERR = { network: 'تعذر الفحص (مفيش اتصال)', http: 'تعذر الفحص (موقع التحديثات مش متاح دلوقتي)', badreply: 'تعذر الفحص (رد غير مفهوم من موقع التحديثات)' };
-      rows += row('الحالة', u.error ? (UERR[u.error] || 'تعذر الفحص') : u.checkedAt ? 'مفيش تحديث منشور' : '—', u.error ? 'warn' : (u.checkedAt ? 'ok' : ''));
-    }
-    el('updstate').innerHTML = rows;
-    el('updopen').hidden = !f;
-    var msg = f && f.notes ? f.notes.replace(/[<>&]/g, '') : '';
-    if (msg) el('updmsg').textContent = msg;
-  }
   function load() {
     if (!bridge) { render(demoStatus()); return; }
     try { render(JSON.parse(bridge.status())); } catch (e) { render(demoStatus()); }
   }
   el('grant').onclick = function () { if (bridge) bridge.openSettings(); };
+  el('openreview').onclick = function () { if (bridge) bridge.openReview(); };
+  el('notifperm').onclick = function () { if (bridge) bridge.requestNotifications(); };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
   el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
-  el('updcheck').onclick = function () { if (bridge) { bridge.checkUpdate(true); el('updmsg').textContent = 'بيدوّر…'; } };
-  el('updopen').onclick = function () { if (bridge) bridge.openUpdate(); };
-  el('guide').onclick = function () { if (bridge) bridge.openGuide(); };
-  el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(load, 600); } };
+  var REASONS = {
+    network: 'مفيش اتصال بالنت أو السيرفر مردّش',
+    signin: 'تسجيل دخول التليفون فشل. افصل الربط واربط تاني',
+    denied: 'السيرفر رفض الكتابة (صلاحيات). ابعت الموضوع للدعم',
+    rejected: 'السيرفر رفض شكل السجل',
+    missing: 'السيرفر مش لاقي المحل أو السجل',
+    busy: 'السيرفر مشغول، جرّب بعد شوية',
+    server: 'السيرفر فيه مشكلة مؤقتة',
+    revoked: 'المحل شال الربط عن التليفون',
+    not_paired: 'التليفون مش مربوط بمحل'
+  };
+  function z(n) { return (n < 10 ? '0' : '') + n; }
+  function renderSync(s) {
+    var sy = s.sync || {}, line = el('syncline'), btn = el('sync');
+    if (sy.running) { line.textContent = 'بيزامن…'; btn.disabled = true; return; }
+    btn.disabled = false;
+    if (!sy.at) { line.textContent = s.pending ? 'لسه ما اتزامنش. دوس مزامنة.' : ''; return; }
+    var t = new Date(sy.at);
+    var txt = 'آخر مزامنة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + sy.sent + ' · فاضل ' + sy.left;
+    if (sy.reason) txt += ' · السبب: ' + (REASONS[sy.reason] || ('خطأ ' + sy.reason));
+    line.textContent = txt;
+  }
+  function pollSync(n) {
+    load();
+    var s = null;
+    if (bridge) { try { s = JSON.parse(bridge.status()); } catch (e) { s = null; } }
+    if (s && s.sync && s.sync.running && n < 40) setTimeout(function () { pollSync(n + 1); }, 700);
+  }
+  el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(function () { pollSync(0); }, 300); } };
   el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
     if (!bridge) { el('cfgstate').textContent = 'المعاينة بدون جهاز: الربط بيتحفظ على التليفون فقط.'; return; }

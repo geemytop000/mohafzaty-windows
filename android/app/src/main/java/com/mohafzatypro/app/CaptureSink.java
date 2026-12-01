@@ -30,6 +30,10 @@ final class CaptureSink {
             if (!added) { CaptureState.bump(context, "duplicates"); return; }
             CaptureState.bump(context, "captured");
             CaptureState.bump(context, "queued");
+            // The phone keeps its own copy of the fields so it can review and confirm without the web app.
+            com.mohafzatypro.app.store.ReviewStore.add(context, key,
+                    summary == null ? "{}" : summary.toString(), priv == null ? "{}" : priv.toString());
+            CaptureNotice.post(context, key, summary);
             if (CaptureState.configured(context)) ConnectClient.flushQueue(context);
         } catch (Exception ignored) {
             // Deliberately silent: an error path must never print a message body.

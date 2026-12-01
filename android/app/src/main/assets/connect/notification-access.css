@@ -19,3 +19,6 @@ p{margin:0 0 10px}
 .limits li{margin-bottom:8px}
 .pilot label{display:block;font-size:13px;color:var(--muted);margin:10px 0 0}
 .pilot input{width:100%;margin-top:5px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+.updh{font-size:13px;color:var(--muted);margin:12px 0 6px}
+.updnotes{margin:0;padding-inline-start:18px;font-size:13px;color:#344054}
+.updnotes li{margin-bottom:6px}

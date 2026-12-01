@@ -63,4 +63,6 @@ dependencies {
     implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
     // QR scanning for device pairing (camera permission is requested only when the user taps scan).
     implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+    // FileProvider, for handing the downloaded APK to Android's installer through a content:// URI.
+    implementation "androidx.core:core:1.13.1"
 }

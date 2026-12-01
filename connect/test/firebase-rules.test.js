@@ -369,3 +369,11 @@ test('auto-sync is wired: debounced after capture, periodic job, manual button k
   assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/SyncJobService.java', 'utf8'), /setPeriodic/);
   assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/ReviewActivity.java', 'utf8'), /ConnectClient\.syncNow/);
 });
+
+test('the wallet launcher and the capture launcher live in separate tasks', async () => {
+  const M = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  const aff = (name) => { const m = M.match(new RegExp('<activity[^>]*android:name="' + name.replace(/\./g, '\\.') + '"[^>]*>'.replace('>', '')+ '[\\s\\S]*?>')); return m && (m[0].match(/android:taskAffinity="([^"]+)"/) || [])[1]; };
+  assert.equal(aff('com.google.androidbrowserhelper.trusted.LauncherActivity'), '${applicationId}.wallet');
+  assert.equal(aff('.NotificationAccessActivity'), '${applicationId}.capture');
+  assert.equal(aff('.ReviewActivity'), '${applicationId}.capture');
+});

@@ -323,3 +323,5 @@ html.embed .mp-stage{margin:0}
 html.embed .mp-stage{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 html.embed .mp-hero .wrap{padding:0;max-width:none}
 html.embed .mp-app{border-radius:12px;box-shadow:none}
+html.embed,html.embed body,html.embed .mp-hero{background:transparent!important}
+html.embed[data-theme=dark]{color-scheme:dark}html.embed[data-theme=light]{color-scheme:light}

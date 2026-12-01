@@ -268,17 +268,24 @@
   /* ---------------- chrome: theme + menu ---------------- */
   const root = document.documentElement;
   const themeBtn = document.getElementById('themeToggle');
-  function setTheme(t) {
+  const THEME_KEY = 'mohafzaty-marketing-theme';
+  const isEmbed = root.classList.contains('embed');
+  function readTheme() {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { }
+    if (saved === 'dark' || saved === 'light') return saved;
+    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function setTheme(t, persist) {
     root.setAttribute('data-theme', t);
-    if (themeBtn) themeBtn.textContent = t === 'dark' ? '☀' : '◐';
-    try { localStorage.setItem('mp-theme', t); } catch (e) { /* sandboxed: keep session only */ }
+    if (themeBtn) themeBtn.textContent = t === 'dark' ? '\u2600' : '\u25D0';
+    if (persist) { try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* keep session only */ } }
   }
-  if (themeBtn) {
-    let saved = 'light';
-    try { saved = localStorage.getItem('mp-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) { }
-    setTheme(saved);
-    themeBtn.onclick = () => setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-  }
+  setTheme(readTheme(), false);
+  if (themeBtn) themeBtn.onclick = () => setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+  /* the embedded screen follows the host page: same-origin storage event + system change */
+  addEventListener('storage', e => { if (e.key === THEME_KEY) setTheme(readTheme(), false); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener && matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTheme(readTheme(), false));
   const menu = document.getElementById('menuToggle'), links = document.getElementById('primaryLinks');
   if (menu && links) {
     menu.onclick = () => {

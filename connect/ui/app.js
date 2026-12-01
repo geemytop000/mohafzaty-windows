@@ -1,7 +1,8 @@
 'use strict';
 // Prototype UI for the review screen. All data comes from ui/data.js, which is produced by the real
 // parser and inbox on synthetic messages. Nothing here talks to a server and nothing shows message text.
-const M = window.MOCK;
+let M = window.MOCK || { items: [], counts: {} };
+let API = null; // set when the page is opened from the server with a token
 const PROVIDERS = { vodafone_cash: 'فودافون كاش', etisalat_cash: 'e& money', orange_cash: 'أورنج كاش', we_pay: 'WE Pay', unknown: 'غير معروف' };
 const KINDS = { receive: 'استلام', send: 'تحويل صادر', withdraw: 'سحب', deposit: 'إيداع', refund: 'استرداد', unknown: 'غير محدد' };
 const DIRS = { in: 'وارد', out: 'صادر', none: 'غير محدد' };
@@ -136,9 +137,14 @@ function renderDetail() {
 
   const acts = el('div', 'actions');
   const mk = (label, cls, fn) => { const b = el('button', cls, label); b.onclick = fn; return b; };
-  acts.appendChild(mk('اعتماد ومراجعة', 'primary', () => toast('تم الاعتماد (نموذج تجريبي).')));
-  if (it.status === 'Conflict') acts.appendChild(mk('تكرار للأصل، أغلق النسخة', 'ghost', () => toast('أُغلقت النسخة كتكرار، والسجل باقٍ.')));
-  acts.appendChild(mk('رفض', 'danger', () => toast('تم الرفض (نموذج تجريبي).')));
+  const act = async (payload, done) => {
+    if (!API) { toast(done + ' (نموذج تجريبي، بلا خادم)'); return; }
+    try { await API.decide(it.id, payload); toast(done); await reload(); }
+    catch (e) { toast(e.message === 'version_conflict' ? 'سبقك مراجع آخر. حُدّثت القائمة.' : 'تعذر التنفيذ: ' + e.message); if (e.message === 'version_conflict') await reload(); }
+  };
+  acts.appendChild(mk('اعتماد ومراجعة', 'primary', () => act({ decision: 'review', expectedVersion: it.version }, 'تم الاعتماد')));
+  if (it.status === 'Conflict') acts.appendChild(mk('تكرار للأصل، أغلق النسخة', 'ghost', () => act({ decision: 'duplicate', duplicateOf: it.conflict.with, expectedVersion: it.version }, 'أُغلقت النسخة كتكرار، والسجل باقٍ')));
+  acts.appendChild(mk('رفض', 'danger', () => act({ decision: 'reject', expectedVersion: it.version }, 'تم الرفض')));
   const link = mk('ربط بقيد محاسبي', 'ghost', () => {});
   link.disabled = true; link.title = 'مرحلة غير معتمدة بعد';
   acts.appendChild(link);
@@ -181,4 +187,25 @@ document.querySelectorAll('.views button').forEach(b => {
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + b.dataset.view));
   };
 });
+function setMode(kind) {
+  const chip = document.getElementById('mode');
+  if (!chip) return;
+  chip.textContent = kind === 'server' ? 'متصل بالخادم' : 'بيانات اصطناعية';
+  chip.className = 'chip ' + (kind === 'server' ? 'live' : 'demo');
+}
+async function reload() {
+  const data = await API.list(state.tab === 'all' ? {} : {});
+  M = { items: data.rows || [], counts: data }; renderCounts(); renderRows(); renderDetail();
+}
+
+// A token in the query string signs the page in for this session. It is removed from the address bar and
+// from history immediately, so it is never left behind in the browser.
+const params = new URLSearchParams(location.search);
+const token = params.get('token');
+if (token) {
+  history.replaceState(null, '', location.pathname);
+  API = window.ConnectApi.create(token);
+  API.list().then(data => { M = { items: data.rows || [], counts: data }; setMode('server'); renderCounts(); renderRows(); renderDetail(); })
+    .catch(() => { setMode('mock'); toast('تعذر الاتصال بالخادم، عرض بيانات اصطناعية'); });
+} else setMode('mock');
 renderCounts(); renderRows(); renderDetail();

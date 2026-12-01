@@ -1,0 +1,118 @@
+'use strict';
+// HTTP surface for the review UI. It is a thin layer over the same Inbox engine the tests cover:
+// no business rule lives here, and every route goes through the same membership, flag and role checks.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { Inbox, Denied, DEFAULT_RETENTION_DAYS } = require('../src/inbox');
+const { Flags } = require('../src/flags');
+
+const CODES = {
+  not_a_member: 403, feature_disabled: 403, role_cannot_submit: 403, role_cannot_review: 403,
+  role_cannot_erase: 403, role_cannot_export: 403, private_export_not_allowed: 403,
+  not_found: 404, version_conflict: 409, duplicate_of_required: 400, matched_op_required: 400,
+  bad_decision: 400, bad_reason: 400, idempotency_key_required: 400, raw_text_not_allowed: 400,
+  phase_not_approved: 403,
+};
+
+function send(res, code, payload, type) {
+  const body = (typeof payload === 'string' || Buffer.isBuffer(payload)) ? payload : JSON.stringify(payload);
+  res.writeHead(code, { 'content-type': type || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  res.end(body);
+}
+
+function readBody(req, limit = 65536) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > limit) { reject(new Error('too_large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { const raw = Buffer.concat(chunks).toString('utf8'); if (!raw) return resolve({}); try { resolve(JSON.parse(raw)); } catch (e) { reject(new Error('bad_json')); } });
+    req.on('error', reject);
+  });
+}
+
+// members: uid -> { orgId, role }. tokens: token -> uid. Both come from the caller's config, never from a request.
+function createApp({ members, tokens, orgs = [], privateExportOrgs = [], now = () => Date.now(), log = () => {} }) {
+  const flags = new Flags({ orgs, privateExportOrgs });
+  const inbox = new Inbox({ membership: (uid, orgId) => { const m = members[uid]; return m && m.orgId === orgId ? m.role : null; }, flags });
+
+  function user(req) {
+    const h = String(req.headers.authorization || '');
+    const m = h.match(/^Bearer (.+)$/);
+    const uid = m ? tokens.get(m[1]) : null;
+    const member = uid ? members[uid] : null;
+    return member ? { uid, orgId: member.orgId, role: member.role } : null;
+  }
+
+  // The UI is served from the same origin, so the token never has to cross a CORS boundary.
+  const UI = path.join(__dirname, '..', 'ui');
+  const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
+    '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/api.js': ['api.js', 'text/javascript; charset=utf-8'],
+    '/data.js': ['data.js', 'text/javascript; charset=utf-8'], '/styles.css': ['styles.css', 'text/css; charset=utf-8'] };
+
+  async function route(req, res) {
+    const url = new URL(req.url, 'http://local');
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (req.method === 'GET' && STATIC[url.pathname]) {
+      const [file, type] = STATIC[url.pathname];
+      try { return send(res, 200, fs.readFileSync(path.join(UI, file)), type); }
+      catch (e) { return send(res, 404, 'missing', 'text/plain'); }
+    }
+    const me = user(req);
+    if (!me) return send(res, 401, { error: 'unauthenticated' });
+    const ctx = { uid: me.uid, orgId: me.orgId };
+
+    if (req.method === 'GET' && url.pathname === '/api/me') {
+      return send(res, 200, { uid: me.uid, orgId: me.orgId, role: me.role,
+        flags: { connect: flags.connectEnabled(me.orgId), privateExport: flags.allowPrivateExport(me.orgId) },
+        retentionDays: DEFAULT_RETENTION_DAYS });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/items') {
+      const q = url.searchParams;
+      const out = inbox.list(Object.assign(ctx, { status: q.get('status') || undefined, q: q.get('q') || undefined,
+        sort: q.get('sort') || 'receivedAt', page: Number(q.get('page') || 1), pageSize: Math.min(100, Number(q.get('pageSize') || 50)) }));
+      return send(res, 200, out);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/items') {
+      const body = await readBody(req);
+      const out = await inbox.submit(Object.assign(ctx, { deviceId: body.deviceId, idempotencyKey: body.idempotencyKey,
+        summary: body.summary, private: body.private }));
+      return send(res, 200, out);
+    }
+    if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'items' && parts[3] === 'decide') {
+      const body = await readBody(req);
+      const out = await inbox.decide(Object.assign(ctx, { id: parts[2], expectedVersion: body.expectedVersion, decision: body.decision,
+        matchedOpId: body.matchedOpId, duplicateOf: body.duplicateOf, note: body.note }));
+      return send(res, 200, out);
+    }
+    if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'items' && parts[3] === 'erase') {
+      const body = await readBody(req);
+      return send(res, 200, inbox.erasePrivate(Object.assign(ctx, { id: parts[2], reason: body.reason || 'owner_request' })));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/counts') {
+      if (!flags.connectEnabled(me.orgId)) return send(res, 403, { error: 'feature_disabled' });
+      return send(res, 200, inbox.operationalCounts(me.orgId));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/export.csv') {
+      const csv = inbox.exportCsv(Object.assign(ctx, { includePrivate: url.searchParams.get('private') === '1' }));
+      return send(res, 200, csv, 'text/csv; charset=utf-8');
+    }
+    return send(res, 404, { error: 'no_route' });
+  }
+
+  const server = http.createServer(async (req, res) => {
+    let code = 500;
+    try {
+      await route(req, res);
+      code = res.statusCode;
+    } catch (e) {
+      if (e instanceof Denied) { code = CODES[e.code] || 400; send(res, code, { error: e.code }); }
+      else if (e && (e.message === 'bad_json' || e.message === 'too_large')) { code = 400; send(res, 400, { error: e.message }); }
+      else { send(res, 500, { error: 'server_error' }); }
+    } finally {
+      log({ at: now(), method: req.method, path: req.url.split('?')[0], status: code }); // no bodies, no query values
+    }
+  });
+  return { server, inbox, flags };
+}
+
+module.exports = { createApp, CODES };

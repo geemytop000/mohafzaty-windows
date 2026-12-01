@@ -345,13 +345,13 @@ test('phone REST submit: the real 32-character capture key is stored under its S
   assert.equal(await restCommit('u-dev', confirm('u-dev')), 200);                    // its own phone can
 });
 
-test('phone code: documents use docId(), confirm waits for the record to be on the server', () => {
+test('phone code: retries look up the canonical document ID and the phone exposes no manual confirm', () => {
   const J = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/java/com/mohafzatypro/app/ConnectClient.java'), 'utf8');
   assert.match(J, /static String docId\(String key\)/);
   assert.match(J, /key = docId\(entry\.optString\("key"\)\)/);
-  assert.match(J, /key = docId\(key\);\s*\n\s*if \(key == null\) return -1;/);
+  assert.match(J, /String id = docId\(localKey\);/);
   assert.match(J, /alreadyStored\(c, entry\.optString\("key"\)\)/);
-  assert.match(J, /"sent"\.equals\(rec\.optString\("send"\)\)/);
+  assert.doesNotMatch(J, /confirmOnServer\s*\(/);
   assert.doesNotMatch(J, /matches\("\[0-9a-f\]\{64\}"\)\) return new JSONObject\(\)\.put\("status", 400\)/);
 });
 
@@ -367,13 +367,19 @@ test('auto-sync is wired: debounced after capture, periodic job, manual button k
   assert.match(M, /\.SyncJobService/);
   assert.match(M, /BIND_JOB_SERVICE/);
   assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/SyncJobService.java', 'utf8'), /setPeriodic/);
-  assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/ReviewActivity.java', 'utf8'), /ConnectClient\.syncNow/);
+  assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/NotificationAccessActivity.java', 'utf8'), /ConnectClient\.syncNow/);
 });
 
-test('the wallet launcher and the capture launcher live in separate tasks', async () => {
-  const M = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
-  const aff = (name) => { const m = M.match(new RegExp('<activity[^>]*android:name="' + name.replace(/\./g, '\\.') + '"[^>]*>'.replace('>', '')+ '[\\s\\S]*?>')); return m && (m[0].match(/android:taskAffinity="([^"]+)"/) || [])[1]; };
-  assert.equal(aff('com.google.androidbrowserhelper.trusted.LauncherActivity'), '${applicationId}.wallet');
-  assert.equal(aff('.NotificationAccessActivity'), '${applicationId}.capture');
-  assert.equal(aff('.ReviewActivity'), '${applicationId}.capture');
+test('one wallet launcher and capture setup uses the internal deep link', () => {
+  const manifest = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/AndroidManifest.xml'), 'utf8');
+  const activities = [...manifest.matchAll(/<activity\b[^>]*>[\s\S]*?<\/activity>/g)].map(m => m[0]);
+  const launchers = activities.filter(activity => activity.includes('android.intent.category.LAUNCHER'));
+  assert.equal(launchers.length, 1);
+  assert.match(launchers[0], /trusted\.LauncherActivity/);
+  const capture = activities.find(activity => activity.includes('android:name=".NotificationAccessActivity"'));
+  assert.match(capture, /android:scheme="mohafzatypro-capture" android:host="setup"/);
+  assert.doesNotMatch(capture, /android:taskAffinity|android.intent.category.LAUNCHER/);
+  assert.doesNotMatch(manifest, /ReviewActivity/);
+  const activity = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java'), 'utf8');
+  assert.match(activity, /FLAG_SECURE/);
 });

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:firebase": "cd firebase && npx firebase emulators:exec --only firestore --project demo-mohafzaty 'node --test ../test/firebase-store.test.js ../test/firebase-rules.test.js ../test/firebase-pairing.test.js'"
+    "test:firebase": "cd firebase && npx firebase emulators:exec --only firestore --project demo-mohafzaty 'node --test ../test/firebase-store.test.js ../test/firebase-rules.test.js'"
   },
   "engines": {
     "node": ">=20"

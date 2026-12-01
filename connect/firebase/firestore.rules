@@ -87,15 +87,21 @@ service cloud.firestore {
         allow list: if canReadItems(orgId);
 
         function newItem() { return request.resource.data; }
+        // An unreadable message: no amount, no template, a reason code and at most a sender label. This is the
+        // ONLY shape allowed to carry amountMinor 0 or a senderLabel; every other record is as strict as before.
+        function unparsed(s) {
+          return ('ruleId' in s) && s.ruleId is string && s.ruleId.matches('^unparsed:.*');
+        }
         function summaryOk(s) {
           return s.keys().hasOnly(['provider', 'kind', 'direction', 'amountMinor', 'feeMinor', 'currency',
               'walletLast4', 'counterpartyLast4', 'occurredAt', 'receivedAt', 'confidence', 'confidenceBand',
-              'balanceHash', 'ruleId', 'ruleVersion', 'refHash', 'counterpartyHash', 'scamFlags'])
+              'balanceHash', 'ruleId', 'ruleVersion', 'refHash', 'counterpartyHash', 'scamFlags', 'senderLabel'])
             && s.keys().hasAll(['provider', 'kind', 'direction', 'amountMinor', 'receivedAt', 'confidence', 'confidenceBand'])
             && s.provider is string && s.provider.size() <= 40
             && s.kind is string && s.kind.size() <= 40
             && s.direction in ['in', 'out', 'none']
-            && s.amountMinor is int && s.amountMinor > 0 && s.amountMinor <= 100000000000
+            && s.amountMinor is int && s.amountMinor <= 100000000000
+            && (s.amountMinor > 0 || (s.amountMinor == 0 && unparsed(s)))
             && s.receivedAt is string && s.receivedAt.size() <= 40
             && s.confidence is number && s.confidence >= 0 && s.confidence <= 100
             && s.confidenceBand in ['high', 'review', 'low']
@@ -109,7 +115,8 @@ service cloud.firestore {
             && (!('ruleVersion' in s) || s.ruleVersion == null || s.ruleVersion is string || s.ruleVersion is number)
             && (!('refHash' in s) || nullOrStr(s.refHash))
             && (!('counterpartyHash' in s) || nullOrStr(s.counterpartyHash))
-            && (!('scamFlags' in s) || (s.scamFlags is list && s.scamFlags.size() <= 10));
+            && (!('scamFlags' in s) || (s.scamFlags is list && s.scamFlags.size() <= 10))
+            && (!('senderLabel' in s) || (unparsed(s) && s.senderLabel is string && s.senderLabel.size() <= 40));
         }
         function refKey(s) { return s.refHash + '_' + s.kind; }
         function hasRef(s) { return ('refHash' in s) && s.refHash is string && s.refHash.size() > 0; }

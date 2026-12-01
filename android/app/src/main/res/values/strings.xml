@@ -9,19 +9,17 @@
     <string name="connect_open_inbox_failed">تعذر فتح صندوق الوارد. افتح المتصفح وادخل على mohafzaty-pro.web.app</string>
     <string name="connect_capture_settings_failed">تعذر فتح إعدادات الوصول</string>
     <string name="connect_duplicate">الرسالة دي محفوظة قبل كده، مفيش نسخة تانية</string>
-    <string name="review_label">المعاملات المستلمة</string>
     <string name="update_channel">تحديثات التطبيق</string>
     <string name="update_channel_desc">إشعار لما تنزل نسخة جديدة من محفظتي برو</string>
     <string name="update_new_title">فيه نسخة جديدة من محفظتي برو</string>
     <string name="update_ready_title">التحديث جاهز للتثبيت</string>
     <string name="update_ready_text">اضغط لتثبيت النسخة %1$s</string>
-    <string name="notice_channel">المعاملات المستلمة</string>
-    <string name="notice_channel_desc">إشعار محلي لما تحويل جديد يتقري على التليفون</string>
-    <string name="notice_in">تحويل وارد</string>
-    <string name="notice_out">تحويل صادر</string>
-    <string name="notice_any">معاملة جديدة</string>
-    <string name="notice_open">افتح للمراجعة</string>
-    <string name="notice_egp">جنيه</string>
+    <string name="notice_channel">الاستقبال التلقائي</string>
+    <string name="notice_channel_desc">إشعار هادي بيقول إن الاستقبال شغال، وإشعار لو المعاملات اتأخرت في المزامنة</string>
+    <string name="notice_standing_title">الاستقبال شغال</string>
+    <string name="notice_standing_text">التحويلات بتروح لصندوق الوارد على الويب على طول. المراجعة هناك.</string>
+    <string name="notice_fail_title">فيه معاملات مستنية المزامنة</string>
+    <string name="notice_fail_text">%1$d معاملة لسه ما وصلتش للمحل. اتأكد من النت، أو افتح التطبيق.</string>
     <string name="launch_url">https://mohafzatypro.com/app/</string>
     <string name="asset_statements" translatable="false">[{&quot;relation&quot;:[&quot;delegate_permission/common.handle_all_urls&quot;],&quot;target&quot;:{&quot;namespace&quot;:&quot;web&quot;,&quot;site&quot;:&quot;https://mohafzatypro.com&quot;}}]</string>
 </resources>

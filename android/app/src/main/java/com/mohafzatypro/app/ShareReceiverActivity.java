@@ -73,10 +73,8 @@ public class ShareReceiverActivity extends Activity {
                 // The key is the same one automatic capture computes, so sharing a message that was already
                 // captured does not create a second record.
                 boolean added = PendingStore.appendIfNew(ShareReceiverActivity.this, key, summaryJson, privateJson);
-                if (added) {
-                    com.mohafzatypro.app.store.ReviewStore.add(ShareReceiverActivity.this, key, summaryJson, privateJson);
-                    ConnectClient.syncSoon(ShareReceiverActivity.this);
-                }
+                // one route for every capture: the record goes to the shop's web inbox, where it is reviewed
+                if (added) ConnectClient.syncSoon(ShareReceiverActivity.this);
                 if (!added) {
                     runOnUiThread(() -> { toast(getString(R.string.connect_duplicate)); finish(); });
                     return;

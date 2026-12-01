@@ -29,6 +29,7 @@ public class WalletNotificationListener extends NotificationListenerService {
 
     @Override public void onListenerConnected() {
         CaptureState.markConnected(this);
+        CaptureNotice.standing(this);
         NetworkMonitor.registerOnce(this);
         ConnectClient.syncSoon(this);
         // Update awareness without opening a screen: throttled inside the checker to once every few hours.
@@ -69,6 +70,7 @@ public class WalletNotificationListener extends NotificationListenerService {
         if (text == null || text.length() == 0 || text.length() > MAX_TEXT) return;
         // The notification title usually carries the sender name, which helps identify the provider.
         String sender = title == null ? "" : title.toString();
+        senderLabel = sender == null || !WalletSenders.isWalletSender(this, sender) ? "" : sender;
         ParseBridge.get().parse(this, text.toString(), "", sender, this::onParsed);
     }
 
@@ -80,8 +82,11 @@ public class WalletNotificationListener extends NotificationListenerService {
         return true;
     }
 
+    /** Kept only for the stub label, and only when it is a verified wallet sender ID: never a contact name. */
+    private String senderLabel = "";
+
     private void onParsed(String json) {
         // Every path lands in the same sink: same counters, same dedupe key, same queue.
-        CaptureSink.handle(this, json);
+        CaptureSink.handle(this, json, senderLabel);
     }
 }

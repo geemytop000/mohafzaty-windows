@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 6,
-  "versionName": "1.3.1",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.3.1.apk",
-  "sha256": "11458315085e99d93309e0d58448e57f567c7730077a4c6591a7fcb0a360a070",
-  "sizeBytes": 2496318,
-  "publishedAt": "2026-12-01T07:16:47Z",
+  "versionCode": 7,
+  "versionName": "1.4.0",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.4.0.apk",
+  "sha256": "5f82e93b4690548a8a369afe7da1f3e5d8f6e95c5cf2df009086831d25a2a31c",
+  "sizeBytes": 2485601,
+  "publishedAt": "2026-12-01T07:50:44Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -19,6 +19,10 @@
     "6": {
       "ar": "إصلاح توقف شاشة الإذونات عند فتحها\nزرار «جرّب القارئ» لتجربة القراءة وقت ما تحب\nقراءة الرسائل بقت على المسار الرئيسي فمفيش تعليق",
       "en": "Fixed the permissions screen closing as it opened\nA «Try the parser» button, so the test runs only when you press it\nThe parser now runs on the main thread, so it no longer freezes"
+    },
+    "7": {
+      "ar": "مفيش شاشة مراجعة على التليفون: كل تحويل بيروح لصندوق الوارد على الويب\nالرسائل الواضحة بتتأكد تلقائيًا والمشكوك فيها بتستنى مراجعتك\nإصلاح قراءة التاريخ (٢٦-١٢-٠١ بقى ١ ديسمبر ٢٠٢٦)\nإشعار واحد هادي بدل إشعار لكل تحويل",
+      "en": "No review screen on the phone: every transfer goes to the web inbox\nClear messages are confirmed automatically, doubtful ones wait for you\nFixed date reading (26-12-01 is now 1 Dec 2026)\nOne quiet notice instead of one per transfer"
     }
   }
 }

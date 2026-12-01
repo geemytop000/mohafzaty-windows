@@ -30,7 +30,7 @@ public class SmsCaptureReceiver extends BroadcastReceiver {
             String text = body.toString();
             if (text.isEmpty() || text.length() > MAX_TEXT) return;
             ParseBridge.get().parse(context, text, "", sender == null ? "" : sender,
-                    json -> CaptureSink.handle(context, json));
+                    json -> CaptureSink.handle(context, json, sender == null ? "" : sender));
         } catch (Exception ignored) {
             // Deliberately silent: an error path must never print a message body.
         }

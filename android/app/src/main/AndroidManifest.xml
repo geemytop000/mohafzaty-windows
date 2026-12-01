@@ -66,12 +66,6 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".ReviewActivity"
-            android:taskAffinity="${applicationId}.capture"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:label="@string/review_label" />
-        <activity
             android:name=".InstallGuideActivity"
             android:taskAffinity="${applicationId}.capture"
             android:exported="false"

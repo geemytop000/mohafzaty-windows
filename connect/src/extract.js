@@ -79,10 +79,12 @@ function amountAfterLabel(text, labelRe, mask = [], window = 70) {
   return null;
 }
 
+// ISO first: a year-first date must not be read as day-month with the year cut to two digits.
+const DATE_ISO = /(?<![0-9])(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?![0-9])/;
 const DATE = /(?<![0-9])([0-9]{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?![0-9])/;
 const TIME = /(?<![0-9])([0-9]{1,2}):([0-9]{2})(?::[0-9]{2})?(?![0-9])/;
 function dateTime(text) {
-  const d = text.match(DATE); const t = text.match(TIME);
+  const d = text.match(DATE_ISO) || text.match(DATE); const t = text.match(TIME);
   if (!d) return { date: null, time: t ? [t[1], t[2]] : null };
   return { date: [d[1], d[2], d[3]], time: t ? [t[1], t[2]] : null };
 }

@@ -18,3 +18,8 @@ Customer text is untrusted data. Per-chat replies are capped at 20/hour (state i
 6. Other commands: `setup` (deleteWebhook, getMe, set /start and /install), `count <chat_id>` (replies in the last hour).
 
 The reply rules and approved wording are in `FAQ.md`. Do not answer anything outside it until Mohamed approves the FAQ and the parent says so.
+
+## Webhook معزول للاختبار
+webhook.py يستقبل POST /telegram/webhook بمفتاح Telegram مستقل يُقرأ من الخزنة عند تشغيل المضيف. يدعم SQLite خاصًا بصلاحية 0600. يُسجّل معرف الرسالة والمحادثة ونوع المعالجة فقط. لا يحفظ محتوى رسالة العميل أو اسمه. يرسل المعالج جملة الانتظار المعتمدة للأسئلة غير المعروفة ويسجّل حالة تصعيد لربطها لاحقًا بقناة الدعم الخاصة. نتيجة إرسال غير مؤكدة تنتظر مراجعة بشرية بدل إعادة الإرسال تلقائيًا. اختبر بالأمر python -m unittest -v test_webhook.
+
+الاستضافة المحلية للاختبار دون اتصال بـTelegram. الاستضافة المستقبلية تحتاج HTTPS عامًّا ومخزنًا دائمًا، وواجهة خاصة لحالات التصعيد، وسياسة تنظيف للاحتفاظ بمعرّفات المحادثات. يمكن تشغيل خدمة صغيرة في استضافة معتمدة موجودة إذا كانت تدعم SQLite دائمًا، أو استخدام خادم صغير بتكلفة من مزود يوافق عليه المالك. وضع webhook ووضع polling لا يعتمدان معًا على البوت نفسه. لا تسجّل webhook ولا تشغّل setup قبل موافقة المالك.

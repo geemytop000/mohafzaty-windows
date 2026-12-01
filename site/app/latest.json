@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 8,
-  "versionName": "1.5.0",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.0.apk",
-  "sha256": "2a68a36324af7227856545152939cc49619c1ad741376066e801b5d7f5ffa7d0",
-  "sizeBytes": 2485636,
-  "publishedAt": "2026-12-01T08:37:24Z",
+  "versionCode": 41,
+  "versionName": "1.5.1",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.1.apk",
+  "sha256": "cd55031ce37e313a57dc33cc91787478b9aef82761912884c7e90a9bda6f6d2c",
+  "sizeBytes": 2524771,
+  "publishedAt": "2026-12-01T17:58:30Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -27,6 +27,10 @@
     "8": {
       "ar": "تطبيق واحد بأيقونة واحدة: المحفظة هي الشاشة الرئيسية\nتبويب «الإذونات والاستقبال» مكان مراجعة التحويلات وبيفتح إعداد الالتقاط من جوه التطبيق\nالجرس هو مكان مراجعة العمليات",
       "en": "One app, one icon: the wallet is the main screen\nA «Permissions & capture» tab replaces transfer review and opens capture setup inside the app\nThe bell is the place to review transactions"
+    },
+    "41": {
+      "ar": "اقتراح خط المحفظة من شريحة استقبال الرسائل على Android 7 فأحدث\nتحسين مزامنة المعاملات المعلقة والاحتفاظ بها عند رفض الخادم\nاستعادة ربط الإشعارات وإظهار حالة صندوق الوارد",
+      "en": "Suggest the wallet line from the receiving SIM on Android 7 and newer\nImprove pending transaction sync and retain records on server refusal\nRestore notification linking and show inbox status"
     }
   }
 }

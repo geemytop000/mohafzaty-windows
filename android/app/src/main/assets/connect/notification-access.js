@@ -36,7 +36,8 @@
     var pathText = s.path === 'sms' ? 'الرسائل القصيرة' : s.path === 'notifications' ? 'الإشعارات' : 'مفيش: الاستقبال واقف';
     rows += row('مسار الاستقبال', pathText, s.path === 'none' ? 'bad' : 'ok');
     rows += row('الوصول للإشعارات', s.granted ? 'ممنوح' : 'غير ممنوح', s.granted ? 'ok' : 'bad');
-    rows += row('الخدمة', s.connected ? 'شغالة' : (s.granted ? 'متوقفة مؤقتًا' : 'مش شغالة'), s.connected ? 'ok' : 'warn');
+    rows += row('خدمة الإشعارات', s.connected === true ? 'متصلة' : s.connected === false ? 'مش متصلة' : 'الحالة مش معروفة', s.connected === true ? 'ok' : 'warn');
+    rows += row('مزامنة الخلفية', s.backgroundScheduled === true ? 'مجدولة' : s.backgroundScheduled === false ? 'مش مجدولة' : 'الحالة مش معروفة');
     rows += row('آخر استقبال', when(s.lastCaptureAt));
     rows += row('آخر انقطاع', s.disconnectedAt ? when(s.disconnectedAt) : 'مفيش انقطاع مسجل', s.disconnectedAt ? 'warn' : '');
     rows += row('سجلات استُقبلت', String(s.counts.captured));
@@ -51,6 +52,19 @@
     rows += row('فشل الإرسال', String(s.counts.failed), s.counts.failed ? 'bad' : '');
     rows += row('ربط المتجر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn');
     el('status').innerHTML = rows;
+    var health = el('capturehealth'), battery = el('batterysettings'), sy = s.sync || {};
+    health.hidden = !bridge;
+    battery.hidden = !bridge || s.batteryExempt !== false;
+    if (bridge) {
+      var summary = !s.smsGranted && !s.granted ? 'فعّل صلاحية الرسائل أو الوصول للإشعارات'
+        : !s.smsGranted && s.connected === false ? 'خدمة استقبال الإشعارات مش متصلة'
+        : sy.reason ? 'في مشكلة في المزامنة'
+        : s.pending ? 'في معاملات مستنية المزامنة'
+        : (s.smsGranted || s.connected === true) && s.lastCaptureAt && sy.lastSuccessAt ? 'في استقبال ومزامنة مسجلين'
+        : 'حالة الاستقبال مش مؤكدة لسه';
+      health.textContent = summary + ' · آخر مزامنة ناجحة: ' + when(sy.lastSuccessAt)
+        + (s.batteryExempt === false ? ' · اسمح للتطبيق يشتغل في الخلفية' : '');
+    }
     renderReview(s);
     renderSync(s);
     renderPair(s);
@@ -99,6 +113,7 @@
   el('openreview').onclick = function () { if (bridge) bridge.openApp(); };
   el('notifperm').onclick = function () { if (bridge) { bridge.requestNotifications(); bridge.refreshStanding(); } };
   el('simgrant').onclick = function () { if (bridge && bridge.requestSimNumber) bridge.requestSimNumber(); };
+  el('batterysettings').onclick = function () { if (bridge) bridge.openBatterySettings(); };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
   el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };

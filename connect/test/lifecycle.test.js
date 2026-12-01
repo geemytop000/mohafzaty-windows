@@ -44,8 +44,8 @@ test('fixture: capture, offline queue restore, lost acknowledgement, review and 
   const [pending] = [...inbox.items.values()];
   const wallets = [{id:'test-line',phone:'01099998888'}];
   assert.equal(ledger.plan(pending,wallets,[]).reason,'not_reviewed');
-  await assert.rejects(inbox.decide({uid:'phone',orgId:'test-shop',id:itemId,expectedVersion:1,decision:'Reviewed'}));
-  await inbox.decide({uid:'owner',orgId:'test-shop',id:itemId,expectedVersion:1,decision:'Reviewed'});
+  await assert.rejects(inbox.decide({uid:'phone',orgId:'test-shop',id:itemId,expectedVersion:1,decision:'review'}));
+  await inbox.decide({uid:'owner',orgId:'test-shop',id:itemId,expectedVersion:1,decision:'review'});
   const reviewed = inbox.items.get(itemId);
   assert.equal(ledger.plan(reviewed,wallets.concat({id:'ambiguous',phone:'01111118888'}),[]).reason,'ambiguous_wallet');
   const draft = ledger.plan(reviewed,wallets,[]).draft;

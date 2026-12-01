@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 final class UpdateChecker {
     static final String MANIFEST_URL = "https://mohafzatypro.com/app/latest.json";
     private static final String PREFS = "connect-update";
-    private static final long MIN_GAP_MS = 6 * 3600 * 1000L;
+    private static final long MIN_GAP_MS = 10 * 60 * 1000L; // the setup screen checks when it opens, so a new release shows up without pressing anything
     private static final Pattern SHA = Pattern.compile("^[0-9a-fA-F]{64}$");
     private static final Pattern ZERO = Pattern.compile("^0{64}$");
 

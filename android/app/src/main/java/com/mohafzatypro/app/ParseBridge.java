@@ -69,6 +69,9 @@ public final class ParseBridge {
             s.setBlockNetworkLoads(true); // no network from the parse page at all
             w.setBackgroundColor(Color.TRANSPARENT);
             w.setWebViewClient(new WebViewClient() {
+                @Override public void onReceivedError(WebView view, int code, String description, String failingUrl) {
+                    CaptureState.recordReject(app, "bridge:page_error_" + code);
+                }
                 @Override public void onPageFinished(WebView view, String url) {
                     handler.post(() -> {
                         ready = true;
@@ -81,8 +84,32 @@ public final class ParseBridge {
         });
         // If the page never loads, the queued work is dropped and counted: nothing is retried forever.
         handler.postDelayed(() -> {
-            if (!ready && !waiting.isEmpty()) { waiting.clear(); CaptureState.bump(app, "failed"); }
+            if (!ready && !waiting.isEmpty()) { waiting.clear(); CaptureState.bump(app, "failed"); CaptureState.recordReject(app, "bridge:page_timeout"); }
         }, 8000);
+    }
+
+    /**
+     * Runs the built-in synthetic sample through the same on-device parser the live messages use and stores only
+     * the verdict (ok or fail plus a reason code). Nothing is counted, queued or sent. Gives up after 12 seconds.
+     */
+    public void selfTest(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        ensure(appContext);
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
+        handler.postDelayed(() -> {
+            if (done.compareAndSet(false, true)) CaptureState.recordSelfTest(appContext, false, "timeout");
+        }, 12000);
+        runWhenReady(() -> web.evaluateJavascript("window.__selfTest ? window.__selfTest() : null", value -> {
+            if (!done.compareAndSet(false, true)) return;
+            try {
+                Object v = new JSONTokener(value == null ? "null" : value).nextValue();
+                if (v == null || JSONObject.NULL.equals(v)) { CaptureState.recordSelfTest(appContext, false, "no_result"); return; }
+                JSONObject o = new JSONObject(v.toString());
+                CaptureState.recordSelfTest(appContext, o.optBoolean("ok"), o.optString("reason"));
+            } catch (Exception e) {
+                CaptureState.recordSelfTest(appContext, false, "bad_json");
+            }
+        }));
     }
 
     private void runWhenReady(Runnable r) {

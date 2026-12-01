@@ -28,6 +28,28 @@ public final class CaptureState {
     static void set(Context c, String k, long v) { p(c).edit().putLong(k, v).apply(); }
     static void bump(Context c, String k) { set(c, k, get(c, k) + 1); }
 
+    /** Why the last message was not turned into a record: a status and reason code only, never any text. */
+    static void recordReject(Context c, String code) {
+        if (code == null) code = "unknown";
+        if (code.length() > 120) code = code.substring(0, 120);
+        p(c).edit().putString("last_reject", code).putLong("last_reject_at", System.currentTimeMillis()).apply();
+    }
+    static void recordSelfTest(Context c, boolean ok, String detail) {
+        if (detail == null) detail = "";
+        if (detail.length() > 120) detail = detail.substring(0, 120);
+        p(c).edit().putString("selftest", (ok ? "ok" : "fail") + ":" + detail).putLong("selftest_at", System.currentTimeMillis()).apply();
+    }
+    /** The system WebView the parser runs in (an old one explains a script that works elsewhere and fails here). */
+    static String webViewVersion(Context c) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                android.content.pm.PackageInfo pi = android.webkit.WebView.getCurrentWebViewPackage();
+                if (pi != null) return pi.packageName + " " + pi.versionName;
+            }
+        } catch (Throwable ignored) { }
+        return "";
+    }
+
     public static void markCaptured(Context c) { set(c, "lastCaptureAt", System.currentTimeMillis()); }
     public static void markConnected(Context c) { set(c, "connectedAt", System.currentTimeMillis()); set(c, "connected", 1); }
     public static void markDisconnected(Context c) { set(c, "disconnectedAt", System.currentTimeMillis()); set(c, "connected", 0); }
@@ -98,6 +120,12 @@ public final class CaptureState {
             JSONObject counts = new JSONObject();
             for (String k : COUNTERS) counts.put(k, get(c, k));
             o.put("counts", counts);
+            o.put("lastReject", p(c).getString("last_reject", ""));
+            o.put("lastRejectAt", get(c, "last_reject_at"));
+            o.put("selfTest", p(c).getString("selftest", ""));
+            o.put("selfTestAt", get(c, "selftest_at"));
+            o.put("webView", webViewVersion(c));
+            o.put("sdk", android.os.Build.VERSION.SDK_INT);
             o.put("smsGranted", smsGranted(c));
             o.put("path", activePath(c));
             o.put("pending", PendingStore.count(c));

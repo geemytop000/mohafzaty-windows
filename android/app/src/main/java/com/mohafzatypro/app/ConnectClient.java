@@ -3,6 +3,7 @@ package com.mohafzatypro.app;
 import android.content.Context;
 
 import com.mohafzatypro.app.store.PendingStore;
+import com.mohafzatypro.app.store.ReviewStore;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -257,12 +258,22 @@ public final class ConnectClient {
             if (!CaptureState.configured(c) || FirebaseConfig.projectId(c) == null) return -1;
             if ("revoked".equals(CaptureState.pairState(c))) return -1;   // the shop removed this phone: keep the queue, send nothing
             if (!signIn(c)) return -1;
-            int code = send(c, entry, true);
-            if (code == 403) code = send(c, entry, false); // an auto-save the rules refused (race, cap, settings) goes to review instead
+            JSONObject first = send(c, entry, true);
+            int code = first.optInt("status");
+            String itemStatus = first.optString("itemStatus", "");
+            if (code == 403) {
+                // an auto-save the rules refused (race, cap, settings) goes to review instead
+                JSONObject second = send(c, entry, false);
+                code = second.optInt("status");
+                itemStatus = second.optString("itemStatus", "");
+            }
             if (code == 200 || code == 409) {
                 // 409 = this key was already stored (create-only): the record is there, so the queue entry is done
-                PendingStore.remove(c, entry.optString("key"));
+                String key = entry.optString("key");
+                PendingStore.remove(c, key);
                 CaptureState.bump(c, "submitted");
+                // the phone list learns where the record landed, so the review screen tells the truth
+                ReviewStore.markSent(c, key, code == 200 ? itemStatus : "");
                 return 200;
             }
             CaptureState.bump(c, "failed");
@@ -273,11 +284,11 @@ public final class ConnectClient {
         }
     }
 
-    private static int send(Context c, JSONObject entry, boolean allowAuto) throws Exception {
+    private static JSONObject send(Context c, JSONObject entry, boolean allowAuto) throws Exception {
         String orgId = CaptureState.orgId(c), key = entry.optString("key");
         JSONObject summary = entry.optJSONObject("summary"), priv = entry.optJSONObject("private");
-        if (summary == null || !key.matches("[0-9a-f]{64}")) return 400;
-        for (String f : new String[]{"rawText", "text", "body", "message"}) if (summary.has(f)) return 400;
+        if (summary == null || !key.matches("[0-9a-f]{64}")) return new JSONObject().put("status", 400).put("itemStatus", "");
+        for (String f : new String[]{"rawText", "text", "body", "message"}) if (summary.has(f)) return new JSONObject().put("status", 400).put("itemStatus", "");
         long now = System.currentTimeMillis();
         String base = "orgs/" + orgId;
         JSONObject expiresAt = null;
@@ -350,7 +361,7 @@ public final class ConnectClient {
             JSONObject u = new JSONObject().put("count", dayCount + 1).put("amountMinor", dayAmount + amount).put("lastItemId", key);
             w.add(write(c, base + "/usage/" + day, u, usage != null));
         }
-        return commit(c, w);
+        return new JSONObject().put("status", commit(c, w)).put("itemStatus", status);
     }
 
     private static String dayId(long ms) {
@@ -429,17 +440,106 @@ public final class ConnectClient {
     }
 
     /** Sends what is queued, oldest first, and stops at the first failure so order and retries stay honest. */
-    public static void flushQueue(final Context c) {
+    public static void flushQueue(final Context c) { syncNow(c, null); }
+
+    /**
+     * One pass of everything that talks to the server: the send queue first (so a record exists before a
+     * decision about it is sent), then the decisions made on the phone, then the housekeeping.
+     * after runs on the main thread when the pass is done, so a screen can redraw once.
+     */
+    public static void syncNow(final Context c, final Runnable after) {
         final Context app = c.getApplicationContext();
         new Thread(() -> {
-            for (String e : PendingStore.list(app)) {
-                try {
-                    JSONObject o = new JSONObject(e);
-                    if (submit(app, o) != 200) break;
-                } catch (Exception ignored) { break; }
+            try {
+                for (String e : PendingStore.list(app)) {
+                    try {
+                        JSONObject o = new JSONObject(e);
+                        if (submit(app, o) != 200) break;
+                    } catch (Exception ignored) { break; }
+                }
+                syncDecisions(app);
+                ReviewStore.purge(app, System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000);
+                purgeExpired(app);
+                refreshPairState(app);
+            } finally {
+                if (after != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(after);
             }
-            purgeExpired(app);
-            refreshPairState(app);
         }, "connect-flush").start();
+    }
+
+    // ---------- Decisions made on the phone ----------
+
+    /**
+     * Sends the confirms the person made on the phone. A confirm is local first: it is written to ReviewStore
+     * the moment they tap, so it holds with no connection, and this pass sends it when there is one.
+     *
+     * The record is read first because the write has to carry the current version (a stale one is refused by
+     * the rules), then the phone writes the same decision trail a reviewer writes on the web: status Reviewed,
+     * version + 1, one decision authored by this device's uid, and its audit entry, in one commit.
+     *
+     * 200 sent · 409 already decided elsewhere · 404 not submitted yet · 403 the rules do not allow it yet.
+     */
+    public static void syncDecisions(Context c) {
+        if (!CaptureState.configured(c)) return;
+        for (JSONObject rec : ReviewStore.list(c)) {
+            if (!"pending".equals(rec.optString("confirm"))) continue;
+            String key = rec.optString("key");
+            int code = confirmOnServer(c, key);
+            if (code == 200) {
+                ReviewStore.markConfirmed(c, key);
+                CaptureNotice.cancel(c, key);
+            } else if (code == 409) {
+                ReviewStore.markConfirmDone(c, key);
+            } else if (code == 404) {
+                break;                       // the submit has not landed yet: try again on the next pass
+            } else if (code == 403) {
+                ReviewStore.markBlocked(c, key, 403);
+                break;                       // every other record would be refused the same way
+            } else {
+                break;                       // offline or a server error: keep the decision and retry later
+            }
+        }
+    }
+
+    private static int confirmOnServer(Context c, String key) {
+        try {
+            if (!CaptureState.configured(c) || "revoked".equals(CaptureState.pairState(c))) return -1;
+            if (key == null || !key.matches("[0-9a-f]{64}")) return -1;
+            if (!signIn(c)) return -1;
+            String org = CaptureState.orgId(c), base = "orgs/" + org;
+            JSONObject r = http("GET", docs(c) + "/" + base + "/items/" + key, idToken, null);
+            int st = r.optInt("_status");
+            if (st == 403) return 403;
+            if (st == 404) return 404;
+            if (st != 200) return -1;
+            JSONObject f = r.optJSONObject("fields");
+            if (f == null) return 404;
+            String status = f.has("status") ? f.getJSONObject("status").optString("stringValue", "") : "";
+            if (!"Pending Review".equals(status)) return 409;   // already reviewed, rejected, matched or a conflict
+            long version = f.has("version") ? f.getJSONObject("version").optLong("integerValue", 0) : 0;
+            if (version < 1) return 409;
+            JSONArray decisions = new JSONArray();
+            JSONObject d = f.optJSONObject("decisions");
+            if (d != null && d.has("arrayValue")) {
+                JSONArray vals = d.getJSONObject("arrayValue").optJSONArray("values");
+                if (vals != null) for (int i = 0; i < vals.length(); i++) decisions.put(plain(vals.getJSONObject(i)));
+            }
+            decisions.put(new JSONObject().put("by", idUid).put("from", "Pending Review").put("to", "Reviewed")
+                    .put("at", System.currentTimeMillis()).put("note", "phone-confirm").put("reasonCode", JSONObject.NULL));
+            JSONObject upd = new JSONObject();
+            upd.put("update", new JSONObject().put("name", docName(c, base + "/items/" + key))
+                    .put("fields", fields(new JSONObject().put("status", "Reviewed")
+                            .put("version", version + 1).put("decisions", decisions))));
+            upd.put("updateMask", new JSONObject().put("fieldPaths",
+                    new JSONArray().put("status").put("version").put("decisions")));
+            upd.put("currentDocument", new JSONObject().put("exists", true));
+            JSONObject audit = write(c, base + "/audit/" + key + "_" + (version + 1),
+                    new JSONObject().put("uid", idUid).put("orgId", org).put("action", "decide")
+                            .put("id", key).put("status", "Reviewed").put("to", "Reviewed"), false, "at");
+            int code = commit(c, java.util.Arrays.asList(upd, audit));
+            return code == 200 ? 200 : code;
+        } catch (Exception e) {
+            return -1;
+        }
     }
 }

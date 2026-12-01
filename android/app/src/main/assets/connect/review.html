@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>المعاملات المستلمة · محفظتي برو</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="review.css">
+</head>
+<body>
+<div class="top"><div class="brand"><span class="logo">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>مراجعة وتأكيد على التليفون</small></div></div><span class="chip" id="device">معاينة بدون جهاز</span></div>
+<main>
+  <div class="card warn" id="notifycard" hidden>
+    <h2>إشعارات المراجعة مقفولة</h2>
+    <p class="muted">من غير إذن الإشعارات، مش هتعرف إن فيه تحويل جديد غير لما تفتح التطبيق بنفسك.</p>
+    <div class="actions"><button class="btn primary" id="notifybtn">فعّل الإشعارات</button></div>
+  </div>
+
+  <div class="card">
+    <h1>المعاملات المستلمة</h1>
+    <p class="muted" id="summaryline">جارٍ القراءة…</p>
+    <div class="kv" id="stateline"></div>
+    <div class="actions"><button class="btn primary" id="sync">مزامنة الآن</button><button class="btn ghost" id="setup">إعدادات الاستقبال</button></div>
+  </div>
+
+  <div id="list" class="list"></div>
+
+  <div class="card" id="updcard" hidden></div>
+
+  <div class="card">
+    <h2>الإشعار</h2>
+    <label class="chk"><input type="checkbox" id="showamount"> إظهار المبلغ في الإشعار</label>
+    <p class="hint">الافتراضي: الإشعار بيقول «تحويل وارد · افتح للمراجعة» من غير مبلغ. لو شغّلت الخيار، المبلغ بيظهر في شريط الإشعارات بعد فتح التليفون. على شاشة القفل بيفضل مخفي في الحالتين.</p>
+  </div>
+
+  <div class="card">
+    <h2>الحدود</h2>
+    <ul class="limits">
+      <li>التأكيد بيتحفظ على التليفون أول حاجة، فبيشتغل من غير إنترنت. بيتبعت للمحل أول ما يكون فيه اتصال.</li>
+      <li>السجل اللي عليه تعارض أو اتقرر على الكمبيوتر مش بيتأكد من هنا: بيتفتح على الكمبيوتر لأن القرار محتاج مقارنة.</li>
+      <li>السجلات بتتشال من التليفون بعد ٣٠ يوم، زي الخادم بالظبط.</li>
+    </ul>
+  </div>
+</main>
+<p class="foot">المبلغ والمرسل بس. نص الرسالة مش محفوظ على التليفون ولا في أي مكان تاني.</p>
+<script src="update.js"></script>
+<script src="review.js"></script>
+</body>
+</html>

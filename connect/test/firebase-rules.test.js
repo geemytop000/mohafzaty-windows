@@ -51,20 +51,24 @@ async function seed() {
   await env.withSecurityRulesDisabled(async ctx => {
     const db = ctx.firestore();
     await setDoc(doc(db, `orgs/${ORG}`), { name: 'demo', flags: { connect: true }, retentionDays: 30 });
-    for (const [u, r] of [['u-owner', 'owner'], ['u-rev', 'reviewer'], ['u-staff', 'staff'], ['u-dev', 'device']]) await setDoc(doc(db, `orgs/${ORG}/members/${u}`), { role: r });
+    for (const [u, r] of [['u-owner', 'owner'], ['u-rev', 'reviewer'], ['u-staff', 'staff'], ['u-dev', 'device'], ['u-dev2', 'device']]) await setDoc(doc(db, `orgs/${ORG}/members/${u}`), { role: r });
     await setDoc(doc(db, 'orgs/other/members/u-other'), { role: 'owner' });
     await setDoc(doc(db, `orgs/${ORG}/settings/autosave`), { enabled: false });
   });
 }
 
-test('device submit: one atomic batch lands; same key twice is refused; no read for the device', async () => {
+test('device submit: one atomic batch lands; same key twice is refused; a device reads only its own record', async () => {
   await seed();
   const k = hex(1);
   const s = await submit('u-dev', k);
   assert.equal(s.built.status, 'Pending Review');
   await assertSucceeds(s.run());
   await assertFails((await submit('u-dev', k, { refTaken: null })).run()); // create-only: idempotent
-  await assertFails(getDoc(doc(as('u-dev'), `orgs/${ORG}/items/${k}`)));
+  // the phone's confirm has to read the current version of its own record, and nothing else
+  await assertSucceeds(getDoc(doc(as('u-dev'), `orgs/${ORG}/items/${k}`)));
+  const other = hex(5);
+  await assertSucceeds((await submit('u-dev2', other, {}, sum({ refHash: 'r5'.padEnd(32, '0'), counterpartyHash: 'c5'.padEnd(32, '0') }))).run());
+  await assertFails(getDoc(doc(as('u-dev'), `orgs/${ORG}/items/${other}`)));
   await assertSucceeds(getDoc(doc(as('u-owner'), `orgs/${ORG}/items/${k}`)));
   await assertSucceeds(getDoc(doc(as('u-owner'), `orgs/${ORG}/items/${k}/private/block`)));
   await assertFails(getDoc(doc(as('u-staff'), `orgs/${ORG}/items/${k}/private/block`)));
@@ -132,7 +136,7 @@ test('auto-save: gates hold, and the daily cap holds even when two phones race',
   await assertFails(commit(as('u-dev'), forge));
 });
 
-test('review: version +1 with own uid and audit entry; stale or forged decisions fail; devices cannot decide', async () => {
+test('review: version +1 with own uid and audit entry; stale or forged decisions fail', async () => {
   await seed();
   const k = hex(20);
   await assertSucceeds((await submit('u-dev', k)).run());
@@ -143,11 +147,34 @@ test('review: version +1 with own uid and audit entry; stale or forged decisions
     b.set(doc(db, `orgs/${ORG}/audit/${k}_${rec.version}`), { uid, at: serverTimestamp(), orgId: ORG, action: 'decide', id: k, status: rec.status });
     return b.commit();
   };
-  await assertFails(dec('u-staff')); await assertFails(dec('u-dev'));
+  await assertFails(dec('u-staff'));
   await assertFails(dec('u-rev', { version: 3 }));
   await assertFails(dec('u-rev', { decisions: [{ by: 'u-owner', from: 'Pending Review', to: 'Reviewed', at: 1, note: '', reasonCode: null }] }));
   await assertSucceeds(dec('u-rev'));
   await assertFails(dec('u-owner')); // stale: version already 2
+});
+
+test('phone confirm: a device approves only its own Pending Review record, nothing else', async () => {
+  await seed();
+  const k = hex(50), k2 = hex(51);
+  await assertSucceeds((await submit('u-dev', k)).run());
+  await assertSucceeds((await submit('u-dev2', k2, {}, sum({ refHash: 'r6'.padEnd(32, '0'), counterpartyHash: 'c6'.padEnd(32, '0') }))).run());
+  // exactly what ConnectClient.confirmOnServer writes: status Reviewed, version + 1, one decision, one audit line
+  const confirm = (uid, key, over = {}, version = 2) => {
+    const db = as(uid); const b = writeBatch(db);
+    const rec = Object.assign({ status: 'Reviewed', version,
+      decisions: [{ by: uid, from: 'Pending Review', to: 'Reviewed', at: Date.now(), note: 'phone-confirm', reasonCode: null }] }, over);
+    b.update(doc(db, `orgs/${ORG}/items/${key}`), rec);
+    b.set(doc(db, `orgs/${ORG}/audit/${key}_${version}`), { uid, at: serverTimestamp(), orgId: ORG, action: 'decide', id: key, status: 'Reviewed', to: 'Reviewed' });
+    return b.commit();
+  };
+  await assertFails(confirm('u-dev', k2));                                    // never another device's record
+  await assertFails(confirm('u-dev', k, { status: 'Rejected' }));             // no reject from the phone
+  await assertFails(confirm('u-dev', k, { version: 3 }));                     // stale or forged version
+  await assertFails(confirm('u-dev', k, { decisions: [{ by: 'u-owner', from: 'Pending Review', to: 'Reviewed', at: 1, note: '', reasonCode: null }] }));
+  await assertFails(confirm('u-staff', k));                                   // staff is not a device
+  await assertSucceeds(confirm('u-dev', k));                                  // its own record, approved
+  await assertFails(confirm('u-dev', k, {}, 3));                              // no second confirm: version already 2
 });
 
 test('erase private block, audit, and settings on/off by role', async () => {

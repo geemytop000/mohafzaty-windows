@@ -13,9 +13,10 @@ import java.net.URL;
 import java.util.regex.Pattern;
 
 /**
- * Update check for the direct-APK app. It reads https://mohafzatypro.com/app/latest.json and tells the screen when a
- * newer build is published. It never downloads or installs anything: the person taps the button, the browser
- * downloads the file from the site, and Android itself installs it only if it is signed with the same key.
+ * Update check for the direct-APK app. It reads https://mohafzatypro.com/app/latest.json and tells the person when a
+ * newer build is published, with what changed. It never installs anything itself: UpdateInstaller downloads the
+ * file, checks it against the sha256 in the manifest, and hands it to Android's own installer, which refuses any
+ * APK not signed with the same key as the installed app.
  *
  * A manifest counts only when: schema is 1, versionCode is above the installed one, sha256 is 64 hex characters and
  * not all zeros (all zeros is the "nothing published yet" placeholder), and the APK link is https on mohafzatypro.com.
@@ -58,8 +59,17 @@ final class UpdateChecker {
             o.put("versionCode", code).put("versionName", m.optString("versionName", ""))
                     .put("apkUrl", url).put("sha256", sha.toLowerCase()).put("sizeBytes", m.optLong("sizeBytes", 0))
                     .put("required", m.optInt("minSupportedVersionCode", 0) > installed);
+            // notes are keyed by versionCode: {"2": {"ar": "...", "en": "..."}}. The older flat form
+            // {"ar": "..."} is still read, so a manifest written before this change keeps working.
             JSONObject n = m.optJSONObject("notes");
-            o.put("notes", n == null ? "" : n.optString("ar", ""));
+            String ar = "", en = "";
+            if (n != null) {
+                JSONObject byCode = n.optJSONObject(String.valueOf(code));
+                if (byCode != null) { ar = byCode.optString("ar", ""); en = byCode.optString("en", ""); }
+                if (ar.isEmpty() && en.isEmpty()) { ar = n.optString("ar", ""); en = n.optString("en", ""); }
+            }
+            o.put("notes", ar.isEmpty() ? en : ar);
+            o.put("notesEn", en);
             return o;
         } catch (Exception e) { return null; }
     }
@@ -90,6 +100,7 @@ final class UpdateChecker {
             }
             JSONObject found = evaluate(manifest, installedCode(c));
             sp.edit().putLong("checkedAt", now).remove("error").putString("found", found == null ? "" : found.toString()).apply();
+            if (found != null) notifyIfNew(c);
         } catch (java.io.IOException e) {
             sp.edit().putLong("checkedAt", now).putString("error", "network").apply();
         } catch (Exception e) {
@@ -108,8 +119,96 @@ final class UpdateChecker {
             // a stored answer is stale once this build catches up (the person installed it)
             if (found != null && found.optInt("versionCode") <= installedCode(c)) found = null;
             if (found != null) { found.remove("apkUrl"); found.remove("sha256"); o.put("found", found); }
+            o.put("download", UpdateInstaller.statusJson(c));
         } catch (Exception ignored) { }
         return o;
+    }
+
+    /** The stored answer, or null when there is none or this build has caught up with it. */
+    static JSONObject found(Context c) {
+        try {
+            String f = p(c).getString("found", "");
+            if (f.isEmpty()) return null;
+            JSONObject o = new JSONObject(f);
+            if (o.optInt("versionCode") <= installedCode(c)) return null;
+            return o;
+        } catch (Exception e) { return null; }
+    }
+
+    // ---------- Telling the person there is a new version ----------
+
+    private static final String UPD_CHANNEL = "updates";
+    private static final int ID_NEW = 70100, ID_READY = 70101;
+
+    private static void ensureChannel(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        android.app.NotificationManager nm =
+                (android.app.NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || nm.getNotificationChannel(UPD_CHANNEL) != null) return;
+        android.app.NotificationChannel ch = new android.app.NotificationChannel(UPD_CHANNEL,
+                c.getString(R.string.update_channel), android.app.NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription(c.getString(R.string.update_channel_desc));
+        ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(ch);
+    }
+
+    /** One notification per published version, the first time this build sees it. */
+    static void notifyIfNew(Context c) {
+        try {
+            JSONObject f = found(c);
+            if (f == null || !CaptureNotice.allowed(c)) return;
+            int code = f.optInt("versionCode", 0);
+            SharedPreferences sp = p(c);
+            if (code <= 0 || sp.getInt("notifiedCode", 0) >= code) return;
+            ensureChannel(c);
+            android.app.NotificationManager nm =
+                    (android.app.NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String notes = f.optString("notes", "");
+            if (notes.length() > 160) notes = notes.substring(0, 160) + "…";
+            android.content.Intent open = new android.content.Intent(c, NotificationAccessActivity.class)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            android.app.PendingIntent tap = android.app.PendingIntent.getActivity(c, ID_NEW, open,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            android.app.Notification.Builder b = builder(c)
+                    .setSmallIcon(R.drawable.ic_stat_wallet)
+                    .setContentTitle(c.getString(R.string.update_new_title))
+                    .setContentText(notes.isEmpty() ? f.optString("versionName", "") : notes)
+                    .setStyle(new android.app.Notification.BigTextStyle().bigText(notes))
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                    .setCategory(android.app.Notification.CATEGORY_RECOMMENDATION);
+            nm.notify(ID_NEW, b.build());
+            sp.edit().putInt("notifiedCode", code).apply();
+        } catch (Exception ignored) { }
+    }
+
+    /** The verified file is on the phone: tapping installs it, through Android's own installer. */
+    static void notifyReady(Context c, int versionCode) {
+        try {
+            if (!CaptureNotice.allowed(c)) return;
+            ensureChannel(c);
+            android.app.NotificationManager nm =
+                    (android.app.NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            android.content.Intent install = new android.content.Intent(c, InstallApkReceiver.class);
+            android.app.PendingIntent tap = android.app.PendingIntent.getBroadcast(c, ID_READY, install,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            android.app.Notification.Builder b = builder(c)
+                    .setSmallIcon(R.drawable.ic_stat_wallet)
+                    .setContentTitle(c.getString(R.string.update_ready_title))
+                    .setContentText(c.getString(R.string.update_ready_text, String.valueOf(versionCode)))
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                    .setCategory(android.app.Notification.CATEGORY_RECOMMENDATION);
+            nm.notify(ID_READY, b.build());
+        } catch (Exception ignored) { }
+    }
+
+    private static android.app.Notification.Builder builder(Context c) {
+        return android.os.Build.VERSION.SDK_INT >= 26
+                ? new android.app.Notification.Builder(c, UPD_CHANNEL)
+                : new android.app.Notification.Builder(c);
     }
 
     /** The validated link, or null. The page never supplies the URL. */

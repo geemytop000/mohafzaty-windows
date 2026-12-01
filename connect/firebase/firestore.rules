@@ -7,7 +7,9 @@ rules_version = '2';
 // physically deleted when a signed-in client next runs the purge (delete rules below). There is no
 // server-side timer on this plan, so "unreadable at 30 days" is guaranteed; "deleted at 30 days" is not.
 //
-// Roles: owner, reviewer, staff (web or phone users) and device (the phone's own login: create-only).
+// Roles: owner, reviewer, staff (web or phone users) and device. A device creates the records it captures and
+// may confirm its OWN record from the phone; it can never reject, resolve a conflict, erase or read the
+// personal block, and it can never touch another device's record.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -74,7 +76,11 @@ service cloud.firestore {
       match /items/{itemId} {
         // Retention: an expired record is invisible to every client.
         // Fetching one record: expiry is enforced by the rules, to the second.
-        allow get: if canReadItems(orgId) && resource.data.expiresAt > request.time;
+        // A paired device may fetch its own record and nothing else: the confirm on the phone has to read the
+        // current version before it writes, and it must not be able to look at another phone's records.
+        allow get: if (canReadItems(orgId)
+            || (isMember(orgId) && role(orgId) == 'device' && resource.data.deviceUid == request.auth.uid))
+          && resource.data.expiresAt > request.time;
         // Listing: Firestore cannot prove a client-side time filter against request.time, so the rules cannot
         // drop expired rows from a LIST. The app always lists with expiresAt > now; the personal block (a
         // separate document) and fetching a single record stay locked at expiry, and the purge deletes the rest.
@@ -219,6 +225,27 @@ service cloud.firestore {
             || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['duplicates'])
               && request.resource.data.duplicates.size() == resource.data.duplicates.size() + 1)
           );
+
+        // Confirm from the phone: the paired device that submitted a record may approve that same record, and
+        // only that. The shape is the decision trail a reviewer writes, so the web app reads it unchanged:
+        // status Reviewed, version + 1, one decision authored by this device, and its audit entry.
+        // No reject, no conflict resolution, no erase, no second confirm (version is already +1), and nothing
+        // on a record another device submitted.
+        allow update: if isMember(orgId) && role(orgId) == 'device' && connectOn(orgId)
+          && resource.data.expiresAt > request.time
+          && resource.data.deviceUid == request.auth.uid
+          && resource.data.status == 'Pending Review'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'version', 'decisions'])
+          && request.resource.data.status == 'Reviewed'
+          && request.resource.data.version == resource.data.version + 1
+          && request.resource.data.decisions.size() == resource.data.decisions.size() + 1
+          && request.resource.data.decisions[request.resource.data.decisions.size() - 1].by == request.auth.uid
+          && request.resource.data.decisions[request.resource.data.decisions.size() - 1].from == 'Pending Review'
+          && request.resource.data.decisions[request.resource.data.decisions.size() - 1].to == 'Reviewed'
+          && request.resource.data.decisions[request.resource.data.decisions.size() - 1].at is int
+          && request.resource.data.decisions[request.resource.data.decisions.size() - 1].note.size() <= 200
+          && request.resource.data.decisions[request.resource.data.decisions.size() - 1].reasonCode == null
+          && existsAfter(path(base(orgId) + '/audit/' + itemId + '_' + string(request.resource.data.version)));
 
         // Purge: any signed-in member may delete a record whose time is up. Nothing else deletes.
         allow delete: if isMember(orgId) && resource.data.expiresAt <= request.time;

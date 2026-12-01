@@ -12,7 +12,8 @@ input,select{background:#0b1220;color:var(--fg);border:1px solid #334155;border-
 a:focus,button:focus,input:focus{outline:2px solid var(--acc)}
 button:disabled{opacity:.4;cursor:not-allowed}
 .card b{overflow-wrap:anywhere}
-@media(max-width:640px){
- table th:nth-child(n+2):nth-child(-n+6),table td:nth-child(n+2):nth-child(-n+6){display:none}
- main{padding:12px}.card b{font-size:20px}
-}
+[data-theme="light"] {color-scheme: light; --bg:#f4f7fa; --card:#fff; --fg:#172638; --mut:#40556a; --acc:#59bcdf; --bad:#9a2424}
+[data-theme="light"] header, [data-theme="light"] input, [data-theme="light"] select {background:#e7eef5}
+progress {width:100%; accent-color:var(--acc)}
+#period {margin-block: .4rem}
+@media(max-width:420px) {.grid {grid-template-columns:1fr} header {position:static}}

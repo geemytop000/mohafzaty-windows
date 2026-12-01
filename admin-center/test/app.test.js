@@ -33,31 +33,26 @@ test('stats: UID is the unit, providers overlap is explained, no fake subscripti
   const sum = Object.values(j.accounts.providers.byProvider).reduce((a, b) => a + b, 0);
   assert.ok(sum > j.accounts.totalAccounts); assert.equal(j.subscriptions.status, 'unavailable'); s.close();
 });
-test('customers: server pagination, search, no ledger fields', async () => {
-  const s = await boot(); const j = (await s.call('/api/customers?page=2&pageSize=10', { token: tok() })).json();
-  assert.equal(j.rows.length, 10); assert.equal(j.page, 2);
-  const f = (await s.call('/api/customers?q=demo7@', { token: tok() })).json(); assert.equal(f.total, 1);
-  for (const k of Object.keys(j.rows[0])) assert.ok(!/balance|ledger|debt|transaction/i.test(k)); s.close();
-});
-test('disable needs recent login and reason, is audited, revokes sessions; no delete route', async () => {
-  const s = await boot(); const stale = tok({ auth_time: nowS() - 3600 });
-  assert.equal((await s.call('/api/customers/u1/disable', { method: 'POST', token: stale, body: { reason: 'x' } })).status, 403);
-  assert.equal((await s.call('/api/customers/u1/disable', { method: 'POST', token: tok(), body: {} })).status, 400);
-  assert.equal((await s.call('/api/customers/u1/disable', { method: 'POST', token: tok(), body: { reason: 'spam' } })).status, 200);
-  assert.ok(s.store.revoked.includes('u1'));
-  const a = (await s.call('/api/audit', { token: tok() })).json().entries;
-  assert.ok(a.some(e => e.action === 'disable_account' && e.targetUid === 'u1' && e.reason === 'spam' && e.requestId));
-  assert.ok(a.some(e => e.result === 'denied_stale_auth'));
-  assert.equal((await s.call('/api/customers/u1', { method: 'DELETE', token: tok() })).status, 404);
-  assert.equal(typeof s.store.deleteAudit, 'undefined'); s.close();
-});
-test('CSV export is recent-login gated, audited, formula-safe', async () => {
+test('owner cannot list, export, inspect or mutate customer records', async () => {
   const s = await boot();
-  assert.equal((await s.call('/api/customers.csv', { token: tok({ auth_time: 1 }) })).status, 403);
-  const r = await s.call('/api/customers.csv?q=evil', { token: tok() }); assert.equal(r.status, 200);
-  assert.ok(r.text.includes("'=HYPERLINK")); assert.ok(!/(^|,)=HYPERLINK/m.test(r.text));
-  assert.ok((await s.call('/api/audit', { token: tok() })).json().entries.some(e => e.action === 'export_customers'));
-  assert.equal(cell('+1'), "'+1"); assert.equal(cell('a,"b"'), '"a,""b"""'); s.close();
+  for (const path of ['/api/customers', '/api/customers.csv', '/api/customers/u1']) {
+    assert.equal((await s.call(path, {token: tok()})).status, 404);
+  }
+  assert.equal((await s.call('/api/customers/u1/disable', {method: 'POST', token: tok(), body: {reason: 'x'}})).status, 404);
+  await s.store.appendAudit({targetUid: 'test-id', reason: 'private', action: 'fixture'});
+  const entry = (await s.call('/api/audit', {token: tok()})).json().entries[0];
+  assert.equal(entry.action, 'fixture');
+  assert.equal('targetUid' in entry, false);
+  assert.equal('reason' in entry, false);
+  s.close();
+});
+test('aggregate registration periods do not double count accounts or providers', () => {
+  const now = Date.UTC(2026, 11, 1);
+  const row = {uid: 'x', createdAt: now, providers: ['phone', 'phone', 'password']};
+  const accounts = accountStats([row, row, {...row, uid: 'y', createdAt: now - 9 * 86400000}], now);
+  assert.equal(accounts.totalAccounts, 2);
+  assert.equal(accounts.providers.byProvider.phone, 2);
+  assert.deepEqual(accounts.registrations[0], {days: 7, current: 1, previous: 1});
 });
 test('flags: unapproved features cannot be enabled; approved ones can; all default off; kill switch', async () => {
   const s = await boot(); const f0 = (await s.call('/api/flags', { token: tok() })).json().flags;

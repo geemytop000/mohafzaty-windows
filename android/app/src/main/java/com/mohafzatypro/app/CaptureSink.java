@@ -44,7 +44,10 @@ final class CaptureSink {
             if (!"parsed".equals(status)) {
                 CaptureState.bump(context, "unknown");
                 CaptureState.recordReject(context, status + ":" + reason);
-                stub(context, sender, status + ":" + reason);
+                String provider = o.optString("reviewProvider");
+                if ("unknown".equals(status) && "financial_template".equals(reason)
+                        && WalletSenders.isWalletSender(context, sender)
+                        && provider.matches("[a-z_]{1,40}")) stub(context, sender, provider);
                 return;
             }
             CaptureState.markCaptured(context);
@@ -77,16 +80,16 @@ final class CaptureSink {
      * web inbox as a record that needs review, with a label, a time and a reason code: no amount, no text.
      * The queue entry is dropped again by the sync if the server rules do not accept stubs yet.
      */
-    private static void stub(Context context, String sender, String reason) {
+    private static void stub(Context context, String sender, String provider) {
         try {
             if (!CaptureState.configured(context)) return;
             String label = label(sender);
-            String key = stubKey(label, reason);
+            String key = stubKey(label, "financial_template");
             if (PendingStore.hasKey(context, key)) { CaptureState.bump(context, "duplicates"); return; }
             JSONObject s = new JSONObject();
-            s.put("provider", "unknown").put("kind", "unknown").put("direction", "none").put("amountMinor", 0)
+            s.put("provider", provider).put("kind", "unknown").put("direction", "none").put("amountMinor", 0)
                     .put("receivedAt", now()).put("confidence", 0).put("confidenceBand", "low")
-                    .put("ruleId", "unparsed:" + reason);
+                    .put("ruleId", "unparsed:financial_template");
             if (!label.isEmpty()) s.put("senderLabel", label);
             if (!PendingStore.appendIfNew(context, key, s.toString(), "{}")) return;
             CaptureState.bump(context, "stub");

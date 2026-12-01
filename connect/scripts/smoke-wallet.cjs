@@ -21,7 +21,7 @@ const base = url.origin;
    if(u.origin===base && u.pathname==='/app/'){
     const response=await r.fetch();
     const body=(await response.text()).replace('function connectErrMsg(e) {',`
-      window.pilotHarness = {state, bellConfirm, connectApply, connectAttach, connectDetach};
+      window.pilotHarness = {state, bellConfirm, connectApply, connectAttach, connectDetach, connectBoot};
       function connectErrMsg(e) {
     `);
     return r.fulfill({response,body});
@@ -61,6 +61,27 @@ const base = url.origin;
   await p.evaluate(()=>allowInbox());
   await p.getByText('مفيش عمليات محتاجة مراجعة في القائمة الحالية.').waitFor();
   await p.evaluate(()=>pilotHarness.connectDetach());
+  const restored = await p.evaluate(async () => {
+   const key = 'wl:connect:legacy-owner';
+   localStorage.setItem(key, 'connect-fixture');
+   let available = false;
+   const user = {uid:'connect-fixture',email:'fixture@example.test'};
+   const auth = {currentUser:user,onAuthStateChanged(cb){queueMicrotask(() => cb(available ? user : null)); return ()=>{};}};
+   const query = {where(){return this;},orderBy(){return this;},limit(){return this;},onSnapshot(){return ()=>{};}};
+   firebase.firestore.Timestamp = {now(){return 1;}};
+   const db = {collection: name => ({doc: () => name === 'users'
+    ? {get:async()=>({exists:true,data:()=>({orgId:'shop-fixture',role:'reviewer'})})}
+    : {collection:()=>query}})};
+   firebase.apps.push({name:'connect',auth:()=>auth,firestore:()=>db});
+   await pilotHarness.connectBoot();
+   const retained = localStorage.getItem(key);
+   available = true;
+   await pilotHarness.connectBoot();
+   const linked = Boolean(pilotHarness.state.connect.source);
+   pilotHarness.connectDetach();
+   return {retained,linked};
+  });
+  assert.deepEqual(restored,{retained:'connect-fixture',linked:true});
   await p.getByRole('button',{name:'عرض القائمة القديمة'}).click();
   assert.equal(await p.locator('section.card ul li').count(),1);
   assert.doesNotMatch(await p.locator('body').innerText(),/MUST_NOT_RENDER/);

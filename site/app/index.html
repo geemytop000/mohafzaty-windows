@@ -3533,6 +3533,12 @@ async function bellReject(id) {
 const CONNECT_CFG = {"apiKey": "AIzaSyA_xykqiWRF59_U04xuI59j5r2X0HQ_byU", "authDomain": "mohafzaty-pro.firebaseapp.com", "projectId": "mohafzaty-pro", "appId": "1:469347003444:web:6f966d6e1abf6463782e61"};
 state.connectForm = { email: '', pw: '', busy: false, err: '' };
 state.connect.account = '';
+const legacyConnectWallet = lsGet('wl:uid');
+function connectBindingKey(walletUid) { return 'wl:connect:' + walletUid; }
+function saveConnectBinding(walletUid, connectUid) {
+  lsSet(connectBindingKey(walletUid), connectUid);
+  try { localStorage.removeItem('wl:connect'); } catch (e) {}
+}
 function connectApp() {
   if (!window.firebase) return null;
   const ex = firebase.apps.find(a => a.name === 'connect');
@@ -3599,12 +3605,15 @@ async function connectLink() {
   const f = state.connectForm; if (f.busy) return;
   const email = f.email.trim(), pw = f.pw;
   if (!email || !pw) { f.err = 'اكتب الإيميل وكلمة السر'; return render(); }
-  const app = connectApp(); if (!app) { f.err = 'خدمة الربط مش جاهزة، جرّب تاني'; return render(); }
+  const app = connectApp(), walletUid = cloudUser && cloudUser.uid;
+  if (!app || !walletUid) { f.err = 'افتح الدفتر بحسابك واتصل بالإنترنت، ثم جرّب الربط.'; return render(); }
   f.busy = true; f.err = ''; render();
   try {
+    await app.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
     await app.auth().signInWithEmailAndPassword(email, pw);
     const ident = await connectIdentity(app);
-    lsSet('wl:connect', '1'); f.pw = ''; f.email = '';
+    if (!cloudUser || cloudUser.uid !== walletUid) return;
+    saveConnectBinding(walletUid, ident.uid); f.pw = ''; f.email = '';
     state.connect.account = ident.email;
     connectAttach(connectFirestoreSource(app, ident));
     toast('تم ربط الإشعارات');
@@ -3617,21 +3626,48 @@ async function connectUnlink() {
   if (!(await askConfirm('تفصل ربط الإشعارات؟ العمليات اللي اتسجلت هتفضل في الدفتر.'))) return;
   const app = connectApp();
   try { if (app) await app.auth().signOut(); } catch (e) {}
-  try { localStorage.removeItem('wl:connect'); } catch (e) {}
+  try {
+    localStorage.removeItem('wl:connect');
+    if (cloudUser) localStorage.removeItem(connectBindingKey(cloudUser.uid));
+  } catch (e) {}
   state.connect.account = ''; connectDetach();
 }
-// On start: if this device was linked before, the Firebase session is still there; attach without asking again.
-function connectBoot() {
+// Restore only a binding for the current signed-in wallet and the same Connect account.
+async function connectBoot() {
   inAppShell();
-  if (lsGet('wl:connect') !== '1') return;
+  const f = state.connectForm;
+  const walletUid = cloudUser && cloudUser.uid;
+  if (!walletUid || f.busy || state.connect.source) return;
+  const boundUid = lsGet(connectBindingKey(walletUid));
+  const legacy = walletUid === legacyConnectWallet && lsGet('wl:connect') === '1';
+  if (!boundUid && !legacy) return;
   const app = connectApp(); if (!app) return;
-  const off = app.auth().onAuthStateChanged(async function (u) {
-    off();
-    if (!u) { try { localStorage.removeItem('wl:connect'); } catch (e) {} return; }
-    try { const ident = await connectIdentity(app); state.connect.account = ident.email; connectAttach(connectFirestoreSource(app, ident)); }
-    catch (e) { state.connectForm.err = connectErrMsg(e); render(); }
-  });
+  f.busy = true; f.err = ''; render();
+  try {
+    const auth = app.auth();
+    const u = await new Promise((resolve, reject) => {
+      const unsubscribe = auth.onAuthStateChanged(user => {
+        resolve(user);
+        Promise.resolve().then(() => unsubscribe());
+      }, reject);
+    });
+    if (!u || (boundUid && boundUid !== u.uid)) {
+      f.err = 'جلسة حساب الاستقبال مش متاحة على الجهاز. سجّل الدخول لاستعادة الربط.';
+      return;
+    }
+    const ident = await connectIdentity(app);
+    if (!cloudUser || cloudUser.uid !== walletUid || !auth.currentUser || auth.currentUser.uid !== u.uid) return;
+    if (legacy && !boundUid) {
+      await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      saveConnectBinding(walletUid, ident.uid);
+    }
+    state.connect.account = ident.email;
+    connectAttach(connectFirestoreSource(app, ident));
+  } catch (e) {
+    f.err = 'تعذّر استعادة الربط دلوقتي. جرّب إعادة الاتصال أو افتح الربط عند رجوع الإنترنت.';
+  } finally { f.busy = false; render(); }
 }
+window.addEventListener('online', connectBoot);
 var CAPTURE_SETUP_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;end';
 function inAppShell() {
   try {
@@ -3646,13 +3682,14 @@ function viewCaptureSetupCard() {
 }
 function viewConnectLink() {
   const f = state.connectForm, linked = !!state.connect.source;
-  const head = '<div class="card"><h3 style="margin:0 0 4px">🔔 ربط الإشعارات</h3><p style="margin:0;color:var(--ink-soft);font-size:13px;">اربط الدفتر بحساب الاستقبال بتاع المحل. بعدها العمليات اللي بتوصل من الرسائل بتظهر في الجرس وتتسجل في الدفتر.</p></div>';
+  const head = '<div class="card"><h3 style="margin:0 0 4px">🔔 ربط الإشعارات</h3><p style="margin:0;color:var(--ink-soft);font-size:13px;">الربط مرة واحدة على الجهاز. بعد كده تابع العمليات من الجرس في الدفتر.</p></div>';
   if (linked) return head + viewCaptureSetupCard() + '<div class="card"><div class="kv"><div class="row"><span>الحالة</span><b style="color:var(--credit)">مربوط ✅</b></div><div class="row"><span>الحساب</span><b dir="ltr">' + esc(state.connect.account) + '</b></div></div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-save green" data-act="tab" data-tab="bell">افتح الجرس</button><button class="btn-save danger" data-act="connectUnlink">فصل الربط</button></div></div>';
   return head + viewCaptureSetupCard() + '<div class="card"><div class="field"><label>إيميل حساب الاستقبال</label><input type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
     '<div class="field"><label>كلمة السر</label><input type="password" dir="ltr" autocomplete="off" data-bind="connectForm.pw" value=""></div>' +
     (f.err ? '<div style="color:var(--debit);font-size:13px;margin:6px 0">' + esc(f.err) + '</div>' : '') +
     '<button class="btn-save green" data-act="connectLink"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'جارِ الربط…' : 'ربط') + '</button>' +
+    (cloudUser && lsGet(connectBindingKey(cloudUser.uid)) ? '<button class="btn-save" data-act="connectRestore"' + (f.busy ? ' disabled' : '') + '>استعادة الربط</button>' : '') +
     '<p style="font-size:12px;color:var(--ink-soft);margin:10px 0 0">كلمة السر مش بتتخزن في الدفتر ولا بتتبعت لأي مكان غير تسجيل الدخول.</p></div>';
 }
 // ===== end Connect bell =====
@@ -3742,6 +3779,7 @@ async function handleClick(e) {
     case 'mobileMore': state.mobileMenuOpen = !state.mobileMenuOpen; return render();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
+    case 'connectRestore': return connectBoot();
     case 'connectRetry': if (state.connect.source) connectAttach(state.connect.source); return;
     case 'connectLink': return connectLink();
     case 'connectUnlink': return connectUnlink();
@@ -3920,7 +3958,6 @@ function fbInit() {
     /* Long polling improves Firestore connectivity in some desktop/Electron networks. */
     try { fbDb.settings({ experimentalForceLongPolling: true }); } catch (e) { console.warn('Firestore settings already initialized', e); }
     try { fbAuth.languageCode = 'ar'; } catch (e) {}
-    setTimeout(function () { try { connectBoot(); } catch (e) {} }, 0);
     return true;
   } catch (e) { console.error(e); return false; }
 }
@@ -4213,7 +4250,8 @@ function deleteAccountFlow() {
 function registerSW() { try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
 Promise.resolve(window.firebaseSdkReady).catch(function () { return false; })
   .then(function () { return authGate(); })
-  .then(function () { registerSW(); return load(); });
+  .then(function () { registerSW(); return load(); })
+  .then(function () { return connectBoot(); });
 
 
 function transferBaseOptions() {

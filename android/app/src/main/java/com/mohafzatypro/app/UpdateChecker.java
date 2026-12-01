@@ -80,8 +80,18 @@ final class UpdateChecker {
             byte[] b = new byte[4096]; int n, total = 0;
             while ((n = in.read(b)) != -1 && (total += n) < 65536) buf.write(b, 0, n);
             in.close();
-            JSONObject found = evaluate(new JSONObject(buf.toString("UTF-8")), installedCode(c));
+            JSONObject manifest;
+            try {
+                manifest = new JSONObject(buf.toString("UTF-8"));
+            } catch (Exception parse) {
+                // the site answered but not with a manifest (e.g. an HTML fallback page): a real error, not "no connection"
+                sp.edit().putLong("checkedAt", now).putString("error", "badreply").apply();
+                return;
+            }
+            JSONObject found = evaluate(manifest, installedCode(c));
             sp.edit().putLong("checkedAt", now).remove("error").putString("found", found == null ? "" : found.toString()).apply();
+        } catch (java.io.IOException e) {
+            sp.edit().putLong("checkedAt", now).putString("error", "network").apply();
         } catch (Exception e) {
             sp.edit().putLong("checkedAt", now).putString("error", "network").apply();
         } finally { if (h != null) h.disconnect(); }

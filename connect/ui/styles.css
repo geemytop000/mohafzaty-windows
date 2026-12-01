@@ -148,3 +148,7 @@ h2.sec{font-size:13px;color:var(--muted);font-weight:600;margin:18px 0 8px;lette
 .logincard .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .loginerr{color:#b42318;font-size:13px;min-height:18px;margin:10px 0 0}
 .chip.out{cursor:pointer;border:1px solid #d0d5dd;background:#fff}
+
+.pairmanual{margin-top:10px;font-size:12px}
+.pairmanual-body{margin-top:6px;line-height:1.9}
+.paircode{user-select:all;word-break:break-all}

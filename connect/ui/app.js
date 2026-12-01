@@ -281,6 +281,8 @@ function renderPairIdle(msg) {
   box.innerHTML = '<div class="qrhint">' + (msg || 'اضغط «اعرض كود ربط» لعرض الكود هنا') + '</div>';
   if (st) st.textContent = msg || 'لا يوجد كود نشط';
   if (cnt) cnt.textContent = '';
+  const mb = document.getElementById('pairmanualbody');
+  if (mb) mb.textContent = 'اعرض كود ربط الأول، وهيظهر هنا رقم المتجر والكود للكتابة اليدوية.';
   clearInterval(pairTimer);
 }
 function drawQr(payload) {
@@ -299,6 +301,8 @@ async function showPairingCode() {
   try {
     const out = await API.createPairing();
     drawQr(out.payload);
+    const mb = document.getElementById('pairmanualbody');
+    if (mb && out.orgId && out.code) mb.innerHTML = 'رقم المتجر: <b dir="ltr">' + out.orgId + '</b><br>كود الربط: <b dir="ltr" class="paircode">' + out.code + '</b>';
     const st = document.getElementById('pstate');
     if (st) st.textContent = 'كود نشط · صالح لعشر دقايق واستخدام واحد';
     clearInterval(pairTimer);

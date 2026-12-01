@@ -65,7 +65,8 @@
       if (f.sizeBytes) rows += row('الحجم', '<span dir="ltr">' + (f.sizeBytes / 1048576).toFixed(1) + ' MB</span>');
     } else {
       rows += row('آخر فحص', u.checkedAt ? when(u.checkedAt) : 'لسه ما اتفحصش');
-      rows += row('الحالة', u.error ? 'تعذر الفحص (مفيش اتصال)' : u.checkedAt ? 'مفيش تحديث منشور' : '—', u.error ? 'warn' : (u.checkedAt ? 'ok' : ''));
+      var UERR = { network: 'تعذر الفحص (مفيش اتصال)', http: 'تعذر الفحص (موقع التحديثات مش متاح دلوقتي)', badreply: 'تعذر الفحص (رد غير مفهوم من موقع التحديثات)' };
+      rows += row('الحالة', u.error ? (UERR[u.error] || 'تعذر الفحص') : u.checkedAt ? 'مفيش تحديث منشور' : '—', u.error ? 'warn' : (u.checkedAt ? 'ok' : ''));
     }
     el('updstate').innerHTML = rows;
     el('updopen').hidden = !f;

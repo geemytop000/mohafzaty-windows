@@ -34,7 +34,7 @@ final class CaptureSink {
             com.mohafzatypro.app.store.ReviewStore.add(context, key,
                     summary == null ? "{}" : summary.toString(), priv == null ? "{}" : priv.toString());
             CaptureNotice.post(context, key, summary);
-            if (CaptureState.configured(context)) ConnectClient.flushQueue(context);
+            if (CaptureState.configured(context)) ConnectClient.syncSoon(context);
         } catch (Exception ignored) {
             // Deliberately silent: an error path must never print a message body.
         }

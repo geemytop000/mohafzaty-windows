@@ -197,6 +197,21 @@ public final class ConnectClient {
     }
 
     /**
+     * The Firestore document id for a record. The rules require a 64-character lowercase hex id. The capture key the
+     * engine produces is 32 hex characters (WalletParse.key), so the id is its SHA-256: deterministic, so the same
+     * message from any path is the same record, and always 64 hex. A key that is already 64 hex is used as is.
+     * Returns null for anything that is not hex.
+     */
+    static String docId(String key) {
+        try {
+            if (key == null) return null;
+            if (key.matches("[0-9a-f]{64}")) return key;
+            if (key.matches("[0-9a-f]{16,128}")) return sha256(key);
+            return null;
+        } catch (Exception e) { return null; }
+    }
+
+    /**
      * Pairs this phone with a shop from the QR the shop screen shows: makes the phone's own login with a random
      * password, then redeems the one-time code and joins as a device, in one atomic commit. Returns true on success.
      */
@@ -282,6 +297,7 @@ public final class ConnectClient {
                 code = second.optInt("status");
                 itemStatus = second.optString("itemStatus", "");
             }
+            if (code == 403 && alreadyStored(c, entry.optString("key"))) code = 409;
             if (code == 200 || code == 409) {
                 // 409 = this key was already stored (create-only): the record is there, so the queue entry is done
                 String key = entry.optString("key");
@@ -302,10 +318,24 @@ public final class ConnectClient {
         }
     }
 
+    /**
+     * Sending a record that is already on the server is refused by the rules as an update (403), not as a conflict, so
+     * the phone cannot tell it from a real refusal by the status alone. A device may read its own record, so a
+     * successful read of it means "already stored": the queue entry is done.
+     */
+    private static boolean alreadyStored(Context c, String localKey) {
+        try {
+            String id = docId(localKey);
+            if (id == null) return false;
+            JSONObject r = http("GET", docs(c) + "/orgs/" + CaptureState.orgId(c) + "/items/" + id, idToken, null);
+            return r.optInt("_status") == 200;
+        } catch (Exception e) { return false; }
+    }
+
     private static JSONObject send(Context c, JSONObject entry, boolean allowAuto) throws Exception {
-        String orgId = CaptureState.orgId(c), key = entry.optString("key");
+        String orgId = CaptureState.orgId(c), key = docId(entry.optString("key"));
         JSONObject summary = entry.optJSONObject("summary"), priv = entry.optJSONObject("private");
-        if (summary == null || !key.matches("[0-9a-f]{64}")) return new JSONObject().put("status", 400).put("itemStatus", "");
+        if (summary == null || key == null) return new JSONObject().put("status", 400).put("itemStatus", "");
         for (String f : new String[]{"rawText", "text", "body", "message"}) if (summary.has(f)) return new JSONObject().put("status", 400).put("itemStatus", "");
         long now = System.currentTimeMillis();
         String base = "orgs/" + orgId;
@@ -458,7 +488,31 @@ public final class ConnectClient {
     }
 
     /** Sends what is queued, oldest first, and stops at the first failure so order and retries stay honest. */
-    public static void flushQueue(final Context c) { syncNow(c, null); }
+    public static void flushQueue(final Context c) { syncSoon(c); }
+
+    private static final android.os.Handler debounce = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final long DEBOUNCE_MS = 3000;
+    private static volatile boolean again = false;
+
+    /**
+     * Automatic sync after a capture. Calls that arrive close together (a burst of messages, a share plus the network
+     * callback) are collapsed into one pass that starts a few seconds after the last call.
+     */
+    public static void syncSoon(final Context c) {
+        final Context app = c.getApplicationContext();
+        if (!CaptureState.configured(app)) return;
+        SyncJobService.schedule(app);
+        debounce.removeCallbacksAndMessages(null);
+        debounce.postDelayed(() -> syncNow(app, null), DEBOUNCE_MS);
+    }
+
+    /** Runs one pass on the calling (background) thread; used by the periodic job. True when records are still waiting. */
+    static boolean syncBlocking(Context c) {
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        syncNow(c, done::countDown);
+        try { done.await(60, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        try { return !PendingStore.list(c).isEmpty(); } catch (Throwable t) { return true; }
+    }
 
     /**
      * One pass of everything that talks to the server: the send queue first (so a record exists before a
@@ -467,8 +521,11 @@ public final class ConnectClient {
      */
     public static void syncNow(final Context c, final Runnable after) {
         final Context app = c.getApplicationContext();
+        if (CaptureState.configured(app)) SyncJobService.schedule(app);
         if (!syncLock.compareAndSet(false, true)) {
-            // a pass is already running: the screen keeps polling its state, nothing is started twice
+            // a pass is already running: the screen keeps polling its state, nothing is started twice.
+            // A record captured after the running pass read its queue would wait, so ask for one more pass.
+            again = true;
             if (after != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(after);
             return;
         }
@@ -498,6 +555,7 @@ public final class ConnectClient {
                         .putBoolean("running", false).putLong("at", System.currentTimeMillis())
                         .putInt("sent", sent).putInt("left", left).putString("reason", reason).apply();
                 syncLock.set(false);
+                if (again && reason.isEmpty()) { again = false; syncSoon(app); }
                 if (after != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(after);
             }
         }, "connect-flush").start();
@@ -532,6 +590,8 @@ public final class ConnectClient {
         if (!CaptureState.configured(c)) return;
         for (JSONObject rec : ReviewStore.list(c)) {
             if (!"pending".equals(rec.optString("confirm"))) continue;
+            // a record that has not reached the server has nothing to confirm yet (the rules answer 403 for a missing record)
+            if (!"sent".equals(rec.optString("send"))) continue;
             String key = rec.optString("key");
             int code = confirmOnServer(c, key);
             if (code == 200) {
@@ -553,7 +613,8 @@ public final class ConnectClient {
     private static int confirmOnServer(Context c, String key) {
         try {
             if (!CaptureState.configured(c) || "revoked".equals(CaptureState.pairState(c))) return -1;
-            if (key == null || !key.matches("[0-9a-f]{64}")) return -1;
+            key = docId(key);
+            if (key == null) return -1;
             if (!signIn(c)) return -1;
             String org = CaptureState.orgId(c), base = "orgs/" + org;
             JSONObject r = http("GET", docs(c) + "/" + base + "/items/" + key, idToken, null);

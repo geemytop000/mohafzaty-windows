@@ -12,3 +12,7 @@
  
 /assets/fonts/*
   Cache-Control: public, max-age=31536000, immutable
+/demo
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.googletagmanager.com; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/demo.html
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.googletagmanager.com; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'

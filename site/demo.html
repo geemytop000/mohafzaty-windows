@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>جرّب برنامج حسابات المحافظ الإلكترونية | محفظتي برو</title>
+<meta name="description" content="جرّب تسجيل السحب والإيداع والتحويل ومراجعة الأرصدة في محفظتي برو دون إنشاء حساب. جميع بيانات التجربة افتراضية.">
+<link rel="canonical" href="https://mohafzatypro.com/demo">
+<link rel="icon" href="/favicon.ico">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:title" content="جرّب محفظتي برو">
+<meta property="og:description" content="لوحة حسابات تفاعلية بأرصدة وعمليات افتراضية، دون تسجيل.">
+<meta property="og:url" content="https://mohafzatypro.com/demo">
+<meta property="og:image" content="https://mohafzatypro.com/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/home.css?v=2">
+<link rel="stylesheet" href="/demo.css">
+<script defer src="/analytics.js?v=2"></script>
+<script defer src="/demo.js"></script>
+</head>
+<body class="marketing demo">
+<a class="skip-link" href="#main">انتقل إلى المحتوى</a>
+<header class="nav"><div class="wrap">
+<a class="brand" href="/"><img src="/assets/brand-64.webp" alt="" width="32" height="32">محفظتي برو</a>
+<a class="btn sm" href="/register.html">أنشئ حسابك</a>
+</div></header>
+<main id="main" class="wrap demo-main" tabindex="-1">
+<h1>جرّب محفظتي برو</h1>
+<p class="demo-notice">جميع الأرصدة والأسماء والعمليات في هذه الصفحة افتراضية. تُمسح البيانات عند إعادة تحميل الصفحة، ولن تنتقل إلى حسابك الحقيقي.</p>
+<details open>
+<summary>جولة سريعة</summary>
+<ol><li>راجع رصيد الدرج والمحافظ.</li><li>سجّل عملية سحب أو إيداع أو تحويل.</li><li>أضف حركة لحساب عميل، ثم جرّب مطابقة الدرج.</li></ol>
+</details>
+<noscript><p>فعّل JavaScript لتسجيل العمليات ومراجعة الأرصدة التجريبية.</p></noscript>
+<section aria-labelledby="balances-title">
+<h2 id="balances-title">الدرج والمحافظ</h2>
+<dl class="demo-balances" id="balances"></dl>
+</section>
+<div class="demo-grid">
+<section class="card" aria-labelledby="operation-title">
+<h2 id="operation-title">سجّل عملية</h2>
+<form id="operation">
+<label for="kind">نوع العملية</label>
+<select id="kind" name="kind"><option value="withdraw">سحب</option><option value="deposit">إيداع</option><option value="transfer">تحويل بين محفظتين</option></select>
+<label for="wallet">المحفظة</label>
+<select name="wallet" id="wallet"></select>
+<div id="destination-field" hidden><label for="destination">المحفظة المستلمة</label><select name="destination" id="destination"></select></div>
+<label for="amount">المبلغ بالجنيه</label>
+<input id="amount" name="amount" type="number" min="0.01" max="1000000" step="0.01" required inputmode="decimal">
+<label for="fee">العمولة المحصّلة نقدًا (اختياري)</label>
+<input id="fee" name="fee" type="number" min="0" max="1000000" step="0.01" inputmode="decimal">
+<button class="btn" type="submit">سجّل العملية التجريبية</button>
+<p id="operation-status" role="status"></p>
+</form>
+</section>
+<section class="card" aria-labelledby="client-title">
+<h2 id="client-title">حساب العميل التجريبي</h2>
+<p>المتبقي على العميل <strong id="debt"></strong></p>
+<form id="customer">
+<label for="debt-kind">الحركة</label>
+<select name="kind" id="debt-kind"><option value="due">إضافة دين</option><option value="payment">تسجيل سداد نقدي</option></select>
+<label for="debt-amount">المبلغ بالجنيه</label>
+<input name="amount" id="debt-amount" type="number" min="0.01" max="1000000" step="0.01" required inputmode="decimal">
+<button class="btn" type="submit">سجّل حركة العميل</button>
+<p id="customer-status" role="status"></p>
+</form>
+</section>
+<section class="card" aria-labelledby="closing-title">
+<h2 id="closing-title">إقفال اليوم</h2>
+<form id="closing">
+<label for="observed">النقد الفعلي بالجنيه</label>
+<input id="observed" name="observed" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" required>
+<button class="btn" type="submit">طابق الدرج</button>
+<p id="closing-status" role="status"></p>
+</form>
+</section>
+<section class="card" aria-labelledby="report-title">
+<h2 id="report-title">تقرير التجربة</h2>
+<dl id="report"></dl>
+</section>
+</div>
+<section aria-labelledby="history-title">
+<h2 id="history-title">سجل العمليات</h2>
+<ol id="history"></ol>
+<p id="empty-history">العمليات التي تسجّلها ستظهر هنا.</p>
+</section>
+<div class="demo-actions">
+<a class="btn" href="/register.html">أنشئ حسابًا حقيقيًا</a>
+<button class="btn alt" id="reset" type="button">أعد ضبط التجربة</button>
+</div>
+<p id="reset-status" role="status"></p>
+</main>
+<footer><div class="wrap"><a href="/privacy.html">سياسة الخصوصية</a></div></footer>
+</body>
+</html>

@@ -149,10 +149,45 @@ const base = url.origin;
   await p.getByRole('button',{name:'اربط بتحويل يدوي متسجّل'}).click();
   await p.locator('#mf0').selectOption(manual[0].id);
   await p.getByRole('button',{name:'ربط',exact:true}).click();
+  await p.waitForFunction(() => Array.isArray(window.matches));
   assert.deepEqual(await p.evaluate(()=>window.matches),['match-fixture','Matched',manual[0].id]);
   assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
+  await p.evaluate(async () => {
+   const {state,connectApply} = pilotHarness;
+   await connectApply([...state.connect.items, {
+    id:'new-notice-fixture',status:'Pending Review',
+    summary:{direction:'in',walletLast4:'2222',amountMinor:5750,occurredAt:'2026-12-01T11:00:00Z'}
+   }], {fromCache:false});
+  });
+  const notice = p.locator('#connBanner');
+  await notice.getByText('محتاجة تأكيدك، دوس هنا').waitFor();
+  await notice.click();
+  await p.locator('[data-act="bellConfirm"][data-id="new-notice-fixture"]').waitFor();
+  assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
   await p.close();
+
+  const offlineContext = await browser.newContext({viewport:{width,height:900}});
+  try {
+   await offlineContext.route('**/*', route => {
+    if (new URL(route.request().url()).origin === base) return route.continue();
+    return route.abort();
+   });
+   const offlinePage = await offlineContext.newPage();
+   await offlinePage.goto(base+'/app/', {waitUntil:'domcontentloaded'});
+   await offlinePage.evaluate(async () => {
+    await navigator.serviceWorker.register('/app/sw.js');
+    await navigator.serviceWorker.ready;
+   });
+   await offlinePage.waitForFunction(async () => Boolean(
+    navigator.serviceWorker.controller && await caches.match('/app/connect-bell-view.js')
+   ));
+   await offlineContext.setOffline(true);
+   await offlinePage.reload({waitUntil:'domcontentloaded'});
+   await offlinePage.waitForFunction(() => typeof window.ConnectBellView?.viewBell === 'function');
+  } finally {
+   await offlineContext.close();
+  }
  }
  await browser.close();
- console.log('Real Chromium 390/1440: guide, legacy recovery, review failure, cached snapshot, sequential repost and wallet suggestions for synthetic SIM hints. Firebase responses mocked.');
+ console.log('Real Chromium 390/1440: guide, legacy recovery, review failure, cached snapshot, sequential repost, SIM hints, manual posting and matching, and cached bell module offline. Firebase responses mocked.');
 })().catch(e=>{console.error(e);process.exit(1)});

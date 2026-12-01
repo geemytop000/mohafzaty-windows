@@ -1,5 +1,5 @@
 'use strict';
-// Seeds the demo org into Firestore. Works against the emulator (FIRESTORE_EMULATOR_HOST set) or the
+// Seeds the demo org into Firestore (Spark plan: no Cloud Functions). Works against the emulator (FIRESTORE_EMULATOR_HOST set) or the
 // real project (GOOGLE_APPLICATION_CREDENTIALS pointing at a service-account key).
 // Prints each generated secret exactly once; nothing secret is written anywhere but Firestore.
 //
@@ -9,8 +9,6 @@
 const crypto = require('crypto');
 const path = require('path');
 const admin = require('firebase-admin');
-const { makeStore, hash } = require('../firebase/functions/store');
-const { parseMessage } = require('../src/parse');
 
 const args = process.argv.slice(2);
 function opt(name, dflt) { const i = args.indexOf('--' + name); return i === -1 ? dflt : args[i + 1]; }
@@ -18,12 +16,11 @@ const ORG = opt('org', 'demo');
 const OWNER_EMAIL = opt('owner-email', null);
 const REVIEWER_EMAIL = opt('reviewer-email', null);
 const DEVICE_LABEL = opt('device-label', 'owner phone');
-const WITH_ITEMS = args.includes('--demo-items');
+const WITH_ITEMS = false;
 const NO_USERS = args.includes('--no-users');
 
 admin.initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-mohafzaty' });
 const db = admin.firestore();
-const store = makeStore(db);
 
 (async () => {
   const t = Date.now();
@@ -53,30 +50,16 @@ const store = makeStore(db);
     await ensureUser(REVIEWER_EMAIL, 'reviewer');
   }
 
-  // One device token for the phone upload path. The raw token is printed here once and only its hash is stored.
-  const deviceToken = crypto.randomBytes(24).toString('hex');
-  const deviceId = 'dev-' + crypto.randomBytes(4).toString('hex');
-  await db.doc(`orgs/${ORG}/devices/${deviceId}`).set({
-    tokenHash: hash(deviceToken), label: DEVICE_LABEL, addedAt: t, disabled: false,
-  });
-
-  if (WITH_ITEMS) {
-    // Synthetic samples only: the same fixtures the tests use, never a real message.
-    const pack = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../rules/synthetic-test-pack.json'), 'utf8'));
-    delete pack._note;
-    const { RECV } = { RECV: 'تم استلام مبلغ 2400 جنيه من رقم 01000000001 المسجل بإسم Test User One على رقم محفظتك 01000000002 رصيدك الحالي: 6810.35 جنيه تاريخ العملية: 01-12-26 10:15 رقم العملية: 026000000003' };
-    const { summaryKey } = require('../src/key');
-    const r = parseMessage(RECV, pack, { receivedAt: new Date().toISOString(), orgSalt: 'demo-org-salt' });
-    if (r.status === 'parsed') {
-      const out = await store.submit({ orgId: ORG, deviceId, idempotencyKey: summaryKey(r.summary, 'demo-org-salt'),
-        summary: r.summary, priv: r.private });
-      console.log('demo item:', JSON.stringify(out));
-    }
-  }
+  // A device account for the phone (email + password): the phone signs in with it and writes straight to
+  // Firestore under the rules. QR pairing (a code redeemed by the phone) is the normal route; this is the manual one.
+  const devEmail = 'dev-' + crypto.randomBytes(4).toString('hex') + '@devices.mohafzaty.app';
+  const devPassword = crypto.randomBytes(18).toString('base64url');
+  const devUid = (await admin.auth().createUser({ email: devEmail, password: devPassword })).uid;
+  await db.doc(`orgs/${ORG}/members/${devUid}`).set({ role: 'device', label: DEVICE_LABEL, joinedAt: admin.firestore.FieldValue.serverTimestamp() });
 
   console.log('seeded org:', ORG);
-  console.log('device id:', deviceId, '| label:', DEVICE_LABEL);
-  console.log('DEVICE TOKEN (shown once, store it in the app setup screen):', deviceToken);
+  console.log('device account:', devEmail, '| label:', DEVICE_LABEL);
+  console.log('DEVICE PASSWORD (shown once, goes into the app setup screen with the email):', devPassword);
   for (const p of passwords) console.log('user created:', p.email, '(' + p.role + ') password (shown once):', p.password);
   process.exit(0);
 })().catch(e => { console.error('seed failed:', e.message); process.exit(1); });

@@ -16,8 +16,9 @@ import org.json.JSONObject;
  */
 public final class CaptureState {
     private static final String PREFS = "connect-capture";
-    private static final String TOKEN = "device_token_sealed";
-    private static final String ENDPOINT = "endpoint";
+    private static final String ORG = "org_id";
+    private static final String DEVICE_EMAIL = "device_email";
+    private static final String DEVICE_PASS = "device_password_sealed";
     private static final String[] COUNTERS = {"captured", "blocked", "unknown", "duplicates", "queued", "submitted", "failed"};
 
     private CaptureState() {}
@@ -31,22 +32,30 @@ public final class CaptureState {
     public static void markConnected(Context c) { set(c, "connectedAt", System.currentTimeMillis()); set(c, "connected", 1); }
     public static void markDisconnected(Context c) { set(c, "disconnectedAt", System.currentTimeMillis()); set(c, "connected", 0); }
 
-    public static String endpoint(Context c) {
-        String e = p(c).getString(ENDPOINT, null);
-        return e == null || e.isEmpty() ? null : e;
+    public static String orgId(Context c) {
+        String v = p(c).getString(ORG, null);
+        return v == null || v.isEmpty() ? null : v;
     }
-    public static String token(Context c) {
-        String sealed = p(c).getString(TOKEN, null);
+    public static String deviceEmail(Context c) {
+        String v = p(c).getString(DEVICE_EMAIL, null);
+        return v == null || v.isEmpty() ? null : v;
+    }
+    public static String devicePassword(Context c) {
+        String sealed = p(c).getString(DEVICE_PASS, null);
         if (sealed == null) return null;
         try { return SecretBox.open(c, sealed); } catch (Exception e) { return null; }
     }
-    public static boolean configured(Context c) { return endpoint(c) != null && token(c) != null; }
+    public static boolean configured(Context c) { return orgId(c) != null && deviceEmail(c) != null && devicePassword(c) != null; }
 
-    /** The device token is sealed with the Keystore key: it is never stored in clear and never shown back. */
-    public static void setConfig(Context c, String endpoint, String token) throws Exception {
+    /**
+     * The phone's own Firebase login, made when it paired. The password is random, sealed with the Keystore
+     * key, never shown and never leaves the phone except to Google's sign-in.
+     */
+    public static void setDevice(Context c, String orgId, String email, String password) throws Exception {
         SharedPreferences.Editor ed = p(c).edit();
-        if (endpoint == null || endpoint.isEmpty()) ed.remove(ENDPOINT); else ed.putString(ENDPOINT, endpoint);
-        if (token == null || token.isEmpty()) ed.remove(TOKEN); else ed.putString(TOKEN, SecretBox.seal(c, token));
+        if (orgId == null || orgId.isEmpty()) ed.remove(ORG); else ed.putString(ORG, orgId);
+        if (email == null || email.isEmpty()) ed.remove(DEVICE_EMAIL); else ed.putString(DEVICE_EMAIL, email);
+        if (password == null || password.isEmpty()) ed.remove(DEVICE_PASS); else ed.putString(DEVICE_PASS, SecretBox.seal(c, password));
         ed.apply();
     }
 
@@ -88,8 +97,7 @@ public final class CaptureState {
             o.put("path", activePath(c));
             o.put("pending", PendingStore.count(c));
             o.put("configured", configured(c));
-            String e = endpoint(c);
-            o.put("endpoint", e == null ? "" : e);
+            o.put("paired", configured(c));
             return o.toString();
         } catch (Exception e) {
             return "{}";

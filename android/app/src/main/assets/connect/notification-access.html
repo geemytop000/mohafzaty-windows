@@ -50,11 +50,15 @@
   </div>
 
   <div class="card pilot">
-    <h2>ربط الخادم (نسخة تجريبية)</h2>
-    <p class="muted">السجلات بتتخزن مشفّرة على التليفون لحد ما يتضبط عنوان الخادم وتوكن الجهاز. من غير الربط، مفيش أي إرسال.</p>
-    <label>عنوان الخادم<input id="endpoint" dir="ltr" placeholder="https://example.invalid" autocomplete="off"></label>
-    <label>توكن الجهاز<input id="token" dir="ltr" type="password" placeholder="••••••" autocomplete="off"></label>
-    <div class="actions"><button class="btn primary" id="save">احفظ الربط</button><button class="btn ghost" id="openapp">افتح صندوق الوارد</button></div>
+    <h2>ربط المتجر (نسخة تجريبية)</h2>
+    <p class="muted">السجلات بتتخزن مشفّرة على التليفون لحد ما تربطه بالمتجر. افتح شاشة الربط في المتجر، وهتطلع لك كود لمرة واحدة صالح 10 دقايق. من غير الربط، مفيش أي إرسال. الحساب اللي بيتعمل للتليفون بيتحفظ مشفّر عليه ومحدش بيشوفه.</p>
+    <label>رقم المتجر<input id="org" dir="ltr" placeholder="demo" autocomplete="off"></label>
+    <label>كود الربط<input id="code" dir="ltr" placeholder="32 حرف" autocomplete="off"></label>
+    <details><summary>ربط يدوي بحساب جهاز</summary>
+      <label>إيميل الجهاز<input id="devemail" dir="ltr" autocomplete="off"></label>
+      <label>باسورد الجهاز<input id="devpass" dir="ltr" type="password" autocomplete="off"></label>
+    </details>
+    <div class="actions"><button class="btn primary" id="save">اربط التليفون</button><button class="btn ghost" id="openapp">افتح صندوق الوارد</button></div>
     <p class="hint" id="cfgstate"></p>
   </div>
 </main>

@@ -13,17 +13,11 @@ function load(file = CONFIG_PATH) {
 
 function configured(cfg) {
   if (!cfg || typeof cfg !== 'object') return false;
-  for (const k of ['projectId', 'apiKey', 'appId', 'functionsBase']) {
+  for (const k of ['projectId', 'apiKey', 'appId']) {
     const v = String(cfg[k] || '');
     if (!v || v.includes('YOUR_')) return false;
   }
   return true;
 }
 
-// The base URL the device posts to. Null until the config is real, so the phone stays queue-only
-// (exactly like a missing manual endpoint) instead of calling a placeholder.
-function functionsBase(cfg) {
-  return configured(cfg) ? String(cfg.functionsBase).replace(/\/+$/, '') : null;
-}
-
-module.exports = { load, configured, functionsBase, CONFIG_PATH };
+module.exports = { load, configured, CONFIG_PATH };

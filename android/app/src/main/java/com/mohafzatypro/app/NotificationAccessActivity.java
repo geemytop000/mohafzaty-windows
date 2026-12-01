@@ -79,15 +79,25 @@ public class NotificationAccessActivity extends Activity {
             });
         }
 
-        /** The endpoint must be https, or a loopback address for the local pilot. Anything else is refused. */
-        @JavascriptInterface public boolean saveConfig(String endpoint, String token) {
+        /**
+         * Pairs this phone with a shop. orgId and code come from the QR the shop screen shows. The phone makes its
+         * own login, redeems the one-time code, and stores the login sealed. Blocks, so the page calls it async.
+         */
+        @JavascriptInterface public boolean pair(String orgId, String code) {
+            return ConnectClient.pair(NotificationAccessActivity.this, orgId, code);
+        }
+
+        /** Manual route: a device account made by the seed script (email and password). */
+        @JavascriptInterface public boolean saveDevice(String orgId, String email, String password) {
             try {
-                String e = endpoint == null ? "" : endpoint.trim();
-                if (!e.isEmpty() && !(e.startsWith("https://") || e.startsWith("http://127.0.0.1")
-                        || e.startsWith("http://localhost") || e.startsWith("http://10.0.2.2"))) return false;
-                CaptureState.setConfig(NotificationAccessActivity.this, e, token);
+                if (orgId == null || email == null || password == null || orgId.isEmpty() || email.isEmpty() || password.isEmpty()) return false;
+                CaptureState.setDevice(NotificationAccessActivity.this, orgId.trim(), email.trim(), password);
                 return true;
             } catch (Exception ex) { return false; }
+        }
+
+        @JavascriptInterface public void unpair() {
+            try { CaptureState.setDevice(NotificationAccessActivity.this, null, null, null); } catch (Exception ignored) { }
         }
     }
 

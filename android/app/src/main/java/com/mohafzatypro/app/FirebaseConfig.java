@@ -31,13 +31,16 @@ final class FirebaseConfig {
         return cfg;
     }
 
-    /** The Cloud Functions base URL, or null while the config still holds placeholders. */
-    static String functionsBase(Context c) {
+    /** The Firebase project id and web API key, or null while the config still holds placeholders. */
+    static String projectId(Context c) { return real(c, "projectId"); }
+    static String apiKey(Context c) { return real(c, "apiKey"); }
+
+    private static String real(Context c, String key) {
         JSONObject o = load(c);
-        for (String k : new String[]{"projectId", "apiKey", "appId", "functionsBase"}) {
+        for (String k : new String[]{"projectId", "apiKey", "appId"}) {
             String v = o.optString(k);
             if (v.isEmpty() || v.contains("YOUR_")) return null;
         }
-        return o.optString("functionsBase").replaceAll("/+$", "");
+        return o.optString(key);
     }
 }

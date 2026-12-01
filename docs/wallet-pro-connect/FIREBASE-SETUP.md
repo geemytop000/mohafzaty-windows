@@ -1,65 +1,62 @@
-# Firebase setup for Mohafzaty Pro Connect
+# Firebase setup for Mohafzaty Pro Connect (Spark plan, no server code)
 
-Everything in the repo is ready except the account-side actions. This doc lists exactly what someone
-does in the Firebase console, in order, and marks which steps need Mohamed's Google login and which
-need billing.
+There is no Cloud Functions code and no billing. Apps write to Firestore directly, and the Firestore
+security rules (`connect/firebase/firestore.rules`) are the server: they check every write. The rules are
+tested against the real rules engine in the emulator (`cd connect && npm run test:firebase`).
 
-Legend: **[login]** needs his Google account in the console (or a service-account key he creates).
-**[billing]** requires upgrading the project to the Blaze (pay-as-you-go) plan.
+Legend: **[login]** needs the Google account in the console, or a credential for it.
 
-## 1. Create the project [login]
-console.firebase.google.com → Add project → name it (e.g. `mohafzaty-pro`). Google Analytics can be
-skipped. No billing needed.
+## Status for the pilot project `mohafzaty-pro`
+Project, Firestore (`europe-west1`, native, production mode), Email/Password sign-in and the web app are
+created. Rules, indexes and hosting are deployed from `connect/firebase`.
 
-## 2. Set the project id in the repo
-- `connect/firebase/.firebaserc`: replace `YOUR_PROJECT_ID`.
-- `connect/config/firebase.client.json`: fill `projectId`, `apiKey`, `authDomain`, `appId`,
-  `functionsBase` (from step 4). These values identify the project to the SDK and are not secrets.
-- Rebuild the Android assets afterwards: `cd connect && node build-android-assets.js`, then rebuild the APK.
+## Steps if you ever redo it
+1. Create the project [login]. Analytics and Gemini can stay off. No billing.
+2. Fill `connect/firebase/.firebaserc` and `connect/config/firebase.client.json` (`projectId`, `apiKey`,
+   `authDomain`, `appId`). These values identify the project and are not secrets. Copy the JSON to
+   `android/app/src/main/assets/connect/firebase-config.json`, then rebuild the APK.
+3. Firestore Database, native mode, `europe-west1` [login].
+4. Authentication, enable **Email/Password** [login]. Phones create their own login with it.
+5. Deploy: `cd connect/firebase && firebase deploy --only firestore,hosting`.
+6. Seed: set `GOOGLE_APPLICATION_CREDENTIALS` and `GCLOUD_PROJECT`, then
+   `cd connect && node scripts/seed-demo.js --org demo --owner-email <email> --device-label "phone"`.
+   It prints the owner password and the device password once. Treat them as secrets.
 
-## 3. Enable Firestore [login]
-Build → Firestore Database → Create database → Native mode → location `europe-west1` (closest to Egypt
-with function support). Free on the Spark plan within quota.
+## How a phone joins
+- Normal route (QR): a reviewer or owner opens the pairing screen. It makes a one-time code (valid 10
+  minutes, one use) and shows it as a QR. The phone makes its own login, then redeems the code and joins as
+  a device in one atomic write. Only the SHA-256 of the code is stored. A reviewer or owner can revoke a
+  device at any time (`members/{uid}.revoked = true`).
+- Manual route: the seed script makes a device account (email and password). Enter both in the app setup
+  screen (the manual section).
 
-## 4. Enable Authentication + register the web app [login]
-- Build → Authentication → Sign-in method → enable **Email/Password**.
-- Project settings → Your apps → Web app → register → copy the config values into
-  `connect/config/firebase.client.json` (step 2).
+## Retention: what is true, and where
+A record stays in the account for 30 days from the message arriving. After that it is gone from the inbox and
+the account, nobody can see it, and the physical delete happens the next time a client runs the purge.
+Accounting entries are unaffected.
 
-## 5. Install the CLI and log in [login]
-`npm i -g firebase-tools && firebase login` — on whoever's machine will deploy (his, or ours with his
-session).
+How it works, so the promise is not stretched:
+- Every record carries `expiresAt` (at most 30 days after the server time, enforced by the rules).
+- From that second the rules refuse to fetch the record or its personal block (name, phone numbers,
+  reference) for everyone, and the app's inbox does not list it.
+- The purge deletes expired records. It runs when a phone syncs and when the review screen opens. Until a
+  client runs it the data is still stored, though unreadable.
+- Limit: Firestore rules cannot hide expired rows from a LIST query. A member of the same shop who queries
+  the database directly with their own login could see an expired summary row (provider, amount, last 4
+  digits, status) until the purge runs. The personal block stays locked. The only complete fix is a
+  server-side job, which needs the Blaze plan.
+- Firestore's own automatic TTL delete also needs billing, so it is not used.
 
-## 6. Deploy rules and indexes
-`cd connect/firebase && firebase deploy --only firestore`
-No billing needed.
+## Daily auto-save caps
+The caps are enforced in the rules: the daily counter must move by exactly one record and its amount, and stay
+within the owner's caps, checked at commit. In the emulator test two phones raced for the last slot: one won,
+and the other falls back to review (the record is kept, never dropped). The cap is never silently ignored.
 
-## 7. Deploy the functions [billing]
-`firebase deploy --only functions`
-**Cloud Functions require the Blaze plan.** The console will ask to attach a billing account — this is
-the one step that needs his card. Expected cost at pilot volume is effectively zero (2M invocations/month
-free even on Blaze), but the plan upgrade itself is mandatory.
-The scheduled retention purge (`purgeExpired`, daily 03:00 Africa/Cairo) also needs Blaze.
-
-## 8. (Optional) Host the review UI
-`firebase deploy --only hosting` serves `connect/ui`. Free on Spark. The UI then uses
-`ui/firebaseApi.js` (same interface as the pilot `ui/api.js`) with the config from step 2.
-
-## 9. Seed the org [login, via service account]
-- Console → Project settings → Service accounts → Generate new private key → save the JSON locally.
-- `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json GCLOUD_PROJECT=<project-id>`
-- `cd connect && node scripts/seed-demo.js --org demo --owner-email <his-email> --device-label "Mohamed phone"`
-- The script prints the owner/reviewer passwords and the device token **once**. The device token goes
-  into the app's setup screen (الاستقبال التلقائي → ربط الخادم: endpoint =
-  `https://europe-west1-<project-id>.cloudfunctions.net`, token = the printed token).
-
-## 10. Verify
-- Phone: send a wallet SMS (or wait for one) → it should leave the queue (`اتبعتت للسيرفر` counter).
-- Console → Firestore: `orgs/demo/items` shows the record; `audit` shows `submit` (and `auto_commit`
-  when auto-save allows).
-- Rules check: `cd connect && npm run test:firebase` runs the same rules against the local emulator.
+## Verify
+- `cd connect && npm run test:firebase` (emulator tests of the rules).
+- Phone: a wallet SMS leaves the queue (`اتبعتت للسيرفر` counter) and `orgs/demo/items` shows it.
 
 ## What stays manual
-- Billing upgrade (step 7) is his decision and his card.
-- Passwords and the device token are shown once by the seed script; treat them like any secret.
-- CSV export is not yet ported to the Firebase backend (the local pilot server still has it).
+- Passwords are shown once by the seed script.
+- CSV export is not ported to Firebase (the local pilot server still has it).
+- Web inbox login screen wiring: `ui/firebaseApi.js` is the adapter, `ui/app.js` still opens via the pilot token.

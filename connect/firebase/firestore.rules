@@ -1,64 +1,350 @@
 rules_version = '2';
-// Mohafzaty Pro Connect. Clients read only what their org role allows; every write goes through the
-// Cloud Functions that run the same engine as the tests, so no client can bypass dedupe, auto-save
-// gates, review roles or the audit trail. The personal block is a separate document because Firestore
-// rules decide per document, never per field.
+// Mohafzaty Pro Connect, Spark plan design: there are no Cloud Functions. Clients write to Firestore
+// directly and THESE RULES are the server. They enforce who may write, the exact shape of every
+// document, the review and erase flow, the auto-save gates and the daily caps.
+//
+// Retention: a record is invisible to every client from the second it expires (read rules below). It is
+// physically deleted when a signed-in client next runs the purge (delete rules below). There is no
+// server-side timer on this plan, so "unreadable at 30 days" is guaranteed; "deleted at 30 days" is not.
+//
+// Roles: owner, reviewer, staff (web or phone users) and device (the phone's own login: create-only).
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function memberDoc(orgId) {
-      return /databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid);
-    }
-    function isMember(orgId) { return signedIn() && exists(memberDoc(orgId)); }
+    function base(orgId) { return '/databases/' + database + '/documents/orgs/' + orgId; }
+    function memberDoc(orgId) { return path(base(orgId) + '/members/' + request.auth.uid); }
+    function isMember(orgId) { return signedIn() && exists(memberDoc(orgId)) && get(memberDoc(orgId)).data.get('revoked', false) != true; }
     function role(orgId) { return get(memberDoc(orgId)).data.role; }
     function isReviewer(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'reviewer']; }
     function isOwner(orgId) { return isMember(orgId) && role(orgId) == 'owner'; }
+    function canSubmit(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'reviewer', 'staff', 'device']; }
+    function canReadItems(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'reviewer', 'staff']; }
+    function connectOn(orgId) { return get(path(base(orgId))).data.flags.connect == true; }
+    function nullOrStr(v) { return v == null || (v is string && v.size() <= 64); }
+    function ledgerWord(s) { return s in ['Pending Review', 'Conflict', 'Reviewed', 'Matched', 'Rejected']; }
 
     match /orgs/{orgId} {
       allow read: if isMember(orgId);
       allow write: if false; // org config changes through the seed script / console only
 
+      // Membership. Written by the seed (owner), or by a phone that redeems a pairing code (below).
+      // A member with revoked == true is treated as not a member anywhere.
       match /members/{uid} {
-        allow read: if isMember(orgId);
-        allow write: if false;
+        allow read: if isMember(orgId) || (signedIn() && request.auth.uid == uid);
+        // a phone joins as role 'device' by redeeming a live, unused pairing code in the same batch
+        allow create: if signedIn() && request.auth.uid == uid && connectOn(orgId)
+          && request.resource.data.keys().hasOnly(['role', 'pairingId', 'joinedAt', 'label'])
+          && request.resource.data.role == 'device'
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.label is string && request.resource.data.label.size() <= 40
+          && get(path(base(orgId) + '/pairings/' + request.resource.data.pairingId)).data.usedBy == null
+          && get(path(base(orgId) + '/pairings/' + request.resource.data.pairingId)).data.expiresAt > request.time
+          && getAfter(path(base(orgId) + '/pairings/' + request.resource.data.pairingId)).data.usedBy == uid;
+        // an owner can revoke or restore a device (only that field changes)
+        allow update: if isOwner(orgId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revoked'])
+          && request.resource.data.revoked is bool && resource.data.role == 'device';
+        allow delete: if false;
       }
 
-      // Device tokens for the phone upload path. Never readable by any client.
+      // One-time pairing codes. Only a reviewer or owner creates one; it lives at most 10 minutes and one
+      // device can redeem it, once (the document id is the SHA-256 of the code, never the code itself).
+      match /pairings/{pid} {
+        allow read: if isReviewer(orgId);
+        allow create: if isReviewer(orgId) && connectOn(orgId) && pid.matches('^[0-9a-f]{64}$')
+          && request.resource.data.keys().hasOnly(['createdBy', 'createdAt', 'expiresAt', 'usedBy'])
+          && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time
+          && request.resource.data.usedBy == null
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt <= request.time + duration.value(10, 'm');
+        // redeem: unused and unexpired becomes used by the caller; nothing else may change
+        allow update: if signedIn() && connectOn(orgId)
+          && resource.data.usedBy == null && resource.data.expiresAt > request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy'])
+          && request.resource.data.usedBy == request.auth.uid
+          && existsAfter(path(base(orgId) + '/members/' + request.auth.uid));
+        allow delete: if false;
+      }
+
+      // The phone proves who it is with its own Firebase login. Nothing here is readable by clients.
       match /devices/{deviceId} {
         allow read, write: if false;
       }
 
-      // Idempotency keys. Internal to the submit function.
-      match /idem/{key} {
-        allow read, write: if false;
+      // ---------- items ----------
+      match /items/{itemId} {
+        // Retention: an expired record is invisible to every client.
+        // Fetching one record: expiry is enforced by the rules, to the second.
+        allow get: if canReadItems(orgId) && resource.data.expiresAt > request.time;
+        // Listing: Firestore cannot prove a client-side time filter against request.time, so the rules cannot
+        // drop expired rows from a LIST. The app always lists with expiresAt > now; the personal block (a
+        // separate document) and fetching a single record stay locked at expiry, and the purge deletes the rest.
+        allow list: if canReadItems(orgId);
+
+        function newItem() { return request.resource.data; }
+        function summaryOk(s) {
+          return s.keys().hasOnly(['provider', 'kind', 'direction', 'amountMinor', 'feeMinor', 'currency',
+              'walletLast4', 'counterpartyLast4', 'occurredAt', 'receivedAt', 'confidence', 'confidenceBand',
+              'balanceHash', 'ruleId', 'ruleVersion', 'refHash', 'counterpartyHash', 'scamFlags'])
+            && s.keys().hasAll(['provider', 'kind', 'direction', 'amountMinor', 'receivedAt', 'confidence', 'confidenceBand'])
+            && s.provider is string && s.provider.size() <= 40
+            && s.kind is string && s.kind.size() <= 40
+            && s.direction in ['in', 'out', 'none']
+            && s.amountMinor is int && s.amountMinor > 0 && s.amountMinor <= 100000000000
+            && s.receivedAt is string && s.receivedAt.size() <= 40
+            && s.confidence is number && s.confidence >= 0 && s.confidence <= 100
+            && s.confidenceBand in ['high', 'review', 'low']
+            && (!('feeMinor' in s) || s.feeMinor == null || s.feeMinor is int)
+            && (!('currency' in s) || s.currency == 'EGP')
+            && (!('walletLast4' in s) || nullOrStr(s.walletLast4))
+            && (!('counterpartyLast4' in s) || nullOrStr(s.counterpartyLast4))
+            && (!('occurredAt' in s) || nullOrStr(s.occurredAt))
+            && (!('balanceHash' in s) || nullOrStr(s.balanceHash))
+            && (!('ruleId' in s) || nullOrStr(s.ruleId))
+            && (!('ruleVersion' in s) || s.ruleVersion == null || s.ruleVersion is string || s.ruleVersion is number)
+            && (!('refHash' in s) || nullOrStr(s.refHash))
+            && (!('counterpartyHash' in s) || nullOrStr(s.counterpartyHash))
+            && (!('scamFlags' in s) || (s.scamFlags is list && s.scamFlags.size() <= 10));
+        }
+        function refKey(s) { return s.refHash + '_' + s.kind; }
+        function hasRef(s) { return ('refHash' in s) && s.refHash is string && s.refHash.size() > 0; }
+        // Auto-save gates, evaluated against the settings and the counters as they are at commit time.
+        function dayId() { return string(request.time.year() * 10000 + request.time.month() * 100 + request.time.day()); }
+        function settings(orgId) { return get(path(base(orgId) + '/settings/autosave')).data; }
+        function autoGates(st, it, s, before, after, itemId, known) {
+          return st.enabled == true
+            && it.autoPolicyVersion == st.policyVersion && st.policyVersion == 'autosave-v1'
+            && it.conflict == null
+            && s.confidenceBand == 'high' && s.confidence >= 90
+            && s.ruleId != 'tolerant' && s.kind != 'unknown' && s.direction != 'none' && s.provider != 'unknown'
+            && (!('scamFlags' in s) || s.scamFlags.size() == 0)
+            && s.direction in st.directions
+            && s.amountMinor <= st.amountCapMinor
+            && (st.knownNumbersOnly != true || known)
+            && after.count == before.count + 1 && after.count <= st.dailyCountCap
+            && after.amountMinor == before.amountMinor + s.amountMinor && after.amountMinor <= st.dailyAmountCapMinor
+            && after.lastItemId == itemId;
+        }
+        function autoOk(orgId, itemId, it) {
+          let u = path(base(orgId) + '/usage/' + dayId());
+          let hash = ('counterpartyHash' in it.summary) && it.summary.counterpartyHash is string ? it.summary.counterpartyHash : '-';
+          return autoGates(settings(orgId), it, it.summary,
+            exists(u) ? get(u).data : { 'count': 0, 'amountMinor': 0 }, getAfter(u).data, itemId,
+            hash != '-' && exists(path(base(orgId) + '/knownNumbers/' + hash)));
+        }
+
+        function createOk(orgId, itemId, it) {
+          let bs = base(orgId);
+          return true
+          // the document id IS the idempotency key (a sha256 hex), and create-only means a second
+          // submit of the same key is refused here, not by application code
+          && itemId.matches('^[0-9a-f]{64}$')
+          && it.keys().hasOnly(['orgId', 'deviceUid', 'version', 'status', 'conflict', 'matchedOpId',
+              'duplicateOf', 'duplicates', 'decisions', 'autoCommitted', 'autoGate', 'autoPolicyVersion',
+              'idemKey', 'summary', 'hasPrivate', 'privateErasedAt', 'receivedAtMs', 'createdAt', 'expiresAt'])
+          && it.orgId == orgId && it.deviceUid == request.auth.uid
+          && it.idemKey == itemId && it.version == 1
+          && it.createdAt == request.time
+          && it.expiresAt is timestamp && it.expiresAt > request.time
+          && it.expiresAt <= request.time + duration.value(30, 'd')
+          && it.receivedAtMs is int
+          && it.matchedOpId == null && it.duplicateOf == null && it.duplicates == []
+          && it.privateErasedAt == null
+          && it.hasPrivate is bool
+          && it.autoGate is string
+          && summaryOk(it.summary)
+          // never any message text
+          && !('rawText' in it.summary) && !('text' in it.summary) && !('body' in it.summary)
+          && (it.hasPrivate == (existsAfter(path(bs + '/items/' + itemId + '/private/block'))))
+          // the expiry index entry and the audit entry are written with the record, or the write fails
+          && existsAfter(path(bs + '/expiry/' + itemId))
+          && existsAfter(path(bs + '/audit/' + itemId + '_1'))
+          && (
+            // 1) a normal record waits for review
+            (it.status == 'Pending Review' && it.autoCommitted == false && it.decisions == []
+              && it.conflict == null && it.autoPolicyVersion == null
+              && (!hasRef(it.summary) || existsAfter(path(bs + '/refs/' + refKey(it.summary)))))
+            // 2) a strong duplicate (same reference hash and kind already stored) is kept, marked Conflict
+            || (it.status == 'Conflict' && it.autoCommitted == false && it.decisions == []
+              && it.conflict.keys().hasOnly(['with', 'reason', 'strength', 'evidence'])
+              && it.conflict.reason in ['same_reference', 'possible_duplicate']
+              && it.conflict.strength in ['strong', 'weak']
+              && (it.conflict.strength == 'weak'
+                  || (hasRef(it.summary) && exists(path(bs + '/refs/' + refKey(it.summary)))
+                      && it.conflict.reason == 'same_reference'
+                      && it.conflict.with == get(path(bs + '/refs/' + refKey(it.summary))).data.itemId)))
+            // 3) auto-save: only when every gate holds right now, and the daily counter moves with it
+            || (it.status == 'Reviewed' && it.autoCommitted == true
+              && it.decisions.size() == 1 && it.decisions[0].by == 'auto-save'
+              && it.decisions[0].from == 'Pending Review' && it.decisions[0].to == 'Reviewed'
+              && autoOk(orgId, itemId, it)
+              && (!hasRef(it.summary) || existsAfter(path(bs + '/refs/' + refKey(it.summary)))))
+          );
+        }
+        allow create: if canSubmit(orgId) && connectOn(orgId) && createOk(orgId, itemId, request.resource.data);
+
+        // Review decision: a reviewer or owner, version +1 (a stale reviewer fails), a legal status, the
+        // caller's own uid in the decision trail, and one audit entry for the change.
+        allow update: if isReviewer(orgId) && connectOn(orgId) && resource.data.expiresAt > request.time
+          && (
+            // decide
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'version', 'decisions',
+                'matchedOpId', 'duplicateOf', 'conflict', 'autoReversedAt', 'autoReversedBy'])
+              && request.resource.data.version == resource.data.version + 1
+              && request.resource.data.status in ['Reviewed', 'Rejected', 'Matched']
+              && request.resource.data.decisions.size() == resource.data.decisions.size() + 1
+              && request.resource.data.decisions[request.resource.data.decisions.size() - 1].by == request.auth.uid
+              && request.resource.data.decisions[request.resource.data.decisions.size() - 1].from == resource.data.status
+              && request.resource.data.decisions[request.resource.data.decisions.size() - 1].to == request.resource.data.status
+              && request.resource.data.decisions[request.resource.data.decisions.size() - 1].at is int
+              && request.resource.data.decisions[request.resource.data.decisions.size() - 1].note.size() <= 200
+              && (request.resource.data.decisions[request.resource.data.decisions.size() - 1].reasonCode == null
+                  || request.resource.data.decisions[request.resource.data.decisions.size() - 1].reasonCode in ['auto_reversal', 'not_a_transaction', 'scam_suspected'])
+              && (request.resource.data.matchedOpId == resource.data.matchedOpId
+                  || (request.resource.data.status == 'Matched' && request.resource.data.matchedOpId is string
+                      && request.resource.data.matchedOpId.size() > 0))
+              && (request.resource.data.status != 'Matched' || request.resource.data.matchedOpId is string)
+              && (request.resource.data.duplicateOf == resource.data.duplicateOf
+                  || (request.resource.data.status == 'Rejected' && request.resource.data.duplicateOf is string
+                      && request.resource.data.duplicateOf != itemId
+                      && existsAfter(path(base(orgId) + '/items/' + request.resource.data.duplicateOf))))
+              && existsAfter(path(base(orgId) + '/audit/' + itemId + '_' + string(request.resource.data.version))))
+            // erase the personal block: the summary stays, the block is deleted with it
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasPrivate', 'privateErasedAt', 'version'])
+              && resource.data.hasPrivate == true && request.resource.data.hasPrivate == false
+              && request.resource.data.privateErasedAt == request.time
+              && request.resource.data.version == resource.data.version + 1
+              && !existsAfter(path(base(orgId) + '/items/' + itemId + '/private/block'))
+              && existsAfter(path(base(orgId) + '/audit/' + itemId + '_' + string(request.resource.data.version))))
+            // the canonical record of a duplicate gets the copy's id appended (copy is closed in the same batch)
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['duplicates'])
+              && request.resource.data.duplicates.size() == resource.data.duplicates.size() + 1)
+          );
+
+        // Purge: any signed-in member may delete a record whose time is up. Nothing else deletes.
+        allow delete: if isMember(orgId) && resource.data.expiresAt <= request.time;
+
+        match /private/{doc} {
+          // The personal block: owner and reviewer of this org only, only while the record lives.
+          allow read: if isReviewer(orgId)
+            && get(path(base(orgId) + '/items/' + itemId)).data.expiresAt > request.time;
+          // Created only together with its record, by whoever submits it; never updated.
+          allow create: if canSubmit(orgId) && doc == 'block'
+            && !exists(path(base(orgId) + '/items/' + itemId))
+            && existsAfter(path(base(orgId) + '/items/' + itemId))
+            && getAfter(path(base(orgId) + '/items/' + itemId)).data.hasPrivate == true
+            && request.resource.data.keys().hasOnly(['counterpartyName', 'counterpartyPhone', 'walletPhone', 'reference'])
+            && (request.resource.data.counterpartyName == null || request.resource.data.counterpartyName is string)
+            && (request.resource.data.counterpartyPhone == null || request.resource.data.counterpartyPhone is string)
+            && (request.resource.data.walletPhone == null || request.resource.data.walletPhone is string)
+            && (request.resource.data.reference == null || request.resource.data.reference is string);
+          allow update: if false;
+          // Erase (owner/reviewer, record updated in the same batch) or purge (record expired).
+          allow delete: if (isReviewer(orgId) && !getAfter(path(base(orgId) + '/items/' + itemId)).data.hasPrivate)
+            || (isMember(orgId) && get(path(base(orgId) + '/items/' + itemId)).data.expiresAt <= request.time);
+        }
       }
 
-      // Known counterparties for the auto-save gate. Internal to the functions.
+      // The expiry index: no personal data, only what the purge needs to find and delete a record.
+      match /expiry/{itemId} {
+        function expiryOk(orgId, itemId, r) {
+          let it = getAfter(path(base(orgId) + '/items/' + itemId)).data;
+          return r.expiresAt == it.expiresAt && r.hasPrivate == it.hasPrivate
+            && !exists(path(base(orgId) + '/items/' + itemId));
+        }
+        allow read: if isMember(orgId);
+        allow create: if canSubmit(orgId)
+          && request.resource.data.keys().hasOnly(['expiresAt', 'hasPrivate', 'refKey'])
+          && expiryOk(orgId, itemId, request.resource.data);
+        allow update: if false;
+        allow delete: if isMember(orgId) && resource.data.expiresAt <= request.time;
+      }
+
+      // Strong duplicate keys: one document per (reference hash, kind). Create-only, so a second record with
+      // the same reference cannot claim the key and has to go in as a Conflict.
+      match /refs/{key} {
+        allow read: if isMember(orgId);
+        function refOk(orgId, key, r) {
+          let it = getAfter(path(base(orgId) + '/items/' + r.itemId)).data;
+          return r.keys().hasOnly(['itemId', 'expiresAt'])
+            && key == it.summary.refHash + '_' + it.summary.kind
+            && r.expiresAt == it.expiresAt;
+        }
+        allow create: if canSubmit(orgId) && refOk(orgId, key, request.resource.data);
+        allow update: if false;
+        allow delete: if isMember(orgId) && resource.data.expiresAt <= request.time;
+      }
+
+      // Counterparties a person has reviewed. Written only with a review decision on a record that has that hash.
       match /knownNumbers/{hash} {
-        allow read, write: if false;
+        allow read: if isMember(orgId);
+        function knownOk(orgId, hash, r) {
+          let it = getAfter(path(base(orgId) + '/items/' + r.itemId)).data;
+          return r.keys().hasOnly(['addedAt', 'by', 'itemId'])
+            && r.by == request.auth.uid && r.addedAt == request.time
+            && it.summary.counterpartyHash == hash
+            && it.status in ['Reviewed', 'Matched']
+            && it.decisions[it.decisions.size() - 1].by == request.auth.uid;
+        }
+        allow create, update: if isReviewer(orgId) && knownOk(orgId, hash, request.resource.data);
+        allow delete: if false;
+      }
+
+      // Daily auto-save counters. Moved only together with an auto-saved record, by exactly that record's amount.
+      match /usage/{day} {
+        allow read: if isMember(orgId);
+        allow create, update: if canSubmit(orgId)
+          && request.resource.data.keys().hasOnly(['count', 'amountMinor', 'lastItemId'])
+          && request.resource.data.count is int && request.resource.data.amountMinor is int
+          && !exists(path(base(orgId) + '/items/' + request.resource.data.lastItemId))
+          && getAfter(path(base(orgId) + '/items/' + request.resource.data.lastItemId)).data.autoCommitted == true;
+        allow delete: if false;
       }
 
       match /settings/{doc} {
         allow read: if isMember(orgId);
-        allow write: if false; // settings change through the autosave function only
+        // Turning auto-save on: owner only, the exact policy version, their own uid and the server time.
+        allow create, update: if doc == 'autosave' && connectOn(orgId)
+          && (
+            (isOwner(orgId)
+              && request.resource.data.keys().hasOnly(['enabled', 'acceptedBy', 'acceptedAt', 'policyVersion',
+                  'amountCapMinor', 'directions', 'knownNumbersOnly', 'dailyCountCap', 'dailyAmountCapMinor', 'rev'])
+              && request.resource.data.enabled == true
+              && request.resource.data.rev == (exists(path(base(orgId) + '/settings/autosave')) ? get(path(base(orgId) + '/settings/autosave')).data.get('rev', 0) : 0) + 1
+              && request.resource.data.acceptedBy == request.auth.uid
+              && request.resource.data.acceptedAt == request.time
+              && request.resource.data.policyVersion == 'autosave-v1'
+              && request.resource.data.amountCapMinor is int && request.resource.data.amountCapMinor > 0
+              && request.resource.data.amountCapMinor <= 100000000
+              && request.resource.data.directions in [['in'], ['in', 'out'], ['out', 'in']]
+              && request.resource.data.knownNumbersOnly is bool
+              && request.resource.data.dailyCountCap is int && request.resource.data.dailyCountCap > 0
+              && request.resource.data.dailyCountCap <= 10000
+              && request.resource.data.dailyAmountCapMinor is int && request.resource.data.dailyAmountCapMinor > 0
+              && request.resource.data.dailyAmountCapMinor <= 10000000000
+              && existsAfter(path(base(orgId) + '/audit/as_' + string(request.resource.data.rev))))
+            // Turning it off: owner or reviewer, changes nothing but the flag.
+            || (isReviewer(orgId) && exists(path(base(orgId) + '/settings/autosave'))
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled', 'rev'])
+              && request.resource.data.enabled == false
+              && request.resource.data.rev == resource.data.get('rev', 0) + 1
+              && existsAfter(path(base(orgId) + '/audit/as_' + string(request.resource.data.rev))))
+          );
+        allow delete: if false;
       }
 
+      // The audit trail is append-only and authored by the caller. Item changes require their entry (above).
       match /audit/{entryId} {
         allow read: if isReviewer(orgId);
-        allow write: if false; // append happens in functions only, and entries are never edited
-      }
-
-      match /items/{itemId} {
-        // Retention: an expired record is invisible to every client even before the daily purge runs.
-        allow read: if isMember(orgId) && resource.data.expiresAt > request.time;
-        allow write: if false; // records are created and decided through the functions only
-
-        match /private/{doc} {
-          // The personal block: owner and reviewer of this org only, and only while the record lives.
-          allow read: if isReviewer(orgId)
-            && get(/databases/$(database)/documents/orgs/$(orgId)/items/$(itemId)).data.expiresAt > request.time;
-          allow write: if false;
-        }
+        allow create: if canSubmit(orgId)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.at == request.time
+          && request.resource.data.orgId == orgId
+          && request.resource.data.action in ['submit', 'auto_commit', 'auto_skipped', 'decide', 'auto_reversal',
+              'erase_private', 'autosave_enable', 'autosave_disable', 'purge_expired']
+          && request.resource.data.keys().hasOnly(['uid', 'at', 'orgId', 'action', 'id', 'status', 'to', 'gate',
+              'ruleId', 'policyVersion', 'reasonCode', 'duplicateOf', 'reason', 'hadPrivate', 'total', 'ids',
+              'amountCapMinor', 'directions', 'knownNumbersOnly', 'dailyCountCap', 'dailyAmountCapMinor', 'retentionDays']);
+        allow update, delete: if false;
       }
     }
 

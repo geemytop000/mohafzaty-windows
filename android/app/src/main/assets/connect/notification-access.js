@@ -13,7 +13,7 @@
   function demoStatus() {
     return { granted: false, connected: false, lastCaptureAt: 0, lastConnectedAt: 0, disconnectedAt: 0,
       counts: { captured: 0, blocked: 0, unknown: 0, duplicates: 0, queued: 0, submitted: 0, failed: 0 },
-      pending: 0, configured: false, endpoint: '', smsGranted: false, path: 'none' };
+      pending: 0, configured: false, smsGranted: false, path: 'none' };
   }
   function render(s) {
     el('device').textContent = bridge ? 'جهاز حقيقي' : 'معاينة بدون جهاز';
@@ -32,10 +32,9 @@
     rows += row('في الطابور على التليفون', String(s.pending), s.pending ? 'warn' : '');
     rows += row('اتبعتت للسيرفر', String(s.counts.submitted), s.counts.submitted ? 'ok' : '');
     rows += row('فشل الإرسال', String(s.counts.failed), s.counts.failed ? 'bad' : '');
-    rows += row('ربط الخادم', s.configured ? 'مضبوط' : 'غير مضبوط', s.configured ? 'ok' : 'warn');
+    rows += row('ربط المتجر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn');
     el('status').innerHTML = rows;
-    if (s.endpoint) el('endpoint').value = s.endpoint;
-    el('cfgstate').textContent = s.configured ? 'الربط مضبوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
+    el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
   }
   function load() {
     if (!bridge) { render(demoStatus()); return; }
@@ -47,9 +46,22 @@
   el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
     if (!bridge) { el('cfgstate').textContent = 'المعاينة بدون جهاز: الربط بيتحفظ على التليفون فقط.'; return; }
-    var ok = bridge.saveConfig(el('endpoint').value.trim(), el('token').value);
-    el('token').value = '';
-    el('cfgstate').textContent = ok ? 'تم حفظ الربط.' : 'تعذر الحفظ: تحقق من العنوان.';
+    var de = el('devemail').value.trim(), dp = el('devpass').value;
+    if (de && dp) {
+      var ok2 = bridge.saveDevice(el('org').value.trim(), de, dp);
+      el('devpass').value = '';
+      el('cfgstate').textContent = ok2 ? 'تم حفظ حساب الجهاز.' : 'تعذر الحفظ.';
+      setTimeout(load, 400);
+      return;
+    }
+    var org = el('org').value.trim(), code = el('code').value.trim().toLowerCase();
+    el('code').value = '';
+    el('cfgstate').textContent = 'بيتم الربط...';
+    setTimeout(function () {
+      var ok = bridge.pair(org, code);
+      el('cfgstate').textContent = ok ? 'تم ربط التليفون بالمتجر.' : 'تعذر الربط: الكود اتستخدم أو انتهى، أو الرقم غلط. اطلب كود جديد.';
+      load();
+    }, 50);
     setTimeout(load, 400);
   };
   load();

@@ -1,1 +1,17 @@
-{ "name": "wallet-pro-connect", "version": "0.1.0", "private": true, "scripts": { "test": "node --test test/*.test.js" }, "engines": { "node": ">=20" } }
+{
+  "name": "wallet-pro-connect",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:firebase": "cd firebase && npx firebase emulators:exec --only firestore --project demo-mohafzaty 'node --test ../test/firebase-store.test.js ../test/firebase-rules.test.js'"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase-admin": "^12.7.0",
+    "firebase-tools": "^13.35.1"
+  }
+}

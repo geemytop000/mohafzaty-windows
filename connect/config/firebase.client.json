@@ -1,0 +1,9 @@
+{
+  "_note": "Firebase client config for Mohafzaty Pro Connect. These values identify the project to the SDK and are NOT secrets. Fill them from the Firebase console (Project settings > Your apps) after creating the project; steps in docs/wallet-pro-connect/FIREBASE-SETUP.md.",
+  "projectId": "YOUR_PROJECT_ID",
+  "apiKey": "YOUR_WEB_API_KEY",
+  "authDomain": "YOUR_PROJECT_ID.firebaseapp.com",
+  "appId": "YOUR_WEB_APP_ID",
+  "region": "europe-west1",
+  "functionsBase": "https://europe-west1-YOUR_PROJECT_ID.cloudfunctions.net"
+}

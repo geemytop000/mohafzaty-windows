@@ -1,0 +1,75 @@
+rules_version = '2';
+// Mohafzaty Pro Connect. Clients read only what their org role allows; every write goes through the
+// Cloud Functions that run the same engine as the tests, so no client can bypass dedupe, auto-save
+// gates, review roles or the audit trail. The personal block is a separate document because Firestore
+// rules decide per document, never per field.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function memberDoc(orgId) {
+      return /databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid);
+    }
+    function isMember(orgId) { return signedIn() && exists(memberDoc(orgId)); }
+    function role(orgId) { return get(memberDoc(orgId)).data.role; }
+    function isReviewer(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'reviewer']; }
+    function isOwner(orgId) { return isMember(orgId) && role(orgId) == 'owner'; }
+
+    match /orgs/{orgId} {
+      allow read: if isMember(orgId);
+      allow write: if false; // org config changes through the seed script / console only
+
+      match /members/{uid} {
+        allow read: if isMember(orgId);
+        allow write: if false;
+      }
+
+      // Device tokens for the phone upload path. Never readable by any client.
+      match /devices/{deviceId} {
+        allow read, write: if false;
+      }
+
+      // Idempotency keys. Internal to the submit function.
+      match /idem/{key} {
+        allow read, write: if false;
+      }
+
+      // Known counterparties for the auto-save gate. Internal to the functions.
+      match /knownNumbers/{hash} {
+        allow read, write: if false;
+      }
+
+      match /settings/{doc} {
+        allow read: if isMember(orgId);
+        allow write: if false; // settings change through the autosave function only
+      }
+
+      match /audit/{entryId} {
+        allow read: if isReviewer(orgId);
+        allow write: if false; // append happens in functions only, and entries are never edited
+      }
+
+      match /items/{itemId} {
+        // Retention: an expired record is invisible to every client even before the daily purge runs.
+        allow read: if isMember(orgId) && resource.data.expiresAt > request.time;
+        allow write: if false; // records are created and decided through the functions only
+
+        match /private/{doc} {
+          // The personal block: owner and reviewer of this org only, and only while the record lives.
+          allow read: if isReviewer(orgId)
+            && get(/databases/$(database)/documents/orgs/$(orgId)/items/$(itemId)).data.expiresAt > request.time;
+          allow write: if false;
+        }
+      }
+    }
+
+    // The caller's own membership pointer, written by the seed only.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

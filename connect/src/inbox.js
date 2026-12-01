@@ -203,4 +203,4 @@ Inbox.prototype.erasePrivate = function ({ uid, orgId, id, reason = 'owner_reque
   this._log({ action: 'erase_private', uid, orgId, id, reason, hadPrivate: had });
   return { id, erased: had };
 };
-module.exports = { Inbox, Denied, STATES, RESERVED, DEFAULT_RETENTION_DAYS, AUTO_ACTOR, AUTO_REASON_CODES };
+module.exports = { Inbox, Denied, STATES, RESERVED, DEFAULT_RETENTION_DAYS, AUTO_ACTOR, AUTO_REASON_CODES, sameTransaction };

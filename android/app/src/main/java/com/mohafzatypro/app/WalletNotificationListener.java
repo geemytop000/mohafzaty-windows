@@ -29,6 +29,7 @@ public class WalletNotificationListener extends NotificationListenerService {
 
     @Override public void onListenerConnected() {
         CaptureState.markConnected(this);
+        NetworkMonitor.registerOnce(this);
         ConnectClient.flushQueue(this);
     }
 

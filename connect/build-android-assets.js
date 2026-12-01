@@ -50,3 +50,9 @@ const senders = fs.readFileSync(path.join(__dirname, 'rules/trusted-senders.json
 const sendersTarget = path.join(dir, 'trusted-senders.json');
 fs.writeFileSync(sendersTarget, senders);
 console.log('wrote', sendersTarget, fs.statSync(sendersTarget).size, 'bytes');
+
+// The Firebase client config ships as an asset too, so the phone reads the same single source.
+const fbConfig = fs.readFileSync(path.join(__dirname, 'config/firebase.client.json'), 'utf8');
+const fbTarget = path.join(dir, 'firebase-config.json');
+fs.writeFileSync(fbTarget, fbConfig);
+console.log('wrote', fbTarget, fs.statSync(fbTarget).size, 'bytes');

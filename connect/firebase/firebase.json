@@ -1,0 +1,23 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "connect",
+      "runtime": "nodejs20",
+      "ignore": ["node_modules", "*.log"]
+    }
+  ],
+  "hosting": {
+    "public": "../ui",
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+  },
+  "emulators": {
+    "firestore": { "port": 8899 },
+    "ui": { "enabled": false }
+  }
+}

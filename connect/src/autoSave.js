@@ -136,4 +136,4 @@ class AutoSave {
   }
 }
 
-module.exports = { AutoSave, COPY, POLICY_VERSION, DEFAULTS, evaluate };
+module.exports = { AutoSave, COPY, POLICY_VERSION, DEFAULTS, evaluate, validSetting };

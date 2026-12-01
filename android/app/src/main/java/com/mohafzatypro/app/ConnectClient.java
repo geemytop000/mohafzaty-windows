@@ -22,6 +22,12 @@ public final class ConnectClient {
     /** Returns the HTTP status, or -1 when there is no binding or the request failed. */
     public static int submit(Context c, JSONObject entry) {
         String endpoint = CaptureState.endpoint(c);
+        String path = "/api/items";
+        if (endpoint == null) {
+            // No manual binding: use the Firebase backend from the bundled config, when it is real.
+            endpoint = FirebaseConfig.functionsBase(c);
+            path = "/submitItem";
+        }
         String token = CaptureState.token(c);
         if (endpoint == null || token == null) return -1;
         HttpURLConnection conn = null;
@@ -32,7 +38,7 @@ public final class ConnectClient {
             body.put("deviceId", deviceId == null ? "device" : deviceId);
             body.put("summary", entry.optJSONObject("summary"));
             body.put("private", entry.optJSONObject("private"));
-            URL url = new URL(endpoint.replaceAll("/+$", "") + "/api/items");
+            URL url = new URL(endpoint.replaceAll("/+$", "") + path);
             conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);

@@ -24,6 +24,7 @@ public class NotificationAccessActivity extends Activity {
         super.onCreate(state);
         // The screen shows the shop's capture state; screenshots and the recents thumbnail stay blocked.
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        NetworkMonitor.registerOnce(this);
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);

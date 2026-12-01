@@ -56,6 +56,8 @@ public class NotificationAccessActivity extends Activity {
                 JSONObject o = new JSONObject(CaptureState.statusJson(NotificationAccessActivity.this));
                 o.put("granted", CaptureState.listenerEnabled(NotificationAccessActivity.this));
                 o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
+                o.put("simSupported", android.os.Build.VERSION.SDK_INT >= 33);
+                o.put("simPermission", SmsLineHint.allowed(NotificationAccessActivity.this));
                 o.put("notifyGranted", CaptureNotice.allowed(NotificationAccessActivity.this));
                 o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
@@ -69,6 +71,14 @@ public class NotificationAccessActivity extends Activity {
             runOnUiThread(() -> requestPermissions(
                     new String[]{android.Manifest.permission.RECEIVE_SMS, android.Manifest.permission.READ_SMS},
                     SMS_REQ));
+        }
+
+        @JavascriptInterface public void requestSimNumber() {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(new String[]{android.Manifest.permission.READ_PHONE_NUMBERS}, SIM_NUMBER_REQ);
+                }
+            });
         }
 
         @JavascriptInterface public void openSettings() {
@@ -163,6 +173,7 @@ public class NotificationAccessActivity extends Activity {
         }
     }
 
+    private static final int SIM_NUMBER_REQ = 4107;
     private static final int SMS_REQ = 7717;
     private static final int NOTIFY_REQ = 9911;
     static final String WEB_INBOX_URL = "https://mohafzaty-pro.web.app/";
@@ -202,7 +213,7 @@ public class NotificationAccessActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
-        if ((req == SMS_REQ || req == NOTIFY_REQ) && web != null) {
+        if ((req == SMS_REQ || req == NOTIFY_REQ || req == SIM_NUMBER_REQ) && web != null) {
             web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
         }
     }

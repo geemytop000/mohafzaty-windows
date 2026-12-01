@@ -107,3 +107,12 @@ test('legacy recovery is scoped, read-only and keeps only one unposted summary p
   assert.deepEqual(L.legacyPending(storage, 'other', 'account-a', []), {items: [], unavailable: false});
   assert.deepEqual(L.legacyPending({getItem: () => '{'}, 'main', 'account-a', []), {items: [], unavailable: true});
 });
+
+test('pending preview selects only a uniquely matching wallet, without allowing a post', () => {
+  const pending = withSummary({walletLast4: '۲۲۲۲'}, {status: 'Pending Review'});
+  assert.equal(L.preview(pending, wallets, []).draft.walletId, 'w2');
+  assert.equal(L.plan(pending, wallets, []).reason, 'not_reviewed');
+  const ambiguous = L.preview(withSummary({walletLast4: '1111'}, {status: 'Pending Review'}), wallets, []);
+  assert.equal(ambiguous.reason, 'ambiguous_wallet');
+  assert.equal(ambiguous.draft.walletId, '');
+});

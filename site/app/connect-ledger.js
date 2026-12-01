@@ -23,7 +23,7 @@
     bad_amount: 'المبلغ مش صحيح، راجعه'
   };
 
-  function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 1632); }).replace(/\D/g, ''); }
+  function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩۰-۹]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(d) % 10); }).replace(/\D/g, ''); }
 
   function cairoDate(v) {
     if (v == null || v === '') return null;
@@ -71,6 +71,11 @@
     else if (!date && !reason) reason = 'no_date';
     if (reason) return { action: 'hold', reason: reason, message: REASONS[reason] || reason, draft: { type: type || '', amount: amount > 0 ? amount : 0, date: date || '', walletId: walletId || '' } };
     return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: PREFIX + item.id } };
+  }
+
+  // Form defaults only. Accounting code still requires the server-confirmed Reviewed state.
+  function preview(item, wallets, txns, overrides) {
+    return plan(Object.assign({}, item, { status: 'Reviewed' }), wallets, txns, overrides);
   }
 
   // Splits a list of items for the bell: pending (not yet decided), held (Reviewed but cannot post), toPost.
@@ -121,5 +126,5 @@
     }
   }
 
-  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, classify: classify, legacyPending: legacyPending };
+  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, preview: preview, classify: classify, legacyPending: legacyPending };
 });

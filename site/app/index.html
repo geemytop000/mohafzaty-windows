@@ -3464,7 +3464,7 @@ function viewBell() {
   const rows = [].concat(
     c.held.map(x => ({ item: x.item, msg: x.plan.message, kind: 'held', plan: x.plan })),
     c.refused.map(x => ({ item: x.item, msg: state.connect.refused[x.item.id], kind: 'refused', plan: ConnectLedger.plan(x.item, getWallets(), []) })),
-    c.pending.map(x => ({ item: x, msg: x.status === 'Conflict' ? 'ممكن تكون مكررة، راجعها' : 'مستنية تأكيدك', kind: x.status === 'Conflict' ? 'conflict' : 'pending', plan: ConnectLedger.plan(x, getWallets(), [], { force: true }) }))
+    c.pending.map(x => ({ item: x, msg: x.status === 'Conflict' ? 'ممكن تكون مكررة، راجعها' : 'مستنية تأكيدك', kind: x.status === 'Conflict' ? 'conflict' : 'pending', plan: ConnectLedger.preview(x, getWallets(), []) }))
   );
   const wOpts = '<option value="">اختار الخط</option>' + getWallets().map(w => ({ id: w.id, label: w.label + ' (' + w.phone + ')' })).map(w => '<option value="' + esc(w.id) + '">' + esc(w.label) + '</option>').join('');
   const typeOpts = '<option value="">اختار النوع</option><option value="سحب">استلام فلوس (سحب)</option><option value="ايداع">تحويل فلوس (ايداع)</option>';
@@ -3478,7 +3478,7 @@ function viewBell() {
       (connectWho(it) ? '<div dir="auto" style="font-size:13.5px;margin-top:4px">' + esc(connectWho(it)) + '</div>' : '') + '<div style="font-size:12px;color:var(--ink-soft);margin:6px 0 8px;">' + esc(when) + (s.walletLast4 ? ' · خط ينتهي بـ ' + esc(s.walletLast4) : '') + '</div>' +
       '<div style="font-size:12.5px;margin-bottom:8px;color:' + (r.kind === 'pending' ? 'var(--ink-soft)' : 'var(--debit)') + ';">' + esc(r.msg || '') + '</div>' +
       '<div class="field-row"><div class="field"><label>النوع</label><select data-bind="' + key + '.type">' + sel(typeOpts, d.type) + '</select></div>' +
-      '<div class="field"><label>الخط</label><select data-bind="' + key + '.walletId">' + sel(wOpts, d.walletId) + '</select></div>' +
+      '<div class="field"><label>خط المحفظة للعملية</label><select data-bind="' + key + '.walletId">' + sel(wOpts, d.walletId) + '</select></div>' +
       '<div class="field"><label>المبلغ</label><input type="number" min="0" step="0.01" inputmode="decimal" data-bind="' + key + '.amount" value="' + esc(d.amount) + '"></div></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-save green" data-act="bellConfirm" data-id="' + esc(it.id) + '">تأكيد وتسجيل في الدفتر</button><button class="btn-save danger" style="background:#8C2F2B" data-act="bellReject" data-id="' + esc(it.id) + '">مش عملية / رفض</button></div></div>';
   }).join('');
@@ -3494,13 +3494,13 @@ async function bellConfirm(id) {
   state.connect.busy = true;
   try {
     const edits = { walletId: d.walletId || undefined, type: d.type || undefined, amount: d.amount ? parseFloat(d.amount) : undefined };
-    const provisional = ConnectLedger.plan(Object.assign({}, it, { status: 'Reviewed' }), getWallets(), state.txns, edits);
+    const provisional = ConnectLedger.preview(it, getWallets(), state.txns, edits);
     if (provisional.action === 'hold') { toast(provisional.message); return render(); }
     if (provisional.action === 'skip') return render();
     let reviewed = it;
     let postingEdits = edits;
     if (it.status !== 'Reviewed') {
-      const canonical = ConnectLedger.plan(Object.assign({}, it, { status: 'Reviewed' }), getWallets(), state.txns);
+      const canonical = ConnectLedger.preview(it, getWallets(), state.txns);
       if (canonical.action === 'post' && JSON.stringify(canonical.draft) !== JSON.stringify(provisional.draft)) {
         toast('تعديل العملية قبل اعتمادها يحتاج مراجعة منفصلة. لم تُسجّل العملية.');
         return render();

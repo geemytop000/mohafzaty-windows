@@ -3,7 +3,6 @@ package com.mohafzatypro.app;
 import android.content.Context;
 
 import com.mohafzatypro.app.store.PendingStore;
-import com.mohafzatypro.app.store.ReviewStore;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -288,7 +287,9 @@ public final class ConnectClient {
             if (!CaptureState.configured(c) || FirebaseConfig.projectId(c) == null) { lastReason = "not_paired"; return -1; }
             if ("revoked".equals(CaptureState.pairState(c))) { lastReason = "revoked"; return -1; }   // the shop removed this phone: keep the queue, send nothing
             if (!signIn(c)) { lastReason = signInReason; return -1; }
-            JSONObject first = send(c, entry, true);
+            // a stub for an unreadable message can never auto-commit: it always lands as needing review
+            boolean stub = entry.optBoolean("stub");
+            JSONObject first = send(c, entry, !stub);
             int code = first.optInt("status");
             String itemStatus = first.optString("itemStatus", "");
             if (code == 403) {
@@ -298,13 +299,19 @@ public final class ConnectClient {
                 itemStatus = second.optString("itemStatus", "");
             }
             if (code == 403 && alreadyStored(c, entry.optString("key"))) code = 409;
+            if (code == 403 && stub) {
+                // the rules do not accept unreadable-message stubs yet (or any more): drop it, never retry it
+                // forever. It stays counted on the status screen as waiting for the server rules.
+                PendingStore.remove(c, entry.optString("key"));
+                CaptureState.bump(c, "stub_blocked");
+                lastReason = "rules_pending";
+                return 403;
+            }
             if (code == 200 || code == 409) {
                 // 409 = this key was already stored (create-only): the record is there, so the queue entry is done
                 String key = entry.optString("key");
                 PendingStore.remove(c, key);
                 CaptureState.bump(c, "submitted");
-                // the phone list learns where the record landed, so the review screen tells the truth
-                ReviewStore.markSent(c, key, code == 200 ? itemStatus : "");
                 lastReason = "";
                 return 200;
             }
@@ -542,8 +549,6 @@ public final class ConnectClient {
                         sent++;
                     } catch (Exception ignored) { reason = "network"; break; }
                 }
-                syncDecisions(app);
-                ReviewStore.purge(app, System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000);
                 purgeExpired(app);
                 refreshPairState(app);
             } catch (Throwable t) {
@@ -554,6 +559,8 @@ public final class ConnectClient {
                 app.getSharedPreferences("connect-sync", Context.MODE_PRIVATE).edit()
                         .putBoolean("running", false).putLong("at", System.currentTimeMillis())
                         .putInt("sent", sent).putInt("left", left).putString("reason", reason).apply();
+                // one quiet notice when records have been stuck for too long, at most once a day
+                if (left > 0 && !reason.isEmpty()) CaptureNotice.syncStuck(app, left);
                 syncLock.set(false);
                 if (again && reason.isEmpty()) { again = false; syncSoon(app); }
                 if (after != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(after);
@@ -574,82 +581,4 @@ public final class ConnectClient {
         return o;
     }
 
-    // ---------- Decisions made on the phone ----------
-
-    /**
-     * Sends the confirms the person made on the phone. A confirm is local first: it is written to ReviewStore
-     * the moment they tap, so it holds with no connection, and this pass sends it when there is one.
-     *
-     * The record is read first because the write has to carry the current version (a stale one is refused by
-     * the rules), then the phone writes the same decision trail a reviewer writes on the web: status Reviewed,
-     * version + 1, one decision authored by this device's uid, and its audit entry, in one commit.
-     *
-     * 200 sent · 409 already decided elsewhere · 404 not submitted yet · 403 the rules do not allow it yet.
-     */
-    public static void syncDecisions(Context c) {
-        if (!CaptureState.configured(c)) return;
-        for (JSONObject rec : ReviewStore.list(c)) {
-            if (!"pending".equals(rec.optString("confirm"))) continue;
-            // a record that has not reached the server has nothing to confirm yet (the rules answer 403 for a missing record)
-            if (!"sent".equals(rec.optString("send"))) continue;
-            String key = rec.optString("key");
-            int code = confirmOnServer(c, key);
-            if (code == 200) {
-                ReviewStore.markConfirmed(c, key);
-                CaptureNotice.cancel(c, key);
-            } else if (code == 409) {
-                ReviewStore.markConfirmDone(c, key);
-            } else if (code == 404) {
-                break;                       // the submit has not landed yet: try again on the next pass
-            } else if (code == 403) {
-                ReviewStore.markBlocked(c, key, 403);
-                break;                       // every other record would be refused the same way
-            } else {
-                break;                       // offline or a server error: keep the decision and retry later
-            }
-        }
-    }
-
-    private static int confirmOnServer(Context c, String key) {
-        try {
-            if (!CaptureState.configured(c) || "revoked".equals(CaptureState.pairState(c))) return -1;
-            key = docId(key);
-            if (key == null) return -1;
-            if (!signIn(c)) return -1;
-            String org = CaptureState.orgId(c), base = "orgs/" + org;
-            JSONObject r = http("GET", docs(c) + "/" + base + "/items/" + key, idToken, null);
-            int st = r.optInt("_status");
-            if (st == 403) return 403;
-            if (st == 404) return 404;
-            if (st != 200) return -1;
-            JSONObject f = r.optJSONObject("fields");
-            if (f == null) return 404;
-            String status = f.has("status") ? f.getJSONObject("status").optString("stringValue", "") : "";
-            if (!"Pending Review".equals(status)) return 409;   // already reviewed, rejected, matched or a conflict
-            long version = f.has("version") ? f.getJSONObject("version").optLong("integerValue", 0) : 0;
-            if (version < 1) return 409;
-            JSONArray decisions = new JSONArray();
-            JSONObject d = f.optJSONObject("decisions");
-            if (d != null && d.has("arrayValue")) {
-                JSONArray vals = d.getJSONObject("arrayValue").optJSONArray("values");
-                if (vals != null) for (int i = 0; i < vals.length(); i++) decisions.put(plain(vals.getJSONObject(i)));
-            }
-            decisions.put(new JSONObject().put("by", idUid).put("from", "Pending Review").put("to", "Reviewed")
-                    .put("at", System.currentTimeMillis()).put("note", "phone-confirm").put("reasonCode", JSONObject.NULL));
-            JSONObject upd = new JSONObject();
-            upd.put("update", new JSONObject().put("name", docName(c, base + "/items/" + key))
-                    .put("fields", fields(new JSONObject().put("status", "Reviewed")
-                            .put("version", version + 1).put("decisions", decisions))));
-            upd.put("updateMask", new JSONObject().put("fieldPaths",
-                    new JSONArray().put("status").put("version").put("decisions")));
-            upd.put("currentDocument", new JSONObject().put("exists", true));
-            JSONObject audit = write(c, base + "/audit/" + key + "_" + (version + 1),
-                    new JSONObject().put("uid", idUid).put("orgId", org).put("action", "decide")
-                            .put("id", key).put("status", "Reviewed").put("to", "Reviewed"), false, "at");
-            int code = commit(c, java.util.Arrays.asList(upd, audit));
-            return code == 200 ? 200 : code;
-        } catch (Exception e) {
-            return -1;
-        }
-    }
 }

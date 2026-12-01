@@ -58,15 +58,16 @@
     el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
   }
   function renderReview(s) {
-    var r = s.records || { total: 0, pending: 0 };
+    var c = s.counts || {};
     el('reviewstate').innerHTML =
-      row('معاملات على التليفون', String(r.total || 0)) +
-      row('مستنية مزامنة', String(r.pending || 0), r.pending ? 'warn' : '') +
-      row('إشعارات المراجعة', s.notifyGranted ? 'شغالة' : 'مقفولة', s.notifyGranted ? 'ok' : 'warn');
+      row('رسائل اتقرت واتبعتت', String(c.captured || 0), c.captured ? 'ok' : '') +
+      row('في الطابور على التليفون', String(s.pending || 0), s.pending ? 'warn' : '') +
+      row('مش مفهومة · مستنية المراجعة', String(c.stub || 0), c.stub ? 'warn' : '') +
+      row('مش مفهومة · مستنية تحديث السيرفر', String(c.stub_blocked || 0), c.stub_blocked ? 'warn' : '');
     el('notifperm').style.display = s.notifyGranted ? 'none' : '';
     el('notifhint').textContent = s.notifyGranted
-      ? 'الإشعار بيقول «تحويل وارد · افتح للمراجعة» من غير مبلغ، وتقدر تخلي المبلغ يظهر من شاشة المعاملات.'
-      : 'من غير إذن الإشعارات مش هتعرف إن فيه تحويل جديد غير لما تفتح التطبيق بنفسك.';
+      ? 'فيه إشعار واحد هادي بيقول إن الاستقبال شغال، وإشعار تاني بس لو المعاملات اتأخرت في المزامنة. مفيش إشعار لكل تحويل.'
+      : 'من غير إذن الإشعارات مش هتعرف لو المعاملات اتأخرت في المزامنة، ومش هيبان إن الاستقبال شغال.';
   }
   var PAIR_ERR = {
     bad_code: 'الكود مش صالح. اطلب من المحل كود جديد.',
@@ -92,8 +93,8 @@
     try { render(JSON.parse(bridge.status())); } catch (e) { render(demoStatus()); }
   }
   el('grant').onclick = function () { if (bridge) bridge.openSettings(); };
-  el('openreview').onclick = function () { if (bridge) bridge.openReview(); };
-  el('notifperm').onclick = function () { if (bridge) bridge.requestNotifications(); };
+  el('openreview').onclick = function () { if (bridge) bridge.openApp(); };
+  el('notifperm').onclick = function () { if (bridge) { bridge.requestNotifications(); bridge.refreshStanding(); } };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
   el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };

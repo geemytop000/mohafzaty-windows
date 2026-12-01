@@ -19,7 +19,7 @@ public final class CaptureState {
     private static final String ORG = "org_id";
     private static final String DEVICE_EMAIL = "device_email";
     private static final String DEVICE_PASS = "device_password_sealed";
-    private static final String[] COUNTERS = {"captured", "blocked", "unknown", "duplicates", "queued", "submitted", "failed"};
+    private static final String[] COUNTERS = {"captured", "blocked", "unknown", "duplicates", "queued", "submitted", "failed", "stub", "stub_blocked"};
 
     private CaptureState() {}
 

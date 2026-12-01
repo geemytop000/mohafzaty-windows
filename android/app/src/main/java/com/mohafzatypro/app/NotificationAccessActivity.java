@@ -11,8 +11,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
-import com.mohafzatypro.app.store.ReviewStore;
-
 import com.google.zxing.integration.android.IntentIntegrator;
 import com.google.zxing.integration.android.IntentResult;
 
@@ -49,6 +47,7 @@ public class NotificationAccessActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
+        CaptureNotice.standing(this);
     }
 
     private final class Bridge {
@@ -58,7 +57,6 @@ public class NotificationAccessActivity extends Activity {
                 o.put("granted", CaptureState.listenerEnabled(NotificationAccessActivity.this));
                 o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
                 o.put("notifyGranted", CaptureNotice.allowed(NotificationAccessActivity.this));
-                o.put("records", ReviewStore.counts(NotificationAccessActivity.this));
                 o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
                 o.put("pairError", pairError);
@@ -85,14 +83,6 @@ public class NotificationAccessActivity extends Activity {
 
         @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
 
-        /** The phone's own review list: amount, sender and one confirm per record. */
-        @JavascriptInterface public void openReview() {
-            runOnUiThread(() -> {
-                try { startActivity(new Intent(NotificationAccessActivity.this, ReviewActivity.class)); }
-                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
-            });
-        }
-
         /** Asks Android 13+ for the permission the review notification needs. */
         @JavascriptInterface public void requestNotifications() {
             runOnUiThread(() -> {
@@ -101,6 +91,9 @@ public class NotificationAccessActivity extends Activity {
                 }
             });
         }
+
+        /** The standing line is posted from the screen too, so it is there as soon as capture is on. */
+        @JavascriptInterface public void refreshStanding() { CaptureNotice.standing(NotificationAccessActivity.this); }
 
         /** Opens the shop's web inbox in the browser. A fixed https address, never one taken from a page. */
         @JavascriptInterface public void openApp() {

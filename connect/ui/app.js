@@ -27,13 +27,21 @@ const AUTO_GATES = {
   daily_amount_cap: 'وصل سقف المبلغ اليومي',
   allowed: 'تم',
 };
+// The one-line reason a row shows, from the same gate codes. Short on purpose: it is a chip, not a sentence.
+const SHORT_GATES = {
+  tolerant_rule: 'قالب جديد', unknown_provider: 'مرسل غير معروف', low_confidence: 'ثقة منخفضة',
+  unknown_kind: 'نوع غير واضح', unknown_counterparty: 'رقم جديد', amount_above_cap: 'فوق الحد',
+  daily_count_cap: 'سقف العدد', daily_amount_cap: 'سقف المبلغ', scam_guard: 'إشارات نصب',
+  direction_not_allowed: 'اتجاه غير مسموح', setting_disabled: 'التلقائي مقفول', conflict: 'تعارض',
+};
+const unparsed = it => String((it.summary || {}).ruleId || '').indexOf('unparsed:') === 0;
 const REASONS = {
   same_reference: 'نفس رقم العملية وصل من جهازين. الأرجح نسخة مكررة من نفس التحويل.',
   possible_duplicate: 'نفس المبلغ ونفس آخر 4 أرقام لنفس الطرف. لا يوجد رقم عملية، فالقرار لك.',
 };
 // Numbers and dates stay LTR inside the RTL page, otherwise bidi reorders them around the unit.
 const num = n => `<span dir="ltr">${n}</span>`;
-const money = m => (m == null ? '—' : num((m / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' جنيه');
+const money = m => (m == null || m === 0 ? '—' : num((m / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' جنيه');
 const when = iso => (iso ? num(iso.slice(0, 16).replace('T', ' ')) : 'غير مذكور في الرسالة');
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
 const byId = id => M.items.find(i => i.id === id);
@@ -68,11 +76,15 @@ function renderRows() {
     const li = el('li', it.id === state.sel ? 'sel' : '');
     const s = it.summary;
     const dir = s.direction === 'in' ? '↓' : s.direction === 'out' ? '↑' : '•';
-    li.appendChild(el('div', '', `<div class="amt">${money(s.amountMinor)}<small>${PROVIDERS[s.provider] || s.provider}</small></div>
+    const who = s.senderLabel ? String(s.senderLabel).replace(/</g, '&lt;') : (PROVIDERS[s.provider] || s.provider);
+    li.appendChild(el('div', '', `<div class="amt">${money(s.amountMinor)}<small>${who}</small></div>
       <div class="meta"><span>${dir} ${KINDS[s.kind] || s.kind}</span><span>${when(s.occurredAt || s.receivedAt)}</span></div>`));
     const side = el('div', 'side');
     side.appendChild(el('span', 'pill ' + s.confidenceBand, 'الثقة ' + s.confidence));
-    if (it.autoCommitted) side.appendChild(el('span', 'pill auto', 'تلقائي'));
+    // Two states, said plainly: saved by itself, or waiting for a person.
+    if (it.autoCommitted) side.appendChild(el('span', 'pill auto', 'مؤكدة تلقائيًا'));
+    else if (unparsed(it)) side.appendChild(el('span', 'pill reason', 'رسالة مش مفهومة'));
+    else if (it.status === 'Pending Review' && SHORT_GATES[it.autoGate]) side.appendChild(el('span', 'pill reason', SHORT_GATES[it.autoGate]));
     side.appendChild(el('span', 'pill ' + it.status, STATUS[it.status] || it.status));
     li.appendChild(side);
     li.onclick = () => { state.sel = it.id; renderRows(); renderDetail(); inboxView.classList.add('picking'); };
@@ -95,7 +107,8 @@ function renderDetail() {
     <div class="sub">${PROVIDERS[s.provider] || s.provider} · ${KINDS[s.kind] || s.kind} · ${DIRS[s.direction] || s.direction}</div></div>
     <div class="spacer"><span class="pill ${s.confidenceBand}">الثقة ${num(s.confidence)}</span><span class="pill ${it.status}">${STATUS[it.status]}</span></div>`;
   detailEl.appendChild(head);
-  if (it.autoCommitted) detailEl.appendChild(el('div', 'note auto', 'حُفظ تلقائيًا حسب إعداد المحل، بلا مراجعة يدوية. تقدر تراجعه وتلغيه في أي وقت، والإلغاء بيتسجل باسمك في سجل التدقيق.'));
+  if (unparsed(it)) detailEl.appendChild(el('div', 'note', 'رسالة وصلت من التليفون بس القارئ ما فهمهاش (مرسل غير معروف، أو قالب جديد، أو مبلغ ناقص). مفيش مبلغ ولا نص رسالة محفوظ. اكتب المعاملة بإيدك أو تجاهلها.'));
+  else if (it.autoCommitted) detailEl.appendChild(el('div', 'note auto', 'حُفظ تلقائيًا حسب إعداد المحل، بلا مراجعة يدوية. تقدر تراجعه وتلغيه في أي وقت، والإلغاء بيتسجل باسمك في سجل التدقيق.'));
   else if (it.autoGate && it.autoGate !== 'setting_disabled') detailEl.appendChild(el('div', 'note', 'لم يُحفظ تلقائيًا: ' + (AUTO_GATES[it.autoGate] || it.autoGate) + '. راجعه كالمعتاد.'));
 
   detailEl.appendChild(el('h2', 'sec', 'ما سيُسجل'));

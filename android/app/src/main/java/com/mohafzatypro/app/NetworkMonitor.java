@@ -25,7 +25,6 @@ final class NetworkMonitor {
                 @Override public void onAvailable(Network network) {
                     long cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000; // the server's 30-day window
                     PendingStore.purgeOlderThan(app, cutoff);
-                    com.mohafzatypro.app.store.ReviewStore.purge(app, cutoff);
                     ConnectClient.flushQueue(app);
                 }
             });

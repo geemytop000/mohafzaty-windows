@@ -1,4 +1,5 @@
 {
-  "_note": "Set the real project id after creating the Firebase project (see docs/wallet-pro-connect/FIREBASE-SETUP.md): firebase use --add",
-  "projects": { "default": "YOUR_PROJECT_ID" }
+  "projects": {
+    "default": "mohafzaty-pro"
+  }
 }

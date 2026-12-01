@@ -7,14 +7,16 @@
         { "fieldPath": "autoCommitted", "order": "ASCENDING" },
         { "fieldPath": "createdAtMs", "order": "DESCENDING" }
       ]
-    },
-    {
-      "collectionGroup": "devices",
-      "queryScope": "COLLECTION_GROUP",
-      "fields": [
-        { "fieldPath": "tokenHash", "order": "ASCENDING" }
-      ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "devices",
+      "fieldPath": "tokenHash",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    }
+  ]
 }

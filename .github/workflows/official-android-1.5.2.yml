@@ -105,3 +105,41 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  prepare-release-branch:
+    needs: sign
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: official-android-1.5.2-verified
+          path: site/app
+      - name: Commit verified APK and update metadata to the release branch
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          apk = Path('site/app/mohafzaty-pro-1.5.2.apk')
+          manifest = Path('site/app/latest.json')
+          data = json.loads(manifest.read_text())
+          assert data['versionCode'] == 41
+          data.update(versionCode=42, versionName='1.5.2',
+                      apkUrl='https://mohafzatypro.com/app/' + apk.name,
+                      sha256=hashlib.sha256(apk.read_bytes()).hexdigest(),
+                      sizeBytes=apk.stat().st_size,
+                      publishedAt=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
+          data['notes']['42'] = {
+              'ar': 'عرض حالة استقبال الإشعارات وآخر إرسال ناجح في إعدادات Android\nتحسين تصفية الرسائل المالية\nإضافة تحويل يدوي ومراجعة التحويلات المشابهة من الجرس',
+              'en': 'Show capture status and last successful sync in Android setup\nImprove financial message filtering\nAdd manual transfers and match review from the bell'
+          }
+          manifest.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/app/mohafzaty-pro-1.5.2.apk site/app/latest.json
+          git commit -m 'Prepare signed Android 1.5.2 update'
+          git push origin HEAD:refs/heads/release/official-1.5.2

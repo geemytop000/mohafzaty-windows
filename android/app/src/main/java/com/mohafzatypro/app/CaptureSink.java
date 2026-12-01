@@ -14,12 +14,19 @@ final class CaptureSink {
     private CaptureSink() {}
 
     static void handle(Context context, String json) {
-        if (json == null) return;
+        if (json == null) { CaptureState.bump(context, "unknown"); CaptureState.recordReject(context, "bridge:no_result"); return; }
+        JSONObject o;
+        try { o = new JSONObject(json); } catch (org.json.JSONException bad) {
+            // The page answered with something that is not a result (for example the word null after a script error).
+            CaptureState.bump(context, "unknown");
+            CaptureState.recordReject(context, "bridge:bad_json");
+            return;
+        }
         try {
-            JSONObject o = new JSONObject(json);
             String status = o.optString("status");
-            if ("blocked".equals(status)) { CaptureState.bump(context, "blocked"); return; }
-            if (!"parsed".equals(status)) { CaptureState.bump(context, "unknown"); return; }
+            // Every message that does not become a record leaves its status and reason code (never the text).
+            if ("blocked".equals(status)) { CaptureState.bump(context, "blocked"); CaptureState.recordReject(context, "blocked:" + o.optString("reason")); return; }
+            if (!"parsed".equals(status)) { CaptureState.bump(context, "unknown"); CaptureState.recordReject(context, status + ":" + o.optString("reason")); return; }
             CaptureState.markCaptured(context);
             String key = o.optString("key");
             JSONObject summary = o.optJSONObject("summary");

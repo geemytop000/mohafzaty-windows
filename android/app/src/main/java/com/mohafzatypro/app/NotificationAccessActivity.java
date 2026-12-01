@@ -47,7 +47,7 @@ public class NotificationAccessActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
-        CaptureNotice.standing(this);
+        try { CaptureNotice.standing(this); } catch (Throwable ignored) { }
     }
 
     private final class Bridge {
@@ -95,7 +95,7 @@ public class NotificationAccessActivity extends Activity {
         }
 
         /** The standing line is posted from the screen too, so it is there as soon as capture is on. */
-        @JavascriptInterface public void refreshStanding() { CaptureNotice.standing(NotificationAccessActivity.this); }
+        @JavascriptInterface public void refreshStanding() { try { CaptureNotice.standing(NotificationAccessActivity.this); } catch (Throwable ignored) { } }
 
         /** Opens the shop's web inbox in the browser. A fixed https address, never one taken from a page. */
         @JavascriptInterface public void openApp() {

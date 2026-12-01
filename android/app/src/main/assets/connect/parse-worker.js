@@ -11,7 +11,7 @@ window.__parseForCapture = function (text, receivedAt, orgSalt, sender) {
   try {
     if (!window.WalletParse) return JSON.stringify({ status: 'error', reason: 'js:WalletParse missing' });
     var r = window.WalletParse.parse(text, { receivedAt: receivedAt || new Date().toISOString(), orgSalt: orgSalt || '', sender: sender || null });
-    if (r.status !== 'parsed') return JSON.stringify({ status: r.status, reason: r.reason || null });
+    if (r.status !== 'parsed') return JSON.stringify({ status: r.status, reason: r.reason || null, reviewProvider: r.reviewProvider || null });
     return JSON.stringify({ status: 'parsed', summary: r.summary, private: r.private,
       key: window.WalletParse.key(r.summary, orgSalt || '') });
   } catch (e) {

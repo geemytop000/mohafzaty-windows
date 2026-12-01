@@ -136,9 +136,22 @@ function parseMessage(text, pack, opts) {
   if (text.length > LIMITS.maxInput) return { status: 'unknown', reason: 'too_long' };
   if (isSensitive(text)) return { status: 'blocked', reason: 'sensitive' };
   const t = X.normalizeText(text);
+  // A failed, cancelled or pending event is not a completed movement, even if an amount matches a rule.
+  const outcome = t.slice(0, 140);
+  if (/^(?:فشل|تعذر|لم يتم|جاري|جار |قيد التنفيذ|تم إلغاء|تم الغاء|pending|failed|cancelled|canceled)\s|(?:العملية|التحويل|transaction|transfer)\s+(?:فشلت|فشل|معلق|ملغى|قيد التنفيذ|failed|pending|cancelled|canceled)/iu.test(outcome)) {
+    return {status:'blocked', reason:'not_completed'};
+  }
   const exact = templateParse(t, pack, { receivedAt, orgSalt });
   if (exact) return exact;
   if (!tolerant) return { status: 'unknown', reason: 'no_template' };
-  return tolerantParse(t, pack, { receivedAt, orgSalt, sender });
+  const result = tolerantParse(t, pack, { receivedAt, orgSalt, sender });
+  if (result.status !== 'unknown') return result;
+  const verifiedProvider = X.providerFromSender(sender);
+  const verb = X.verbs(t)[0];
+  const financialContext = verb && verb.start < 36 && (X.refNumber(t) || X.BALANCE_LABEL.test(t));
+  if (verifiedProvider && financialContext && !X.promoMask(t).length) {
+    return {status:'unknown', reason:'financial_template', reviewProvider:verifiedProvider};
+  }
+  return result;
 }
 module.exports = { parseMessage, refHash };

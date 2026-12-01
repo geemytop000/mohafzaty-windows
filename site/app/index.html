@@ -27,19 +27,7 @@
   })();
 </script>
 <!-- Google tag (gtag.js): track the production app only, not preview deployments. -->
-<script>
-  if (["mohafzatypro.com", "www.mohafzatypro.com"].includes(window.location.hostname)) {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function(){ window.dataLayer.push(arguments); };
-    window.gtag('js', new Date());
-    window.gtag('config', 'G-HTXW8HD2WT', { page_location: window.location.origin + window.location.pathname + window.location.search, page_title: 'محفظتي برو' });
-
-    var googleAnalyticsScript = document.createElement('script');
-    googleAnalyticsScript.async = true;
-    googleAnalyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-HTXW8HD2WT';
-    document.head.appendChild(googleAnalyticsScript);
-  }
-</script>
+<script defer src="/analytics.js?v=2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
 <script>
@@ -1955,6 +1943,9 @@ async function addMainTxn() {
   state.txns = state.txns.concat(recs);
   if (!(await persist('txns'))) { state.txns = prev; state.err = 'تعذر حفظ البيانات، حاول مرة أخرى.'; return render(); }
 
+  if (cloudUser && lsGet('mohafzaty-new-account:' + cloudUser.uid)) {
+    trackAuthEvent('first_transaction', 'first-txn:' + cloudUser.uid);
+  }
   audit('add', typeLabel(recs[0].type) + ' ' + fmt(amt) + ' — ' + name + ' — ' + recs[0].id);
   state.draftMain = { date: d.date, type: 'سحب', secDir: 'w', name: S().people[0], amount: '', notes: '', walletId: '', ref: '' };
   state.err = ''; state.panel = null;
@@ -3640,7 +3631,7 @@ var AUTH_ERR = {
   'auth/user-disabled': 'الحساب ده موقوف',
   'auth/requires-recent-login': 'سجّل خروج وادخل تاني وبعدين حاول'
 };
-function authMsg(e) { return AUTH_ERR[e && e.code] || ('حصل خطأ: ' + String((e && e.message) || e)); }
+function authMsg(e) { return AUTH_ERR[e && e.code] || 'تعذّر إكمال الطلب. حاول مرة أخرى.'; }
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function fbInit() {
@@ -3787,8 +3778,17 @@ function authOverlay(inner) {
 }
 var AUTH_IN = 'width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #C4B689;font-size:15px;margin:4px 0 12px;font-family:inherit;background:#fff;color:#202B22';
 var AUTH_BTN = 'width:100%;padding:13px;border:0;border-radius:12px;background:#2F6F4E;color:#fff;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit';
+function trackAuthEvent(name, once) {
+  if (window.mohafzatyAnalytics) window.mohafzatyAnalytics.emit(name, once);
+}
+function trackVerifiedUser(user) {
+  if (user && user.emailVerified && lsGet('mohafzaty-new-account:' + user.uid)) {
+    trackAuthEvent('email_verified', 'verified:' + user.uid);
+  }
+}
 function showAuthForm(mode, note) {
   const reg = mode === 'register';
+  if (reg) trackAuthEvent('registration_start');
   const o = authOverlay(
     '<div style="text-align:center;font-size:34px">💼</div>' +
     '<h2 style="text-align:center;margin:4px 0 2px">محفظتي برو</h2>' +
@@ -3798,33 +3798,44 @@ function showAuthForm(mode, note) {
     (reg ? '<label for="auName" style="font-size:13px">الاسم</label><input id="auName" style="' + AUTH_IN + '" autocomplete="name">' : '') +
     '<label for="auEmail" style="font-size:13px">البريد الإلكتروني</label><input id="auEmail" type="email" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="email">' +
     '<label for="auPw" style="font-size:13px">كلمة المرور</label><input id="auPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="' + (reg ? 'new-password' : 'current-password') + '">' +
-    '<div id="auMsg" style="min-height:20px;font-size:13px;color:#8C3A2E;margin-bottom:8px">' + (note || '') + '</div>' +
+    '<button type="button" id="auShowPw" aria-controls="auPw" aria-pressed="false">إظهار كلمة المرور</button>' +
+    (reg ? '<p id="auPwHint">استخدم 6 أحرف على الأقل.</p>' : '') +
+    '<div id="auMsg" role="status" aria-live="polite" style="min-height:20px;font-size:13px;color:#8C3A2E;margin-bottom:8px">' + (note || '') + '</div>' +
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
     (reg ? '<div style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
     (reg ? '<div style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
           : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>')
   );
   const q = function (s) { return o.querySelector(s); };
+  if (reg) q('#auPw').setAttribute('aria-describedby', 'auPwHint');
+  q('#auShowPw').onclick = function () {
+    const input = q('#auPw');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    this.setAttribute('aria-pressed', String(show));
+  };
   q('#auTabIn').onclick = function () { showAuthForm('login'); };
   q('#auTabReg').onclick = function () { showAuthForm('register'); };
   const msg = function (t, ok) { const m = q('#auMsg'); m.style.color = ok ? '#2F6F4E' : '#8C3A2E'; m.textContent = t; };
   const go = async function () {
+    if (q('#auGo').disabled) return;
     const email = q('#auEmail').value.trim(), pw = q('#auPw').value, name = reg ? q('#auName').value.trim() : '';
     if (!email || !pw) return msg('اكتب البريد وكلمة المرور');
+    if (!q('#auEmail').validity.valid) return msg('اكتب بريد إلكتروني صحيح');
     if (reg && !name) return msg('اكتب اسمك');
+    if (reg && pw.length < 6) return msg('كلمة المرور لازم تكون 6 أحرف على الأقل');
     q('#auGo').disabled = true; msg('جارِ التنفيذ…', true);
     try {
       if (reg) {
         const cred = await fbAuth.createUserWithEmailAndPassword(email, pw);
         // Record a conversion only after Firebase confirms that the account was created.
-        if (typeof window.gtag === 'function') {
-          window.gtag('event', 'sign_up', { method: 'email' });
-        }
+        lsSet('mohafzaty-new-account:' + cred.user.uid, '1');
+        trackAuthEvent('sign_up', 'signup:' + cred.user.uid);
         try { await cred.user.updateProfile({ displayName: name }); } catch (e) {}
         try { await cred.user.sendEmailVerification(); } catch (e) {}
         lsSet('wl:welcome', '1');
       } else { await fbAuth.signInWithEmailAndPassword(email, pw); }
-    } catch (e) { q('#auGo').disabled = false; msg(authMsg(e)); }
+    } catch (e) { if (reg) trackAuthEvent('registration_error'); q('#auGo').disabled = false; msg(authMsg(e)); }
   };
   q('#auGo').onclick = go;
   o.querySelectorAll('input').forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); }); });
@@ -3850,6 +3861,7 @@ function authGate() {
     authOverlay('<div style="text-align:center;padding:20px">جارِ التحقق من حسابك…</div>');
     fbAuth.onAuthStateChanged(async function (u) {
       if (u) {
+        trackVerifiedUser(u);
         if (done) { cloudUser = u; return; }
         try { await onSignedIn(u); } catch (e) { console.error(e); }
         finish();
@@ -3896,7 +3908,7 @@ function accountDialog() {
   const rs = q('#acResend');
   if (rs) rs.onclick = async function () { try { await u.sendEmailVerification(); msg('بعتنا رابط التحقق على بريدك', true); } catch (e) { msg(authMsg(e)); } };
   const rc = q('#acRecheck');
-  if (rc) rc.onclick = async function () { try { await u.reload(); cloudUser = fbAuth.currentUser; ov.remove(); render(); toast(cloudUser.emailVerified ? 'تم التحقق من البريد ✅' : 'لسه ما اتحققش'); } catch (e) { msg(authMsg(e)); } };
+  if (rc) rc.onclick = async function () { try { await u.reload(); cloudUser = fbAuth.currentUser; trackVerifiedUser(cloudUser); ov.remove(); render(); toast(cloudUser.emailVerified ? 'تم التحقق من البريد ✅' : 'لسه ما اتحققش'); } catch (e) { msg(authMsg(e)); } };
   q('#acReset').onclick = async function () { try { await fbAuth.sendPasswordResetEmail(u.email); msg('بعتنا رابط تغيير كلمة المرور على بريدك', true); } catch (e) { msg(authMsg(e)); } };
   q('#acOut').onclick = function () { ov.remove(); logoutFlow(); };
   q('#acDel').onclick = function () { ov.remove(); deleteAccountFlow(); };

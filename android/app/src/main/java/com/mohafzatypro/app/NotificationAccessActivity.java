@@ -98,11 +98,14 @@ public class NotificationAccessActivity extends Activity {
             });
         }
 
+        /** Opens the shop's web inbox in the browser. A fixed https address, never one taken from a page. */
         @JavascriptInterface public void openApp() {
             runOnUiThread(() -> {
-                try { startActivity(new Intent(NotificationAccessActivity.this,
-                        com.google.androidbrowserhelper.trusted.LauncherActivity.class)); }
-                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(WEB_INBOX_URL));
+                    i.addCategory(Intent.CATEGORY_BROWSABLE);
+                    startActivity(i);
+                } catch (Exception e) { toast(getString(R.string.connect_open_inbox_failed)); }
             });
         }
 
@@ -163,6 +166,7 @@ public class NotificationAccessActivity extends Activity {
 
     private static final int SMS_REQ = 7717;
     private static final int NOTIFY_REQ = 9911;
+    static final String WEB_INBOX_URL = "https://mohafzaty-pro.web.app/";
     private volatile boolean pairBusy = false;
     private volatile String pairError = "";
 

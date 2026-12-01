@@ -4,7 +4,7 @@
 | المسار | الفرع | الحالة |
 |---|---|---|
 | Wallet Pro Admin Center | feature/wallet-pro-admin-center (PR مسودة #65) | نموذج Mock يعمل. docs/admin-center/PROGRESS.md |
-| Wallet Pro Connect | feature/wallet-pro-connect-pilot-v2 (PR مسودة #67) | منطق المرحلة الأولى + طبقة تسامح + هارنس دقة + منع تكرار مشروح + موثوقية الطابور. 38 اختبار. docs/wallet-pro-connect/PROGRESS.md |
+| Wallet Pro Connect | feature/wallet-pro-connect-pilot-v2 (PR مسودة #67) | منطق المرحلة الأولى + طبقة تسامح + هارنس دقة + منع تكرار مشروح + موثوقية الطابور + احتفاظ 30 يومًا وحذف عند الطلب + نموذج واجهة RTL في connect/ui. 40 اختبار. docs/wallet-pro-connect/PROGRESS.md |
 
 الاختبارات: cd admin-center && npm test ، cd connect && npm test
 عوائق: لا قواعد Firestore في الريبو، لا مشروع Firebase، لا استضافة خادم معتمدة، لا عينات رسائل حقيقية.

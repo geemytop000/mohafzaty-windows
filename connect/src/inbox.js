@@ -5,7 +5,10 @@ const crypto = require('crypto');
 const STATES = ['New', 'Pending Review', 'Conflict', 'Reviewed', 'Matched', 'Rejected'];
 const RESERVED = ['Approved', 'Posted', 'Reversed']; // need a separate approval phase; refused here
 const ROLES_REVIEW = ['owner', 'reviewer'];
-const DEDUPE_WINDOW_MS = 10 * 60 * 1000; // two copies of one SMS can arrive minutes apart from two devices
+const DEDUPE_WINDOW_MS = 10 * 60 * 1000;
+// Owner decision (Telegram 2026-12-01): transaction data is deleted automatically after one month.
+const DEFAULT_RETENTION_DAYS = 30;
+const ERASE_REASONS = ['owner_request', 'retention', 'correction']; // two copies of one SMS can arrive minutes apart from two devices
 // Decides whether two records are the same transaction, and says why. Never drops anything: the caller
 // marks the second copy Conflict and a human resolves it in one tap.
 function withinWindow(a, b, ms) {
@@ -120,4 +123,37 @@ Inbox.prototype.exportCsv = function ({ uid, orgId, includePrivate = false }) {
   this._log({ action: 'export', uid, orgId, includePrivate, rows: rows.length });
   return cols.join(',') + '\n' + rows.join('\n') + '\n';
 };
-module.exports = { Inbox, Denied, STATES, RESERVED };
+// Retention: inbox records older than the retention window are deleted, and the audit keeps ids only.
+// A Matched record is deleted too; its accounting link id goes into the audit so the entry can still be traced.
+Inbox.prototype.purgeExpired = function ({ now = Date.now(), retentionDays = DEFAULT_RETENTION_DAYS } = {}) {
+  const cutoff = now - retentionDays * 86400000;
+  const removed = { total: 0, byStatus: {}, ids: [] };
+  const gone = [];
+  for (const [id, it] of this.items) {
+    const t = Date.parse(it.summary && it.summary.receivedAt);
+    const born = Number.isFinite(t) ? t : it.createdAt;
+    if (born > cutoff) continue;
+    removed.total++; removed.ids.push(id);
+    removed.byStatus[it.status] = (removed.byStatus[it.status] || 0) + 1;
+    gone.push({ id, matchedOpId: it.matchedOpId || null });
+    this.items.delete(id);
+  }
+  for (const [k, id] of this.idem) if (!this.items.has(id)) this.idem.delete(k);
+  if (removed.total) this._log({ action: 'purge_expired', retentionDays, total: removed.total, byStatus: removed.byStatus,
+    ids: removed.ids, matched: gone.filter(g => g.matchedOpId).map(g => ({ id: g.id, op: g.matchedOpId })) }); // ids only
+  return removed;
+};
+// Delete on request: the personal block is erased and the transaction summary stays, because the shop's
+// records are the shop's business data. Reason is a code, never free text, so nothing personal reaches the audit.
+Inbox.prototype.erasePrivate = function ({ uid, orgId, id, reason = 'owner_request' }) {
+  const role = this._role(uid, orgId); this._flag(orgId);
+  if (!ROLES_REVIEW.includes(role)) throw new Denied('role_cannot_erase');
+  if (!ERASE_REASONS.includes(reason)) throw new Denied('bad_reason');
+  const it = this.items.get(id);
+  if (!it || it.orgId !== orgId) throw new Denied('not_found');
+  const had = !!it.private;
+  it.private = null; it.privateErasedAt = Date.now();
+  this._log({ action: 'erase_private', uid, orgId, id, reason, hadPrivate: had });
+  return { id, erased: had };
+};
+module.exports = { Inbox, Denied, STATES, RESERVED, DEFAULT_RETENTION_DAYS };

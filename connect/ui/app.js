@@ -1,0 +1,184 @@
+'use strict';
+// Prototype UI for the review screen. All data comes from ui/data.js, which is produced by the real
+// parser and inbox on synthetic messages. Nothing here talks to a server and nothing shows message text.
+const M = window.MOCK;
+const PROVIDERS = { vodafone_cash: 'فودافون كاش', etisalat_cash: 'e& money', orange_cash: 'أورنج كاش', we_pay: 'WE Pay', unknown: 'غير معروف' };
+const KINDS = { receive: 'استلام', send: 'تحويل صادر', withdraw: 'سحب', deposit: 'إيداع', refund: 'استرداد', unknown: 'غير محدد' };
+const DIRS = { in: 'وارد', out: 'صادر', none: 'غير محدد' };
+const BANDS = { high: 'ثقة عالية', review: 'للمراجعة', low: 'ثقة منخفضة' };
+const STATUS = { New: 'جديد', 'Pending Review': 'للمراجعة', Conflict: 'تعارض', Reviewed: 'تمت مراجعته', Matched: 'مربوط', Rejected: 'مرفوض' };
+const REASONS = {
+  same_reference: 'نفس رقم العملية وصل من جهازين. الأرجح نسخة مكررة من نفس التحويل.',
+  possible_duplicate: 'نفس المبلغ ونفس آخر 4 أرقام لنفس الطرف. لا يوجد رقم عملية، فالقرار لك.',
+};
+// Numbers and dates stay LTR inside the RTL page, otherwise bidi reorders them around the unit.
+const num = n => `<span dir="ltr">${n}</span>`;
+const money = m => (m == null ? '—' : num((m / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' جنيه');
+const when = iso => (iso ? num(iso.slice(0, 16).replace('T', ' ')) : 'غير مذكور في الرسالة');
+const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
+const byId = id => M.items.find(i => i.id === id);
+let state = { tab: 'review', sel: null, mode: 'owner' };
+
+const tabs = document.getElementById('tabs');
+const rowsEl = document.getElementById('rows');
+const detailEl = document.getElementById('detail');
+const inboxView = document.getElementById('view-inbox');
+
+function listFor(tab) {
+  if (tab === 'conflict') return M.items.filter(i => i.status === 'Conflict');
+  if (tab === 'all') return M.items;
+  return M.items.filter(i => i.status === 'Pending Review');
+}
+function renderCounts() {
+  document.getElementById('c-review').textContent = M.items.filter(i => i.status === 'Pending Review').length;
+  document.getElementById('c-conflict').textContent = M.items.filter(i => i.status === 'Conflict').length;
+  document.getElementById('c-all').textContent = M.items.length;
+  const h = document.getElementById('health');
+  h.textContent = 'المزامنة متصلة · ' + M.items.length + ' رسائل';
+}
+function renderRows() {
+  rowsEl.innerHTML = '';
+  const rows = listFor(state.tab);
+  if (!rows.length) { rowsEl.appendChild(el('li', '', '<span class="meta">لا شيء هنا.</span>')); return; }
+  if (!state.sel || !rows.some(r => r.id === state.sel)) state.sel = rows[0].id;
+  for (const it of rows) {
+    const li = el('li', it.id === state.sel ? 'sel' : '');
+    const s = it.summary;
+    const dir = s.direction === 'in' ? '↓' : s.direction === 'out' ? '↑' : '•';
+    li.appendChild(el('div', '', `<div class="amt">${money(s.amountMinor)}<small>${PROVIDERS[s.provider] || s.provider}</small></div>
+      <div class="meta"><span>${dir} ${KINDS[s.kind] || s.kind}</span><span>${when(s.occurredAt || s.receivedAt)}</span></div>`));
+    const side = el('div', 'side');
+    side.appendChild(el('span', 'pill ' + s.confidenceBand, 'الثقة ' + s.confidence));
+    side.appendChild(el('span', 'pill ' + it.status, STATUS[it.status] || it.status));
+    li.appendChild(side);
+    li.onclick = () => { state.sel = it.id; renderRows(); renderDetail(); inboxView.classList.add('picking'); };
+    rowsEl.appendChild(li);
+  }
+}
+// Every value a human may need to correct is editable in place. A correction is stored as a field diff
+// only (which field, old value, new value) and never as message text, so it can improve the rules later.
+function field(label, value, cls, edit) {
+  return `<div class="f ${cls || ''}"><span>${label}</span><b>${value}${edit ? ` <button class="edit" data-edit="${edit}">تعديل</button>` : ''}</b></div>`;
+}
+function renderDetail() {
+  const it = byId(state.sel);
+  detailEl.innerHTML = '';
+  if (!it) { detailEl.appendChild(el('p', 'muted', 'اختر رسالة من القائمة.')); return; }
+  const s = it.summary, p = it.private || {};
+  const head = el('div', 'dhead');
+  head.innerHTML = `<button class="back" id="back">→ القائمة</button>
+    <div><div class="big">${money(s.amountMinor)}</div>
+    <div class="sub">${PROVIDERS[s.provider] || s.provider} · ${KINDS[s.kind] || s.kind} · ${DIRS[s.direction] || s.direction}</div></div>
+    <div class="spacer"><span class="pill ${s.confidenceBand}">الثقة ${num(s.confidence)}</span><span class="pill ${it.status}">${STATUS[it.status]}</span></div>`;
+  detailEl.appendChild(head);
+
+  detailEl.appendChild(el('h2', 'sec', 'ما سيُسجل'));
+  const g = el('div', 'fields');
+  g.innerHTML = [
+    field('المزود', PROVIDERS[s.provider] || s.provider),
+    field('النوع', KINDS[s.kind] || s.kind),
+    field('الاتجاه', DIRS[s.direction] || s.direction),
+    field('المبلغ', money(s.amountMinor), '', 'amount'),
+    field('الرسوم', s.feeMinor == null ? 'لا توجد' : money(s.feeMinor)),
+    field('وقت العملية', when(s.occurredAt), '', 'occurredAt'),
+    field('آخر 4 أرقام للطرف الآخر', s.counterpartyLast4 || '—'),
+    field('آخر 4 أرقام للمحفظة', s.walletLast4 || '—'),
+    field('مصدر القراءة', s.ruleId === 'tolerant' ? 'قراءة تسامحية (بلا قالب)' : 'قالب موقّع'),
+    field('الثقة', `${num(s.confidence)} / 100`),
+    `<div class="f wide"><span>مؤشر الثقة</span><b style="flex:1;margin-inline-start:12px"><span class="bar"><i style="width:${s.confidence}%"></i></span></b></div>`,
+  ].join('');
+  detailEl.appendChild(g);
+
+  detailEl.appendChild(el('h2', 'sec', 'من يرى البيانات الشخصية'));
+  const seg = el('div', 'seg');
+  for (const [k, label] of [['owner', 'المالك والمراجع'], ['staff', 'الموظف']]) {
+    const b = el('button', state.mode === k ? 'on' : '', label);
+    b.onclick = () => { state.mode = k; renderDetail(); };
+    seg.appendChild(b);
+  }
+  detailEl.appendChild(seg);
+  if (state.mode === 'owner') {
+    const pg = el('div', 'fields');
+    pg.style.marginTop = '10px';
+    pg.innerHTML = [
+      field('اسم المرسل', p.counterpartyName || 'غير مذكور', 'private', 'name'),
+      field('رقم هاتف المرسل', p.counterpartyPhone || 'غير مذكور', 'private', 'phone'),
+      field('رقم المحفظة', p.walletPhone || 'غير مذكور', 'private'),
+      field('الرقم المرجعي', p.reference || 'غير مذكور', 'private', 'reference'),
+    ].join('');
+    detailEl.appendChild(pg);
+    detailEl.appendChild(el('div', 'note', 'هذه الحقول لا تظهر للموظف، ولا تُصدَّر افتراضيًا، ولا تصل إلى لوحة إدارة المنصة.'));
+  } else {
+    detailEl.appendChild(el('div', 'note', 'الموظف يرى الملخص فقط: بلا اسم، بلا رقم هاتف، بلا رقم مرجعي. العدّادات على مستوى المنصة أعداد فقط.'));
+  }
+
+  if (it.status === 'Conflict' && it.conflict) {
+    const other = byId(it.conflict.with);
+    const c = el('div', 'conflict');
+    c.appendChild(el('h3', '', 'تعارض مع رسالة أخرى'));
+    c.appendChild(el('p', '', REASONS[it.conflict.reason] || 'تشابه في بيانات المعاملة.'));
+    const cmp = el('div', 'cmp');
+    for (const [title, x] of [['هذه الرسالة', it], ['الرسالة الأخرى', other]]) {
+      if (!x) continue;
+      const diffs = other ? [
+        ['المبلغ', x.summary.amountMinor === other.summary.amountMinor, money(x.summary.amountMinor)],
+        ['المزود', x.summary.provider === other.summary.provider, PROVIDERS[x.summary.provider]],
+        ['النوع', x.summary.kind === other.summary.kind, KINDS[x.summary.kind]],
+        ['وقت العملية', x.summary.occurredAt === other.summary.occurredAt, when(x.summary.occurredAt)],
+        ['آخر 4 أرقام', x.summary.counterpartyLast4 === other.summary.counterpartyLast4, x.summary.counterpartyLast4 || '—'],
+      ] : [];
+      const box = el('div', '', `<h4>${title}</h4><ul>${diffs.map(([l, same, v]) => `<li class="${same ? '' : 'diff'}">${l}: ${v}</li>`).join('')}</ul>`);
+      cmp.appendChild(box);
+    }
+    c.appendChild(cmp);
+    detailEl.appendChild(c);
+  }
+
+  const acts = el('div', 'actions');
+  const mk = (label, cls, fn) => { const b = el('button', cls, label); b.onclick = fn; return b; };
+  acts.appendChild(mk('اعتماد ومراجعة', 'primary', () => toast('تم الاعتماد (نموذج تجريبي).')));
+  if (it.status === 'Conflict') acts.appendChild(mk('تكرار للأصل، أغلق النسخة', 'ghost', () => toast('أُغلقت النسخة كتكرار، والسجل باقٍ.')));
+  acts.appendChild(mk('رفض', 'danger', () => toast('تم الرفض (نموذج تجريبي).')));
+  const link = mk('ربط بقيد محاسبي', 'ghost', () => {});
+  link.disabled = true; link.title = 'مرحلة غير معتمدة بعد';
+  acts.appendChild(link);
+  detailEl.appendChild(acts);
+  detailEl.appendChild(el('div', 'note', 'النص الكامل للرسالة غير محفوظ وغير معروض. كل ما في هذه الشاشة مستخرج من الحقول.'));
+
+  const back = document.getElementById('back');
+  if (back) back.onclick = () => inboxView.classList.remove('picking');
+}
+
+detailEl.addEventListener('click', e => {
+  const btn = e.target.closest('button.edit'); if (!btn) return;
+  const cell = btn.closest('.f').querySelector('b');
+  const current = cell.textContent.replace('تعديل', '').trim();
+  cell.innerHTML = `<input class="editin" value="${current.replace(/"/g, '&quot;')}">`;
+  const inp = cell.querySelector('input'); inp.focus(); inp.select();
+  inp.onkeydown = ev => {
+    if (ev.key === 'Enter') { cell.innerHTML = inp.value + ' <span class="edited">معدّل</span>'; toast('حُفظ التعديل كفرق حقلي فقط، بلا نص الرسالة.'); }
+    if (ev.key === 'Escape') renderDetail();
+  };
+});
+
+let toastTimer;
+function toast(msg) {
+  let t = document.querySelector('.toast');
+  if (!t) { t = el('div', 'toast'); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
+}
+
+tabs.addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  state.tab = b.dataset.tab;
+  [...tabs.querySelectorAll('button')].forEach(x => x.classList.toggle('on', x === b));
+  renderRows(); renderDetail();
+});
+document.querySelectorAll('.views button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.views button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + b.dataset.view));
+  };
+});
+renderCounts(); renderRows(); renderDetail();

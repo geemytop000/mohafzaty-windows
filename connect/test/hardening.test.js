@@ -85,3 +85,32 @@ test('sync queue: quarantine instead of endless retry, health, requeue, crash-sa
   let ok = true; const q3 = new SyncQueue({ now: () => t, send: async () => { if (!ok) throw new Error('x'); } });
   q3.enqueue('s1', sum()); await q3.flush(); assert.equal(q3.health().lastSuccessAt, t);
 });
+
+test('retention: records older than one month are deleted, newer kept, audit keeps ids only', async () => {
+  const { DEFAULT_RETENTION_DAYS } = require('../src/inbox');
+  assert.equal(DEFAULT_RETENTION_DAYS, 30);
+  const ib = mkInbox();
+  const old = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: 'old', summary: sum({ receivedAt: '2026-10-01T10:00:00+02:00' }), private: { counterpartyPhone: '01011112222', counterpartyName: 'Old Name', reference: '123456' } });
+  const fresh = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: 'new', summary: sum({ receivedAt: '2026-11-30T10:00:00+02:00' }), private: { counterpartyPhone: '01033334444' } });
+  const out = ib.purgeExpired({ now: Date.parse('2026-12-01T10:00:00+02:00') });
+  assert.equal(out.total, 1); assert.deepEqual(out.ids, [old.id]);
+  const rows = ib.list({ uid: 'owner1', orgId: 'A' });
+  assert.equal(rows.total, 1); assert.equal(rows.rows[0].id, fresh.id);
+  const blob = JSON.stringify(ib.items) + JSON.stringify(ib.audit);
+  for (const secret of ['Old Name', '01011112222', '123456']) assert.ok(!blob.includes(secret), secret);
+  assert.equal(ib.audit[ib.audit.length - 1].action, 'purge_expired');
+  assert.equal(ib.purgeExpired({ now: Date.parse('2026-12-01T10:00:00+02:00') }).total, 0);
+});
+
+test('retention: delete on request erases the personal block and keeps the summary', async () => {
+  const ib = mkInbox();
+  const a = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: '1', summary: sum(), private: { counterpartyName: 'Test Name', counterpartyPhone: '01011112222', reference: '999888' } });
+  await assert.rejects(async () => ib.erasePrivate({ uid: 'staff1', orgId: 'A', id: a.id }), { code: 'role_cannot_erase' });
+  await assert.rejects(async () => ib.erasePrivate({ uid: 'ownerB', orgId: 'A', id: a.id }), { code: 'not_a_member' });
+  await assert.rejects(async () => ib.erasePrivate({ uid: 'owner1', orgId: 'A', id: a.id, reason: 'because Test Name asked' }), { code: 'bad_reason' });
+  const out = ib.erasePrivate({ uid: 'owner1', orgId: 'A', id: a.id, reason: 'owner_request' });
+  assert.equal(out.erased, true);
+  const row = ib.list({ uid: 'owner1', orgId: 'A' }).rows[0];
+  assert.equal(row.private, null); assert.equal(row.summary.amountMinor, 5000); assert.ok(row.privateErasedAt);
+  const blob = JSON.stringify(ib.audit); for (const secret of ['Test Name', '01011112222', '999888']) assert.ok(!blob.includes(secret), secret);
+});

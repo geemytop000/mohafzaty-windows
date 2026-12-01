@@ -126,6 +126,31 @@ const base = url.origin;
    assert.equal(await p.locator('select[data-bind="connect.drafts.'+id+'.type"]').inputValue(),type);
   }
   assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),countBeforeSuggestions);
+  await p.getByRole('button',{name:'إضافة تحويل يدويًا'}).click();
+  await p.locator('#mf0').selectOption('سحب');
+  await p.locator('#mf1').selectOption('line-a');
+  await p.locator('#mf2').fill('50');
+  await p.locator('#mf3').fill('2026-12-01');
+  await p.getByRole('button',{name:'مراجعة',exact:true}).click();
+  await p.getByRole('button',{name:'تأكيد',exact:true}).click();
+  await p.waitForFunction(()=>pilotHarness.state.txns.some(t=>t.notes==='تحويل اتسجل يدويًا من الجرس'));
+  const manual = await p.evaluate(()=>pilotHarness.state.txns.filter(t=>t.notes==='تحويل اتسجل يدويًا من الجرس'));
+  assert.equal(manual.length,1);
+  const before = await p.evaluate(async () => {
+   const {state,connectAttach} = pilotHarness;
+   const item = {id:'match-fixture',status:'Reviewed',version:2,summary:{direction:'in',walletLast4:'2222',
+     amountMinor:5000,occurredAt:'2026-12-01T10:00:00Z'}};
+   connectAttach({
+    subscribe(update){queueMicrotask(()=>update([item],{fromCache:false}));return ()=>{};},
+    async decide(entry,status,note,id){window.matches=[entry.id,status,id];}
+   });
+   return state.txns.length;
+  });
+  await p.getByRole('button',{name:'اربط بتحويل يدوي متسجّل'}).click();
+  await p.locator('#mf0').selectOption(manual[0].id);
+  await p.getByRole('button',{name:'ربط',exact:true}).click();
+  assert.deepEqual(await p.evaluate(()=>window.matches),['match-fixture','Matched',manual[0].id]);
+  assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
   await p.close();
  }
  await browser.close();

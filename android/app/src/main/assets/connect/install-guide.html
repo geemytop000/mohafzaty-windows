@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دليل التثبيت</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="notification-access.css">
+<style>ol.g{padding:0;margin:0;list-style:none;display:grid;gap:12px;counter-reset:s}
+ol.g>li{counter-increment:s;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
+ol.g>li h2{margin:0 0 8px;font-size:16px}
+ol.g>li h2::before{content:counter(s,arabic-indic);display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--brand,#0f7b61);color:#fff;font-size:14px;margin-inline-end:8px}
+.why{font-size:12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--line);border-radius:10px;padding:8px 10px;margin-top:8px}
+.path{font-weight:700;color:#0f5132}</style>
+</head>
+<body>
+<div class="top"><div class="brand"><span class="logo">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>دليل التثبيت والتحديث</small></div></div></div>
+<main>
+  <div class="card">
+    <p class="muted">أسماء القوائم بتختلف بين <bdi dir="ltr">Samsung</bdi> و<bdi dir="ltr">Xiaomi</bdi> وباقي الأجهزة، وبين إصدارات أندرويد. لو ما لقيتش الاسم بالحرف، دوّر بنفس المعنى في الإعدادات (فيه مربع بحث فوق في أغلب الأجهزة).</p>
+    <p class="note">التطبيق بيقرا رسائل المحافظ الإلكترونية فقط (زي فودافون كاش و <bdi dir="ltr">e&amp; money</bdi>). أي رسالة أو إشعار تاني بيتجاهله ومش بيعرضه.</p>
+  </div>
+  <ol class="g">
+    <li><h2>السماح بالتثبيت من المتصفح</h2>
+      <p>نزّل ملف التطبيق من صفحة التحميل في الموقع. افتحه من إشعار التنزيل أو من مجلد التنزيلات. لو ظهرت رسالة «لأسباب أمنية، التثبيت من هذا المصدر غير مسموح»، اضغط <span class="path">الإعدادات</span> وفعّل السماح من هذا المصدر للمتصفح اللي نزّلت منه (<bdi dir="ltr">Chrome</bdi> مثلًا)، وارجع وكمّل التثبيت.</p></li>
+    <li><h2>تحذير <bdi dir="ltr">Google Play Protect</bdi></h2>
+      <p>ممكن تظهر رسالة «تطبيق غير معروف» أو «<bdi dir="ltr">Google Play Protect</bdi> منع التثبيت». اضغط <span class="path">تفاصيل (<bdi dir="ltr">Details</bdi>)</span> ثم <span class="path">التثبيت على أي حال (<bdi dir="ltr">Install anyway</bdi>)</span>.</p>
+      <p class="why">ليه بتظهر؟ لأن التطبيق بيتوزع من الموقع مباشرة مش من متجر Google Play، وPlay Protect بينبّه عند أي تطبيق بالطريقة دي. ظهور التنبيه لوحده مش معناه إن فيه مشكلة. نزّل التطبيق من موقعنا فقط.</p></li>
+    <li><h2>فتح «الإعدادات المقيّدة» (<bdi dir="ltr">Android 13</bdi> فأحدث)</h2>
+      <p>أندرويد في الإصدارات الحديثة بيمنع التطبيقات المثبّتة من ملف مباشر من صلاحية الوصول للإشعارات لحد ما تسمح إنت. الخيار بيظهر باهت قبل الخطوة دي.</p>
+      <p>افتح <span class="path">الإعدادات ← التطبيقات ← محفظتي برو</span>، اضغط القائمة (⋮) فوق، اختار <span class="path">السماح بالإعدادات المقيّدة (<bdi dir="ltr">Allow restricted settings</bdi>)</span>، وأكّد بالبصمة أو رمز القفل.</p>
+      <p class="why">لو القائمة (⋮) ما ظهرتش، افتح التطبيق مرة واحدة الأول وبعدين دوّر على الخيار تاني.</p></li>
+    <li><h2>تفعيل الوصول للإشعارات وصلاحية الرسائل</h2>
+      <p>من شاشة الإعداد في التطبيق اضغط <span class="path">افتح إعدادات الوصول للإشعارات</span>، أو افتح الإعدادات وابحث عن <span class="path">الوصول إلى الإشعارات (<bdi dir="ltr">Notification access</bdi>)</span>، وفعّل محفظتي برو ووافق على رسالة التأكيد. على <bdi dir="ltr">Android 13</bdi> أو أحدث، اسمح للتطبيق كمان يعرض التنبيهات. لو طلب صلاحية الرسائل (<bdi dir="ltr">SMS</bdi>) اسمح بيها. تقدر تسحب أي صلاحية في أي وقت من الإعدادات.</p></li>
+    <li><h2>استثناء التطبيق من توفير البطارية</h2>
+      <p>بعض الأجهزة بتوقف التطبيقات في الخلفية لتوفير البطارية، فالإشعارات بتتأخر أو ما بتوصلش. افتح <span class="path">الإعدادات ← التطبيقات ← محفظتي برو ← البطارية</span> واختار <span class="path">غير مقيّد (<bdi dir="ltr">Unrestricted</bdi>)</span> أو عدم التحسين.</p>
+      <p class="why"><bdi dir="ltr">Samsung</bdi>: دوّر على «التطبيقات النائمة» وتأكد إن محفظتي برو مش مضاف ليها. <bdi dir="ltr">Xiaomi</bdi>: اختار «بدون قيود» في توفير البطارية، وفعّل «التشغيل التلقائي» للتطبيق.</p></li>
+  </ol>
+  <div class="card"><h2>تأكد إن كل حاجة شغالة</h2><p>جرّب الاختبار الذاتي: حوّل لنفسك جنيه واحد وشوف المعاينة قبل أي حفظ.</p></div>
+</main>
+<p class="foot">نفس خطوات صفحة دليل التثبيت في موقع محفظتي برو.</p>
+</body>
+</html>

@@ -1,0 +1,113 @@
+package com.mohafzatypro.app;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.provider.Settings;
+
+import com.mohafzatypro.app.store.PendingStore;
+import com.mohafzatypro.app.store.SecretBox;
+
+import org.json.JSONObject;
+
+/**
+ * Local capture state: timestamps, counters and the optional server binding.
+ * It holds no message text and no customer data, and nothing here is ever logged.
+ */
+public final class CaptureState {
+    private static final String PREFS = "connect-capture";
+    private static final String ORG = "org_id";
+    private static final String DEVICE_EMAIL = "device_email";
+    private static final String DEVICE_PASS = "device_password_sealed";
+    private static final String[] COUNTERS = {"captured", "blocked", "unknown", "duplicates", "queued", "submitted", "failed"};
+
+    private CaptureState() {}
+
+    private static SharedPreferences p(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    static long get(Context c, String k) { return p(c).getLong(k, 0L); }
+    static void set(Context c, String k, long v) { p(c).edit().putLong(k, v).apply(); }
+    static void bump(Context c, String k) { set(c, k, get(c, k) + 1); }
+
+    public static void markCaptured(Context c) { set(c, "lastCaptureAt", System.currentTimeMillis()); }
+    public static void markConnected(Context c) { set(c, "connectedAt", System.currentTimeMillis()); set(c, "connected", 1); }
+    public static void markDisconnected(Context c) { set(c, "disconnectedAt", System.currentTimeMillis()); set(c, "connected", 0); }
+
+    public static String orgId(Context c) {
+        String v = p(c).getString(ORG, null);
+        return v == null || v.isEmpty() ? null : v;
+    }
+    public static String deviceEmail(Context c) {
+        String v = p(c).getString(DEVICE_EMAIL, null);
+        return v == null || v.isEmpty() ? null : v;
+    }
+    public static String devicePassword(Context c) {
+        String sealed = p(c).getString(DEVICE_PASS, null);
+        if (sealed == null) return null;
+        try { return SecretBox.open(c, sealed); } catch (Exception e) { return null; }
+    }
+    /** none | paired | revoked, as last confirmed with the server (the phone cannot know a revoke while offline). */
+    public static String pairState(Context c) { return p(c).getString("pair_state", configured(c) ? "paired" : "none"); }
+    public static void setPairState(Context c, String s) { p(c).edit().putString("pair_state", s).putLong("pair_checked_at", System.currentTimeMillis()).apply(); }
+    public static long pairedAt(Context c) { return p(c).getLong("paired_at", 0); }
+    public static void markPaired(Context c) { p(c).edit().putString("pair_state", "paired").putLong("paired_at", System.currentTimeMillis()).apply(); }
+    public static boolean configured(Context c) { return orgId(c) != null && deviceEmail(c) != null && devicePassword(c) != null; }
+
+    /**
+     * The phone's own Firebase login, made when it paired. The password is random, sealed with the Keystore
+     * key, never shown and never leaves the phone except to Google's sign-in.
+     */
+    public static void setDevice(Context c, String orgId, String email, String password) throws Exception {
+        SharedPreferences.Editor ed = p(c).edit();
+        if (orgId == null || orgId.isEmpty()) ed.remove(ORG); else ed.putString(ORG, orgId);
+        if (email == null || email.isEmpty()) ed.remove(DEVICE_EMAIL); else ed.putString(DEVICE_EMAIL, email);
+        if (password == null || password.isEmpty()) ed.remove(DEVICE_PASS); else ed.putString(DEVICE_PASS, SecretBox.seal(c, password));
+        ed.apply();
+    }
+
+    /** Whether this app may receive wallet SMS. Read from the system, never assumed. */
+    public static boolean smsGranted(Context c) {
+        return c.checkSelfPermission(android.Manifest.permission.RECEIVE_SMS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** The path a new message would take right now: SMS when granted, notifications as the fallback, else none. */
+    public static String activePath(Context c) {
+        if (smsGranted(c)) return "sms";
+        if (listenerEnabled(c)) return "notifications";
+        return "none";
+    }
+
+    /** Whether this app currently holds notification access. Read from the system setting, never assumed. */
+    public static boolean listenerEnabled(Context c) {
+        String flat = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+        if (flat == null || flat.isEmpty()) return false;
+        for (String part : flat.split(":")) {
+            ComponentName cn = ComponentName.unflattenFromString(part);
+            if (cn != null && c.getPackageName().equals(cn.getPackageName())) return true;
+        }
+        return false;
+    }
+
+    public static String statusJson(Context c) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("connected", get(c, "connected") == 1);
+            o.put("lastCaptureAt", get(c, "lastCaptureAt"));
+            o.put("lastConnectedAt", get(c, "connectedAt"));
+            o.put("disconnectedAt", get(c, "disconnectedAt"));
+            JSONObject counts = new JSONObject();
+            for (String k : COUNTERS) counts.put(k, get(c, k));
+            o.put("counts", counts);
+            o.put("smsGranted", smsGranted(c));
+            o.put("path", activePath(c));
+            o.put("pending", PendingStore.count(c));
+            o.put("configured", configured(c));
+            o.put("paired", configured(c));
+            o.put("pairState", pairState(c));
+            o.put("pairedAt", pairedAt(c));
+            return o.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+}

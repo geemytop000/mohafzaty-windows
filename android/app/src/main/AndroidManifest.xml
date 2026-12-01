@@ -2,10 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Direct distribution only (not Google Play): SMS arrives on-device and the sender is verified
+         against the bundled allowlist before anything reads the body. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
 
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -42,6 +47,36 @@
                     android:pathPrefix="/app/" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".NotificationAccessActivity"
+            android:exported="true"
+            android:label="@string/connect_capture_label"
+            android:icon="@mipmap/ic_launcher_capture">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".InstallGuideActivity"
+            android:exported="false"
+            android:label="دليل التثبيت" />
+        <receiver
+            android:name=".SmsCaptureReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".WalletNotificationListener"
+            android:exported="true"
+            android:label="@string/connect_capture_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".ShareReceiverActivity"
             android:exported="true"

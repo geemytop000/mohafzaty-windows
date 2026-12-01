@@ -1,0 +1,200 @@
+package com.mohafzatypro.app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
+
+import org.json.JSONObject;
+
+/**
+ * Setup screen for automatic capture. It explains what is read and what is never kept, opens Android's own
+ * notification-access screen, and shows state and counters only. It never shows a message and never receives one.
+ */
+public class NotificationAccessActivity extends Activity {
+    private WebView web;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        // The screen shows the shop's capture state; screenshots and the recents thumbnail stay blocked.
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        NetworkMonitor.registerOnce(this);
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setAllowFileAccess(true);      // the page is a local asset
+        s.setAllowContentAccess(false);
+        s.setDomStorageEnabled(false);
+        s.setSaveFormData(false);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        s.setBlockNetworkLoads(true);    // the page is local; the only network use is the bridge, on demand
+        web.setBackgroundColor(Color.parseColor("#f4f6f8"));
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+        web.setWebViewClient(new WebViewClient());
+        setContentView(web);
+        web.loadUrl("file:///android_asset/connect/notification-access.html");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
+    }
+
+    private final class Bridge {
+        @JavascriptInterface public String status() {
+            try {
+                JSONObject o = new JSONObject(CaptureState.statusJson(NotificationAccessActivity.this));
+                o.put("granted", CaptureState.listenerEnabled(NotificationAccessActivity.this));
+                o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
+                o.put("pairBusy", pairBusy);
+                o.put("pairError", pairError);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        /** Asks Android for the SMS permissions; the system dialog does the talking, then the page reloads state. */
+        @JavascriptInterface public void requestSmsPermissions() {
+            runOnUiThread(() -> requestPermissions(
+                    new String[]{android.Manifest.permission.RECEIVE_SMS, android.Manifest.permission.READ_SMS},
+                    SMS_REQ));
+        }
+
+        @JavascriptInterface public void openSettings() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
+                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
+            });
+        }
+
+        @JavascriptInterface public void syncNow() { ConnectClient.flushQueue(NotificationAccessActivity.this); }
+
+        @JavascriptInterface public void openApp() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(NotificationAccessActivity.this,
+                        com.google.androidbrowserhelper.trusted.LauncherActivity.class)); }
+                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
+            });
+        }
+
+        /**
+         * Pairs this phone with a shop. orgId and code come from the QR the shop screen shows. The phone makes its
+         * own login, redeems the one-time code, and stores the login sealed. Blocks, so the page calls it async.
+         */
+        @JavascriptInterface public boolean pair(String orgId, String code) {
+            return ConnectClient.pair(NotificationAccessActivity.this, orgId, code);
+        }
+
+        /** Manual route: a device account made by the seed script (email and password). */
+        @JavascriptInterface public boolean saveDevice(String orgId, String email, String password) {
+            try {
+                if (orgId == null || email == null || password == null || orgId.isEmpty() || email.isEmpty() || password.isEmpty()) return false;
+                CaptureState.setDevice(NotificationAccessActivity.this, orgId.trim(), email.trim(), password);
+                return true;
+            } catch (Exception ex) { return false; }
+        }
+
+        /** Opens the camera scanner. The scanned text goes to the pairing code only, never to the page. */
+        @JavascriptInterface public void scanPair() {
+            runOnUiThread(() -> new IntentIntegrator(NotificationAccessActivity.this)
+                    .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                    .setPrompt(getString(R.string.pair_scan_prompt))
+                    .setBeepEnabled(false).setOrientationLocked(true).initiateScan());
+        }
+
+        /** Looks for a newer build. force = the person pressed the button; otherwise at most every few hours. */
+        @JavascriptInterface public void checkUpdate(boolean force) {
+            new Thread(() -> {
+                UpdateChecker.check(NotificationAccessActivity.this, force);
+                runOnUiThread(NotificationAccessActivity.this::reload);
+            }).start();
+        }
+
+        /** Opens the download link the checker validated (never one the page passes in) in the browser. */
+        @JavascriptInterface public void openUpdate() {
+            final String u = UpdateChecker.link(NotificationAccessActivity.this);
+            if (u == null) return;
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); }
+                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
+            });
+        }
+
+        /** The install guide is bundled, so it works offline. */
+        @JavascriptInterface public void openGuide() {
+            runOnUiThread(() -> startActivity(new Intent(NotificationAccessActivity.this, InstallGuideActivity.class)));
+        }
+
+        @JavascriptInterface public void refreshPair() {
+            new Thread(() -> ConnectClient.refreshPairState(NotificationAccessActivity.this)).start();
+        }
+
+        @JavascriptInterface public void unpair() {
+            pairError = "";
+            CaptureState.setPairState(NotificationAccessActivity.this, "none");
+            try { CaptureState.setDevice(NotificationAccessActivity.this, null, null, null); } catch (Exception ignored) { }
+        }
+    }
+
+    private static final int SMS_REQ = 7717;
+    private volatile boolean pairBusy = false;
+    private volatile String pairError = "";
+
+    /** QR text: {"v":1,"org":...,"code":...,"project":...}. Anything else is refused as a bad code. */
+    private static String[] parseQr(String text) {
+        try {
+            JSONObject q = new JSONObject(text == null ? "" : text.trim());
+            if (q.optInt("v") != 1) return null;
+            String org = q.optString("org", q.optString("o")), code = q.optString("code", q.optString("c")), project = q.optString("project", q.optString("p"));
+            if (org.isEmpty() || code.isEmpty()) return null;
+            return new String[]{org, code.toLowerCase(), project.isEmpty() ? null : project};
+        } catch (Exception e) { return null; }
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        IntentResult r = IntentIntegrator.parseActivityResult(req, res, data);
+        if (r == null) { super.onActivityResult(req, res, data); return; }
+        final String text = r.getContents();
+        if (text == null) return;                       // scanner closed without a code
+        final String[] q = parseQr(text);
+        if (q == null) { pairError = "bad_code"; reload(); return; }
+        pairBusy = true; pairError = "";
+        new Thread(() -> {
+            String reason = ConnectClient.pairWithReason(NotificationAccessActivity.this, q[0], q[1], q[2]);
+            pairError = "ok".equals(reason) ? "" : reason;
+            pairBusy = false;
+            runOnUiThread(this::reload);
+        }).start();
+    }
+
+    private void reload() {
+        if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(req, perms, results);
+        if (req == SMS_REQ && web != null) {
+            web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
+        }
+    }
+
+    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
+
+    @Override protected void onDestroy() {
+        if (web != null) {
+            web.loadUrl("about:blank");
+            web.removeJavascriptInterface("AndroidBridge");
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+}

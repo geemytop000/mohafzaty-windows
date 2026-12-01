@@ -1,0 +1,14 @@
+# Build and tool output: never committed.
+node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+.DS_Store
+firestore-debug.log
+.firebase/
+firebase-debug.log

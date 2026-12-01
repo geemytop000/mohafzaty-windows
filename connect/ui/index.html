@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wallet Pro Connect — صندوق الوارد</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>Wallet Pro Connect</small></div></div>
+  <div class="chips">
+    <span class="chip live" id="health">المزامنة متصلة</span>
+    <span class="chip demo" id="mode">بيانات اصطناعية للتجربة</span>
+    <button class="chip out" id="logout" hidden>خروج</button>
+  </div>
+  <nav class="views">
+    <button data-view="inbox" class="on">صندوق الوارد</button>
+    <button data-view="setup">الإعداد</button>
+  </nav>
+</header>
+
+<div class="login" id="login" hidden>
+  <form class="logincard" id="loginform" autocomplete="on">
+    <h2>تسجيل الدخول لمحفظتي برو</h2>
+    <p class="muted">ادخل بحساب المالك أو المراجع. البيانات الحقيقية بتظهر بعد الدخول فقط.</p>
+    <label>البريد الإلكتروني<input id="lemail" type="email" dir="ltr" autocomplete="username" required></label>
+    <label>كلمة المرور<input id="lpass" type="password" dir="ltr" autocomplete="current-password" required></label>
+    <p class="loginerr" id="loginerr" role="alert"></p>
+    <div class="actions"><button class="primary" id="loginbtn" type="submit">دخول</button><button class="ghost" id="demobtn" type="button">عرض بيانات اصطناعية للتجربة</button></div>
+    <p class="hint">كلمة المرور بتروح لخدمة تسجيل الدخول من Google مباشرة ومش بتتخزن في الصفحة.</p>
+  </form>
+</div>
+<main>
+  <section id="view-inbox" class="view on">
+    <aside class="listpane">
+      <div class="tabs" id="tabs">
+        <button data-tab="review" class="on">للمراجعة <b id="c-review">0</b></button>
+        <button data-tab="conflict">تعارض <b id="c-conflict">0</b></button>
+        <button data-tab="all">الكل <b id="c-all">0</b></button>
+        <button data-tab="auto">محفوظ تلقائيًا <b id="c-auto">0</b></button>
+      </div>
+      <ul id="rows" class="rows"></ul>
+      <p class="hint">الترتيب بالأحدث. كل صف هو رسالة واحدة قُرئت على الهاتف.</p>
+    </aside>
+    <section id="detail" class="detailpane"></section>
+  </section>
+
+  <section id="view-setup" class="view">
+    <div class="setup">
+      <h1>الإعداد في أربع خطوات</h1>
+      <ol class="steps">
+        <li class="done"><span class="n">1</span><div><strong>المحل</strong><p>اسم المحل ونشاطه. لا يُطلب أي رقم سري.</p></div><span class="state">تم</span></li>
+        <li class="done"><span class="n">2</span><div><strong>تأكيد المالك</strong><p>رقم الهاتف المسجل، ثم رمز تحقق. لا تُخزَّن كلمة مرور.</p></div><span class="state">تم</span></li>
+        <li class="cur"><span class="n">3</span><div><strong>ربط الهاتف</strong><p>رمز <span dir="ltr">QR</span> من حساب المالك، صلاحية قصيرة واستخدام واحد، مفتاح الجهاز في Keystore.</p></div><span class="state">التالي</span></li>
+        <li><span class="n">4</span><div><strong>اختبار ذاتي</strong><p>حوّل لنفسك 1 جنيه، وشاهد المعاينة قبل حفظ أي شيء.</p></div><span class="state">—</span></li>
+      </ol>
+
+      <div class="selftest">
+        <h2>الاختبار الذاتي</h2>
+        <p class="muted">أرسل تحويلًا حقيقيًا بقيمة 1 جنيه إلى رقمك. سنعرض ما سنسجله، ولن نحفظ شيئًا قبل موافقتك.</p>
+        <div class="st-card">
+          <div class="st-row"><span>المزود</span><b>فودافون كاش</b></div>
+          <div class="st-row"><span>النوع</span><b>استلام</b></div>
+          <div class="st-row"><span>المبلغ</span><b><span dir="ltr">1.00</span> جنيه</b></div>
+          <div class="st-row"><span>المرجع</span><b class="masked" dir="ltr">•••• 4471</b></div>
+          <div class="st-row"><span>الثقة</span><b class="ok">عالية <span dir="ltr">96</span></b></div>
+        </div>
+        <div class="st-actions"><button class="primary">احفظ هذا كنموذج للمحل</button><button class="ghost">لم يصل شيء بعد</button></div>
+      </div>
+
+      <div class="autosave" id="autosave-card">
+        <h2 id="as-title">الحفظ التلقائي للرسائل</h2>
+        <div id="as-body" class="as-body"><p class="muted">يُعرض الإعداد من الخادم بعد تسجيل الدخول.</p></div>
+      </div>
+
+      <div class="pair" id="pair-card">
+        <h2>ربط جهاز بالـ<span dir="ltr">QR</span></h2>
+        <p class="muted">افتح الشاشة دي على كمبيوتر المحل، وامسح الكود من التطبيق على التليفون. الكود بيشتغل مرة واحدة، وصلاحيته عشر دقايق، وتقدر تلغيه أو تفصل أي جهاز من هنا في أي وقت.</p>
+        <div class="pairgrid">
+          <div class="qrbox" id="qrbox"><div class="qrhint">اضغط «اعرض كود ربط» لعرض الكود هنا</div></div>
+          <div class="pairstate">
+            <div class="pstate" id="pstate">لا يوجد كود نشط</div>
+            <p class="muted" id="pcount"></p>
+            <div class="pactions">
+              <button class="primary" id="pairgen">اعرض كود ربط</button>
+            </div>
+            <details class="pairmanual"><summary>مش قادر تمسح؟ اكتب الكود على التليفون يدويًا</summary><div class="pairmanual-body muted" id="pairmanualbody">اعرض كود ربط الأول، وهيظهر هنا رقم المتجر والكود للكتابة اليدوية.</div></details>
+            <p class="hint">الكود بيوصل لجهاز واحد بس. لو ظهر عندك جهاز مش عارفه، افصله فورًا.</p>
+          </div>
+        </div>
+        <h3 class="devhead">الأجهزة المربوطة</h3>
+        <ul class="devices" id="devicelist"><li class="muted">لا يوجد جهاز مربوط بعد.</li></ul>
+      </div>
+
+      <div class="privacy">
+        <h2>ماذا نقرأ وماذا لا نحفظ</h2>
+        <div class="pgrid">
+          <div><h3>نحفظ</h3><ul><li>المزود والنوع والاتجاه</li><li>المبلغ والرسوم</li><li>وقت العملية</li><li>آخر 4 أرقام، وبصمة مرجعية مملّحة</li></ul></div>
+          <div><h3>لا نحفظ ولا نرسل</h3><ul><li>نص الرسالة</li><li>الرصيد كرقم</li><li>أي شيء إلى تحليلات أو إعلانات</li><li>أي بيانات لعملاء محل آخر</li></ul></div>
+          <div><h3>يراه المالك والمراجع فقط</h3><ul><li>اسم المرسل</li><li>رقم الهاتف كاملًا</li><li>الرقم المرجعي</li></ul></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">نص الرسالة الكامل لا يُحفظ ولا يُرسل ولا يظهر في هذه الشاشة. البيانات هنا اصطناعية بالكامل.</footer>
+<script src="vendor/qrcode.js"></script>
+<script src="data.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+<script type="module" src="web-live.mjs"></script>
+</body>
+</html>

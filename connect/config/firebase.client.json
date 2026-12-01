@@ -1,0 +1,8 @@
+{
+  "_note": "Firebase web config for Mohafzaty Pro Connect. These values identify the project and are NOT secrets; access is enforced by Firestore rules.",
+  "projectId": "mohafzaty-pro",
+  "apiKey": "AIzaSyA_xykqiWRF59_U04xuI59j5r2X0HQ_byU",
+  "authDomain": "mohafzaty-pro.firebaseapp.com",
+  "appId": "1:469347003444:web:6f966d6e1abf6463782e61",
+  "region": "europe-west1"
+}

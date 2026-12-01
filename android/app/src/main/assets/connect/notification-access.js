@@ -15,7 +15,7 @@
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   // The built-in sample is invented; the verdict is a code, never a message.
   function selfTestText(v) {
-    if (!v) return 'لسه بيتجرّب…';
+    if (!v) return 'لسه ما اتجرّبش · دوس «جرّب القارئ»';
     var ok = v.indexOf('ok:') === 0;
     return (ok ? 'نجح' : 'فشل') + ' · <span dir="ltr">' + esc(v.slice(ok ? 3 : 5)) + '</span>';
   }
@@ -126,6 +126,13 @@
     if (s && s.sync && s.sync.running && n < 40) setTimeout(function () { pollSync(n + 1); }, 700);
   }
   el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(function () { pollSync(0); }, 300); } };
+  el('selftest').onclick = function () {
+    if (!bridge) return;
+    try { bridge.runSelfTest(); } catch (e) {}
+    el('selftest').disabled = true;
+    setTimeout(load, 1500); setTimeout(load, 6000);
+    setTimeout(function () { el('selftest').disabled = false; load(); }, 13000);
+  };
   el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
     if (!bridge) { el('cfgstate').textContent = 'المعاينة بدون جهاز: الربط بيتحفظ على التليفون فقط.'; return; }
@@ -148,7 +155,7 @@
     setTimeout(load, 400);
   };
   load();
-  if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); bridge.runSelfTest(); } catch (e) {} setTimeout(load, 2500); setTimeout(load, 6000); setTimeout(load, 13000); }
+  if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); } catch (e) {} setTimeout(load, 2500); }
   // Opening the screen again checks for a new build too (at most every 10 minutes), so the update card is already there.
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); if (bridge) { try { bridge.checkUpdate(false); bridge.runSelfTest(); } catch (e) {} } } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); if (bridge) { try { bridge.checkUpdate(false); } catch (e) {} } } });
 })();

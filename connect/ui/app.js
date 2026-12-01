@@ -107,7 +107,7 @@ function renderDetail() {
     <div class="sub">${PROVIDERS[s.provider] || s.provider} · ${KINDS[s.kind] || s.kind} · ${DIRS[s.direction] || s.direction}</div></div>
     <div class="spacer"><span class="pill ${s.confidenceBand}">الثقة ${num(s.confidence)}</span><span class="pill ${it.status}">${STATUS[it.status]}</span></div>`;
   detailEl.appendChild(head);
-  if (unparsed(it)) detailEl.appendChild(el('div', 'note', 'رسالة مالية وصلت من مصدر معروف، لكن القارئ ما قدرش يكمل التحليل ( قالب جديد، أو مبلغ ناقص). مفيش مبلغ ولا نص رسالة محفوظ. اكتب المعاملة بإيدك أو تجاهلها.'));
+  if (unparsed(it)) detailEl.appendChild(el('div', 'note', 'رسالة مالية وصلت من مصدر معروف، لكن القارئ ما قدرش يكمل التحليل (قالب جديد، أو مبلغ ناقص). مفيش مبلغ ولا نص رسالة محفوظ. اكتب المعاملة بإيدك أو تجاهلها.'));
   else if (it.autoCommitted) detailEl.appendChild(el('div', 'note auto', 'حُفظ تلقائيًا حسب إعداد المحل، بلا مراجعة يدوية. تقدر تراجعه وتلغيه في أي وقت، والإلغاء بيتسجل باسمك في سجل التدقيق.'));
   else if (it.autoGate && it.autoGate !== 'setting_disabled') detailEl.appendChild(el('div', 'note', 'لم يُحفظ تلقائيًا: ' + (AUTO_GATES[it.autoGate] || it.autoGate) + '. راجعه كالمعتاد.'));
 

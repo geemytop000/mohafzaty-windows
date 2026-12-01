@@ -78,5 +78,5 @@ test('rate limit and static path traversal', async () => {
   const s = await boot({ rateLimit: { max: 3, windowMs: 60000 } });
   const codes = []; for (let i = 0; i < 5; i++) codes.push((await s.call('/api/stats', { token: tok() })).status);
   assert.ok(codes.includes(429)); s.close();
-  const s2 = await boot(); assert.equal((await s2.call('/..%2fserver%2fapp.js')).status, 404); assert.equal((await s2.call('/')).status, 200); s2.close();
+  const s2 = await boot(); assert.equal((await s2.call('/..%2fserver%2fapp.js')).status, 404); const root = await s2.call('/'); assert.equal(root.status, 200); assert.match(root.text, /^<!doctype html>/i); assert.match(root.headers['content-type'], /text\/html/); assert.match((await s2.call('/admin.js')).text, /^'use strict'/); s2.close();
 });

@@ -10,3 +10,9 @@ table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}th,td{pa
 input,select{background:#0b1220;color:var(--fg);border:1px solid #334155;border-radius:8px;padding:8px;min-height:40px}
 .err{color:var(--bad)}.mut{color:var(--mut)}.pill{border-radius:99px;padding:1px 8px;font-size:12px;background:#334155}.Unknown{color:var(--mut)}
 a:focus,button:focus,input:focus{outline:2px solid var(--acc)}
+button:disabled{opacity:.4;cursor:not-allowed}
+.card b{overflow-wrap:anywhere}
+@media(max-width:640px){
+ table th:nth-child(n+2):nth-child(-n+6),table td:nth-child(n+2):nth-child(-n+6){display:none}
+ main{padding:12px}.card b{font-size:20px}
+}

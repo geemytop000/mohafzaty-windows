@@ -25,7 +25,7 @@ function createApp({ verifier, store, rateLimit = { max: 120, windowMs: 60000 },
   }
   const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
     res.writeHead(code, Object.assign({ 'Content-Type': type }, SEC_HEADERS, extra));
-    res.end(typeof body === 'string' ? body : JSON.stringify(body));
+    res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
   };
   const reqId = () => require('crypto').randomUUID();
 

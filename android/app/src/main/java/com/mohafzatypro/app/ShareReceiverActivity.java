@@ -75,7 +75,7 @@ public class ShareReceiverActivity extends Activity {
                 boolean added = PendingStore.appendIfNew(ShareReceiverActivity.this, key, summaryJson, privateJson);
                 if (added) {
                     com.mohafzatypro.app.store.ReviewStore.add(ShareReceiverActivity.this, key, summaryJson, privateJson);
-                    ConnectClient.flushQueue(ShareReceiverActivity.this);
+                    ConnectClient.syncSoon(ShareReceiverActivity.this);
                 }
                 if (!added) {
                     runOnUiThread(() -> { toast(getString(R.string.connect_duplicate)); finish(); });

@@ -271,3 +271,101 @@ test('minimal summary (no reference or counterparty hash) and a partial private 
   const s = { provider: 'vodafone_cash', kind: 'receive', direction: 'in', amountMinor: 100, currency: 'EGP', confidence: 95, confidenceBand: 'high', receivedAt: new Date().toISOString(), scamFlags: [] };
   await assertSucceeds((await submit('u-dev', hex(90), { priv: { counterpartyName: 'x' } }, s)).run());
 });
+
+// ---- The phone (ConnectClient.java) talks to Firestore over REST, not the web SDK. This test builds the same
+// REST commit bodies the Java code builds (same value encoding, same updateTransforms, same preconditions) and
+// sends them to the emulator with a device identity, so the rules judge exactly what the phone sends.
+const crypto = require('crypto');
+const { summaryKey } = require('../src/key');
+const restVal = v => {
+  if (v === null) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(restVal) } };
+  return { mapValue: { fields: restFields(v) } };
+};
+const restFields = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, restVal(v)]));
+const NAME = p => `projects/demo-mohafzaty/databases/(default)/documents/${p}`;
+const restWrite = (p, data, exists, ...serverTime) => {
+  const w = { update: { name: NAME(p), fields: restFields(data) }, currentDocument: { exists } };
+  if (serverTime.length) w.updateTransforms = serverTime.map(f => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' }));
+  return w;
+};
+const jwt = uid => { const b = o => Buffer.from(JSON.stringify(o)).toString('base64url'); return `${b({ alg: 'none', typ: 'JWT' })}.${b({ user_id: uid, sub: uid, aud: 'demo-mohafzaty', iss: 'https://securetoken.google.com/demo-mohafzaty', firebase: { sign_in_provider: 'password' } })}.`; };
+async function restCommit(uid, writes) {
+  const r = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-mohafzaty/databases/(default)/documents:commit`,
+    { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + jwt(uid) }, body: JSON.stringify({ writes }) });
+  return r.status;
+}
+async function restGet(uid, p) {
+  const r = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/${NAME(p)}`, { headers: { authorization: 'Bearer ' + jwt(uid) } });
+  return r.status;
+}
+// mirrors ConnectClient.send for a record with no ref conflict and auto-save off
+function javaSend(uid, docKey, summary, priv) {
+  const now = Date.now(), base = `orgs/${ORG}`, exp = new Date(now + 30 * 86400000 - 10 * 60000);
+  const hasPrivate = Object.values(priv).some(v => v != null && v !== '');
+  const ref = summary.refHash ? summary.refHash + '_' + summary.kind : null;
+  const item = { orgId: ORG, deviceUid: uid, version: 1, status: 'Pending Review', conflict: null, matchedOpId: null, duplicateOf: null, duplicates: [],
+    decisions: [], autoCommitted: false, autoGate: 'review', autoPolicyVersion: null, idemKey: docKey, summary, hasPrivate,
+    privateErasedAt: null, receivedAtMs: now, expiresAt: exp };
+  const w = [restWrite(`${base}/items/${docKey}`, item, false, 'createdAt')];
+  if (hasPrivate) w.push(restWrite(`${base}/items/${docKey}/private/block`,
+    { counterpartyName: priv.counterpartyName ?? null, counterpartyPhone: priv.counterpartyPhone ?? null, walletPhone: priv.walletPhone ?? null, reference: priv.reference ?? null }, false));
+  w.push(restWrite(`${base}/expiry/${docKey}`, { expiresAt: exp, hasPrivate, refKey: ref }, false));
+  w.push(restWrite(`${base}/audit/${docKey}_1`, { uid, orgId: ORG, action: 'submit', id: docKey, status: 'Pending Review', gate: 'review', ruleId: summary.ruleId ?? null, policyVersion: null }, false, 'at'));
+  if (ref) w.push(restWrite(`${base}/refs/${ref}`, { itemId: docKey, expiresAt: exp }, false));
+  return w;
+}
+const docIdOf = key => /^[0-9a-f]{64}$/.test(key) ? key : crypto.createHash('sha256').update(key).digest('hex');
+
+test('phone REST submit: the real 32-character capture key is stored under its SHA-256 id and accepted; the raw key is refused', async () => {
+  await seed();
+  const s = sum({ refHash: 'rr'.padEnd(32, '0') });
+  const key32 = summaryKey(s, 'device-salt');
+  assert.equal(key32.length, 32);                                  // the engine's key is 32 hex: not a valid document id
+  const priv = { counterpartyName: 'Test User', counterpartyPhone: '01000000001', walletPhone: null, reference: '123' };
+  assert.equal(await restCommit('u-dev', javaSend('u-dev', key32, s, priv)), 403);   // what 1.1.1 would have sent: refused by the rules
+  const id = docIdOf(key32);
+  assert.match(id, /^[0-9a-f]{64}$/);
+  assert.equal(await restCommit('u-dev', javaSend('u-dev', id, s, priv)), 200);       // what the fixed phone sends
+  assert.equal(await restCommit('u-dev', javaSend('u-dev', id, s, priv)), 403);       // same record again: the rules see an update and refuse; the phone then reads its own record (below) and treats it as stored
+  assert.equal(await restGet('u-dev', `orgs/${ORG}/items/${id}`), 200);                // a device can read its own record, so the phone can tell "already stored" from a real refusal
+  assert.equal(await restGet('u-dev2', `orgs/${ORG}/items/${id}`), 403);               // and cannot read anyone else's
+  assert.equal(docIdOf(key32), id);                                                   // deterministic: same message from any path is one record
+  await assertSucceeds(getDoc(doc(as('u-owner'), `orgs/${ORG}/items/${id}`)));        // it is in the owner's inbox
+  // confirm on the phone, REST-shaped like ConnectClient.confirmOnServer (updateMask + audit in one commit)
+  const confirm = uid => [{ update: { name: NAME(`orgs/${ORG}/items/${id}`), fields: restFields({ status: 'Reviewed', version: 2,
+      decisions: [{ by: uid, from: 'Pending Review', to: 'Reviewed', at: Date.now(), note: 'phone-confirm', reasonCode: null }] }) },
+      updateMask: { fieldPaths: ['status', 'version', 'decisions'] }, currentDocument: { exists: true } },
+    restWrite(`orgs/${ORG}/audit/${id}_2`, { uid, orgId: ORG, action: 'decide', id, status: 'Reviewed', to: 'Reviewed' }, false, 'at')];
+  assert.equal(await restCommit('u-dev2', confirm('u-dev2')), 403);                  // another phone cannot confirm it
+  assert.equal(await restCommit('u-dev', confirm('u-dev')), 200);                    // its own phone can
+});
+
+test('phone code: documents use docId(), confirm waits for the record to be on the server', () => {
+  const J = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/java/com/mohafzatypro/app/ConnectClient.java'), 'utf8');
+  assert.match(J, /static String docId\(String key\)/);
+  assert.match(J, /key = docId\(entry\.optString\("key"\)\)/);
+  assert.match(J, /key = docId\(key\);\s*\n\s*if \(key == null\) return -1;/);
+  assert.match(J, /alreadyStored\(c, entry\.optString\("key"\)\)/);
+  assert.match(J, /"sent"\.equals\(rec\.optString\("send"\)\)/);
+  assert.doesNotMatch(J, /matches\("\[0-9a-f\]\{64\}"\)\) return new JSONObject\(\)\.put\("status", 400\)/);
+});
+
+test('auto-sync is wired: debounced after capture, periodic job, manual button kept', async () => {
+  const fs = require('node:fs');
+  const dir = require('node:path').join(__dirname, '..', '..', 'android', 'app', 'src', 'main');
+  const J = fs.readFileSync(dir + '/java/com/mohafzatypro/app/ConnectClient.java', 'utf8');
+  const S = fs.readFileSync(dir + '/java/com/mohafzatypro/app/CaptureSink.java', 'utf8');
+  const M = fs.readFileSync(dir + '/AndroidManifest.xml', 'utf8');
+  assert.match(J, /DEBOUNCE_MS/);
+  assert.match(J, /public static void syncSoon/);
+  assert.match(S, /ConnectClient\.syncSoon\(context\)/);
+  assert.match(M, /\.SyncJobService/);
+  assert.match(M, /BIND_JOB_SERVICE/);
+  assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/SyncJobService.java', 'utf8'), /setPeriodic/);
+  assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/ReviewActivity.java', 'utf8'), /ConnectClient\.syncNow/);
+});

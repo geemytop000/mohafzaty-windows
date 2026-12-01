@@ -11,6 +11,7 @@
          installer. Android refuses any APK not signed with the same key as the installed app. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -71,6 +72,10 @@
             android:name=".InstallGuideActivity"
             android:exported="false"
             android:label="دليل التثبيت" />
+        <service
+            android:name=".SyncJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver
             android:name=".InstallApkReceiver"
             android:exported="false" />

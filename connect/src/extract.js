@@ -63,7 +63,7 @@ function labeledPhone(text, labels) {
 const WALLET_LABELS = [/محفظتك/, /محفظة/, /wallet/i];
 const COUNTERPARTY_LABELS = [/من\s+رقم/, /الى\s+رقم/, /إلى\s+رقم/, /لرقم/, /من\s+محفظة/, /\bfrom\s/i, /\bto\s/i];
 
-const REF = /(?:رقم\s+العملية|رقم\s+المرجع|المرجع|reference|ref|transaction\s*(?:id|no|number)?|رقم\s+التحويل)[\s:：.\-]*([0-9]{4,20})/i;
+const REF = /(?:رقم\s+العملية|رقم\s+المرجع|المرجع|reference|ref|transaction\s*(?:id|no|number)?|رقم\s+التحويل)[\s:：.\-]*([0-9]{2,20})/i;
 function refNumber(text) { const m = text.match(REF); return m ? m[1] : null; }
 
 const BALANCE_LABEL = /(?:رصيد|balance)/gi;

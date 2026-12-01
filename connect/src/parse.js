@@ -59,10 +59,10 @@ function templateParse(t, pack, { receivedAt, orgSalt }) {
 function tolerantParse(t, pack, { receivedAt, orgSalt, sender }) {
   const mask = X.promoMask(t);
   const verb = X.verbs(t)[0] || null;
-  let amountMinor = null;
+  let amountMinor = null, amountFromVerb = false;
   if (verb) {
     const seg = t.slice(verb.end, verb.end + 70);
-    for (const a of X.amounts(seg)) if (!X.masked(verb.end + a.start, mask)) { amountMinor = a.minor; break; }
+    for (const a of X.amounts(seg)) if (!X.masked(verb.end + a.start, mask)) { amountMinor = a.minor; amountFromVerb = true; break; }
   }
   if (!amountMinor) {
     const cands = X.amounts(t).filter(a => !X.masked(a.start, mask));
@@ -79,7 +79,8 @@ function tolerantParse(t, pack, { receivedAt, orgSalt, sender }) {
   const wallet = X.labeledPhone(t, X.WALLET_LABELS);
   // Two independent signals before we call it a transaction; one alone is a guess.
   const signals = [!!provider, !!verb, !!ref, balance !== null, !!counterparty || !!wallet, !!occurredAt].filter(Boolean).length;
-  if (signals < 2) return { status: 'unknown', reason: 'weak_signals' };
+  // An amount that sits right after a money verb is itself strong evidence; anything weaker needs a second signal.
+  if (signals < 2 && !(verb && amountFromVerb)) return { status: 'unknown', reason: 'weak_signals' };
   const kind = verb ? verb.kind : 'unknown';
   const direction = verb ? verb.direction : 'none';
   let conf = 45 + (provider ? 15 : 0) + (verb ? 10 : 0) + (ref ? 10 : 0) + (occurredAt ? 10 : 0) + (counterparty || wallet ? 5 : 0) + (balance !== null ? 5 : 0);

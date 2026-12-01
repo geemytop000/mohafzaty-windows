@@ -1,16 +1,20 @@
 {
   "schema": 1,
-  "versionCode": 3,
-  "versionName": "1.1.1",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.1.1.apk",
-  "sha256": "e08af0491d70641daa627b768082f1ed09ca7615cadcee65bdbd51575bf443a4",
-  "sizeBytes": 2491991,
-  "publishedAt": "2026-12-01T06:10:00Z",
+  "versionCode": 4,
+  "versionName": "1.2.0",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.2.0.apk",
+  "sha256": "0f984611e87149ed73ddea20f15852dbd5f3bf044eeaedb8b4c3f733217ab3c1",
+  "sizeBytes": 2493031,
+  "publishedAt": "2026-12-01T06:17:37Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
       "ar": "زرار الإنبوكس بيفتح إنبوكس المحل\nمزامنة حقيقية بتقولك السبب لو فيه مشكلة\nتحديث تلقائي من جوه التطبيق مع بيان بالجديد",
       "en": "The inbox button opens the shop inbox\nReal sync, with the reason when something fails\nIn-app auto-update with what's new"
+    },
+    "4": {
+      "ar": "إصلاح رسالة «السيرفر رفض شكل السجل»\nمزامنة تلقائية بعد كل رسالة وكل ٣٠ دقيقة في الخلفية\nإصلاح فتح تطبيق المحفظة وتطبيق الاستقبال مكان بعض",
+      "en": "Fixed \"server rejected the record shape\"\nAutomatic sync after each message and every 30 minutes in the background\nFixed the wallet app and the capture app opening each other"
     }
   }
 }

@@ -1742,7 +1742,7 @@ async function addWalletModal() {
   state.settings.wallets = ws;
   if (!state.settings.activeWalletId) state.settings.activeWalletId = wid;
   syncTotalPhoneOpening();
-  await persist('settings');
+  if (await persist('settings')) markOnboarding('wallet');
   audit('wallet-add', 'إضافة رقم محفظة: ' + r.phone + ' — ' + r.label);
   toast('تمت إضافة رقم المحفظة بنجاح ✓');
   render();
@@ -1944,7 +1944,10 @@ async function addMainTxn() {
   if (!(await persist('txns'))) { state.txns = prev; state.err = 'تعذر حفظ البيانات، حاول مرة أخرى.'; return render(); }
 
   if (cloudUser && lsGet('mohafzaty-new-account:' + cloudUser.uid)) {
-    trackAuthEvent('first_transaction', 'first-txn:' + cloudUser.uid);
+    if (!lsGet('mohafzaty-first-operation:' + cloudUser.uid)) {
+      lsSet('mohafzaty-first-operation:' + cloudUser.uid, '1');
+      trackAuthEvent('first_transaction', 'first-txn:' + cloudUser.uid);
+    }
   }
   audit('add', typeLabel(recs[0].type) + ' ' + fmt(amt) + ' — ' + name + ' — ' + recs[0].id);
   state.draftMain = { date: d.date, type: 'سحب', secDir: 'w', name: S().people[0], amount: '', notes: '', walletId: '', ref: '' };
@@ -2111,6 +2114,7 @@ async function saveOpening() {
   const nd = parseFloat(state.draftOpening.drawer) || 0, np = parseFloat(state.draftOpening.phone) || 0;
   state.opening = { drawer: nd, phone: np };
   if (!(await persist('opening'))) { state.opening = old; return toast('تعذر الحفظ'); }
+  markOnboarding('opening');
   audit('opening', 'الدرج ' + fmt(old.drawer) + '→' + fmt(nd) + ' | التلفون ' + fmt(old.phone) + '→' + fmt(np));
   toast('تم حفظ الرصيد الافتتاحي'); render(); autoExport();
 }
@@ -2142,6 +2146,7 @@ async function saveSettings() {
     limitIn: vals.li, limitOut: vals.lo, lowCash: vals.lc, transactionLabelStyle: d.transactionLabelStyle === 'classic' || d.transactionLabelStyle === 'custom' ? d.transactionLabelStyle : 'merchant', lockOnOpen: !!d.lockOnOpen, showCapitalToCashier: !!d.showCapitalToCashier
   });
   if (!(await persist('settings'))) { state.settings = old; return toast('تعذر الحفظ'); }
+  if (d.shopName.trim()) markOnboarding('shop');
   document.title = 'محفظتي برو';
   audit('settings', 'عمولة السحب ' + vals.wr + '% | الإيداع ' + vals.dr + '% | حد أدنى ' + vals.mc);
   toast('تم حفظ الإعدادات (العمولات الجديدة تُطبّق على العمليات القادمة فقط)');
@@ -2646,7 +2651,7 @@ function headerHtml() {
     '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">' + tenantChip + userChip + acctChip + darkToggleChip + '</div></div></div>';
 }
 function bannersHtml() {
-  let h = '';
+  let h = onboardingBanner();
   if (cloudUser && !cloudUser.emailVerified) h += '<div class="banner noprint" style="background:#FFF3CD;border-color:#FFEEBA;color:#856404"><span>✉️ فعّل بريدك الإلكتروني (بعتنا لك رابط) عشان تقدر تستعيد حسابك لو نسيت كلمة المرور.</span><button class="btn-save" data-act="acct">حسابي</button></div>';
   const days = (Date.now() - (S().lastBackup || 0)) / 86400000;
   if (state.txns.length && days > 7)
@@ -3483,6 +3488,7 @@ async function handleClick(e) {
     case 'custOpen': state.filters = { type: '', search: el.dataset.name, from: '', to: '', showVoided: false, limit: 50 }; return goTab('ops');
     case 'saveSettings': return saveSettings();
     case 'saveOpening': return saveOpening();
+    case 'skipOnboardingWallet': markOnboarding('wallet'); return render();
     case 'adjflow': state.draftAdjust.flow = v; return render();
     case 'adjtarget': state.draftAdjust.target = v; return render();
     case 'adjSave': return addAdjustTxn();
@@ -3786,9 +3792,46 @@ function trackVerifiedUser(user) {
     trackAuthEvent('email_verified', 'verified:' + user.uid);
   }
 }
+function onboardingKey() {
+  const user = cloudUser;
+  if (!user || !user.emailVerified || !lsGet('mohafzaty-new-account:' + user.uid)) return null;
+  return 'mohafzaty-onboarding:' + user.uid + ':' + PROFILE;
+}
+function onboardingSteps(key) {
+  try { return JSON.parse(lsGet(key)) || {}; } catch (e) { return {}; }
+}
+function markOnboarding(step) {
+  const key = onboardingKey();
+  if (!key) return;
+  const progress = onboardingSteps(key);
+  const completed = progress.shop && progress.wallet && progress.opening;
+  progress[step] = true;
+  lsSet(key, JSON.stringify(progress));
+  if (!completed && progress.shop && progress.wallet && progress.opening) {
+    trackAuthEvent('onboarding_complete', 'onboarding-complete:' + cloudUser.uid);
+  }
+}
+function onboardingBanner() {
+  const key = onboardingKey();
+  if (!key || PROFILE !== 'main') return '';
+  const progress = onboardingSteps(key);
+  const steps = [
+    ['shop', 'أدخل اسم المحل واحفظ الإعدادات.'],
+    ['wallet', 'أضف محفظة أو تخطّ الخطوة إن لم تستخدم محافظ.'],
+    ['opening', 'أدخل رصيدك الافتتاحي واحفظه.']
+  ];
+  const next = steps.findIndex(pair => !progress[pair[0]]);
+  if (next === -1) return '';
+  trackAuthEvent('onboarding_start', 'onboarding-start:' + cloudUser.uid);
+  const skip = next === 1 ? ' <button class="btn-save" data-act="skipOnboardingWallet">تخطّ إضافة محفظة</button>' : '';
+  return '<div class="banner noprint"><span>إعداد دفتر المحل · ' +
+    (steps.length - steps.filter(pair => !progress[pair[0]]).length) + ' من 3 · ' + steps[next][1] +
+    '</span><button class="btn-save" data-act="tab" data-tab="set">فتح الإعدادات</button>' + skip + '</div>';
+}
+let registrationOpened = false;
 function showAuthForm(mode, note) {
   const reg = mode === 'register';
-  if (reg) trackAuthEvent('registration_start');
+  if (reg && !registrationOpened) { registrationOpened = true; trackAuthEvent('registration_start'); }
   const o = authOverlay(
     '<div style="text-align:center;font-size:34px">💼</div>' +
     '<h2 style="text-align:center;margin:4px 0 2px">محفظتي برو</h2>' +

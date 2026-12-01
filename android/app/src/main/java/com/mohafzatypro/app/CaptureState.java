@@ -51,8 +51,9 @@ public final class CaptureState {
     }
 
     public static void markCaptured(Context c) { set(c, "lastCaptureAt", System.currentTimeMillis()); }
-    public static void markConnected(Context c) { set(c, "connectedAt", System.currentTimeMillis()); set(c, "connected", 1); }
-    public static void markDisconnected(Context c) { set(c, "disconnectedAt", System.currentTimeMillis()); set(c, "connected", 0); }
+    private static volatile Boolean listenerConnected;
+    public static void markConnected(Context c) { listenerConnected = true; set(c, "connectedAt", System.currentTimeMillis()); set(c, "connected", 1); }
+    public static void markDisconnected(Context c) { listenerConnected = false; set(c, "disconnectedAt", System.currentTimeMillis()); set(c, "connected", 0); }
 
     public static String orgId(Context c) {
         String v = p(c).getString(ORG, null);
@@ -113,7 +114,7 @@ public final class CaptureState {
     public static String statusJson(Context c) {
         try {
             JSONObject o = new JSONObject();
-            o.put("connected", get(c, "connected") == 1);
+            o.put("connected", listenerConnected == null ? JSONObject.NULL : listenerConnected);
             o.put("lastCaptureAt", get(c, "lastCaptureAt"));
             o.put("lastConnectedAt", get(c, "connectedAt"));
             o.put("disconnectedAt", get(c, "disconnectedAt"));

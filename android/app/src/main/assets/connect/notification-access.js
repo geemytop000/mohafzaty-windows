@@ -36,7 +36,8 @@
     var pathText = s.path === 'sms' ? 'الرسائل القصيرة' : s.path === 'notifications' ? 'الإشعارات' : 'مفيش: الاستقبال واقف';
     rows += row('مسار الاستقبال', pathText, s.path === 'none' ? 'bad' : 'ok');
     rows += row('الوصول للإشعارات', s.granted ? 'ممنوح' : 'غير ممنوح', s.granted ? 'ok' : 'bad');
-    rows += row('الخدمة', s.connected ? 'شغالة' : (s.granted ? 'متوقفة مؤقتًا' : 'مش شغالة'), s.connected ? 'ok' : 'warn');
+    rows += row('خدمة الإشعارات', s.connected === true ? 'متصلة' : s.connected === false ? 'مش متصلة' : 'الحالة مش معروفة', s.connected === true ? 'ok' : 'warn');
+    rows += row('مزامنة الخلفية', s.backgroundScheduled === true ? 'مجدولة' : s.backgroundScheduled === false ? 'مش مجدولة' : 'الحالة مش معروفة');
     rows += row('آخر استقبال', when(s.lastCaptureAt));
     rows += row('آخر انقطاع', s.disconnectedAt ? when(s.disconnectedAt) : 'مفيش انقطاع مسجل', s.disconnectedAt ? 'warn' : '');
     rows += row('سجلات استُقبلت', String(s.counts.captured));
@@ -56,10 +57,10 @@
     battery.hidden = !bridge || s.batteryExempt !== false;
     if (bridge) {
       var summary = !s.smsGranted && !s.granted ? 'فعّل صلاحية الرسائل أو الوصول للإشعارات'
-        : !s.smsGranted && !s.connected ? 'خدمة استقبال الإشعارات مش متصلة'
+        : !s.smsGranted && s.connected === false ? 'خدمة استقبال الإشعارات مش متصلة'
         : sy.reason ? 'في مشكلة في المزامنة'
         : s.pending ? 'في معاملات مستنية المزامنة'
-        : s.lastCaptureAt && sy.lastSuccessAt ? 'في استقبال ومزامنة مسجلين'
+        : (s.smsGranted || s.connected === true) && s.lastCaptureAt && sy.lastSuccessAt ? 'في استقبال ومزامنة مسجلين'
         : 'حالة الاستقبال مش مؤكدة لسه';
       health.textContent = summary + ' · آخر مزامنة ناجحة: ' + when(sy.lastSuccessAt)
         + (s.batteryExempt === false ? ' · اسمح للتطبيق يشتغل في الخلفية' : '');

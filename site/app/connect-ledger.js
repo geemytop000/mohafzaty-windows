@@ -1,0 +1,91 @@
+/* Wallet <- Connect bridge, posting engine (pure logic, no DOM, no network).
+   Turns a Connect item (masked summary only) into a ledger post or a held "needs review" entry.
+   Rules (decided by the owner):
+   - Money received (direction "in") posts as «سحب». Money sent (direction "out") posts as «ايداع».
+   - A Reviewed item (by hand or auto-confirmed) posts at once, no extra button.
+   - The line is matched by walletLast4 against the wallets' phone numbers. No match, or more than one
+     match, holds the item as needs-review with a reason. It never guesses a line.
+   - One item posts once: the ledger record carries sourceImportId "connect:<itemId>". */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ConnectLedger = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var PREFIX = 'connect:';
+  var TYPE_BY_DIRECTION = { in: 'سحب', out: 'ايداع' };
+  var REASONS = {
+    unparsed: 'الرسالة مش مقروءة أوتوماتيك، اكتب المبلغ والنوع',
+    direction_unknown: 'اتجاه الحركة مش معروف، اختار استلام أو تحويل',
+    no_wallet_last4: 'الرسالة مفيهاش آخر 4 أرقام الخط، اختار الخط',
+    no_wallet_match: 'مفيش خط عندك بنفس آخر 4 أرقام، اختار الخط',
+    ambiguous_wallet: 'أكتر من خط بنفس آخر 4 أرقام، اختار الخط',
+    no_date: 'التاريخ مش واضح، اختاره',
+    bad_amount: 'المبلغ مش صحيح، راجعه'
+  };
+
+  function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 1632); }).replace(/\D/g, ''); }
+
+  function cairoDate(v) {
+    if (v == null || v === '') return null;
+    var d = typeof v === 'number' ? new Date(v) : new Date(String(v));
+    if (isNaN(d.getTime())) return null;
+    var p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    return /^\d{4}-\d{2}-\d{2}$/.test(p) ? p : null;
+  }
+
+  function matchWallet(last4, wallets) {
+    var l = digits(last4);
+    if (l.length !== 4) return { reason: 'no_wallet_last4' };
+    var hits = (wallets || []).filter(function (w) { var p = digits(w && w.phone); return p.length >= 4 && p.slice(-4) === l; });
+    if (hits.length === 1) return { walletId: hits[0].id };
+    return { reason: hits.length ? 'ambiguous_wallet' : 'no_wallet_match' };
+  }
+
+  function alreadyPosted(txns, itemId) {
+    var key = PREFIX + itemId;
+    return (txns || []).some(function (t) { return t && t.sourceImportId === key; });
+  }
+
+  // overrides (from the edit screen): { walletId, type, amount, date }. They replace the derived value.
+  function plan(item, wallets, txns, overrides) {
+    var o = overrides || {};
+    if (!item || !item.id) return { action: 'skip', reason: 'no_item' };
+    if (alreadyPosted(txns, item.id)) return { action: 'skip', reason: 'already_posted' };
+    if (item.status === 'Matched') return { action: 'skip', reason: 'matched_existing' };
+    if (item.status === 'Rejected') return { action: 'skip', reason: 'rejected' };
+    if (item.autoReversedAt) return { action: 'skip', reason: 'auto_reversed' };
+    if (item.status !== 'Reviewed' && !o.force) return { action: 'skip', reason: 'not_reviewed' };
+    var s = item.summary || {};
+    var unparsed = typeof s.ruleId === 'string' && s.ruleId.indexOf('unparsed') === 0;
+    var type = o.type || TYPE_BY_DIRECTION[s.direction];
+    var amount = o.amount != null ? Number(o.amount) : (s.amountMinor > 0 ? s.amountMinor / 100 : 0);
+    var date = o.date || cairoDate(s.occurredAt) || cairoDate(s.receivedAt) || cairoDate(item.receivedAtMs);
+    var walletId = o.walletId, reason = null;
+    if (!walletId) {
+      var m = matchWallet(s.walletLast4, wallets);
+      if (m.walletId) walletId = m.walletId; else reason = m.reason;
+    } else if (!(wallets || []).some(function (w) { return w.id === walletId; })) { walletId = null; reason = 'no_wallet_match'; }
+    if (unparsed && !(o.amount > 0 && o.type)) reason = 'unparsed';
+    else if (!type) reason = 'direction_unknown';
+    else if (!(amount > 0) || !isFinite(amount)) reason = 'bad_amount';
+    else if (!date && !reason) reason = 'no_date';
+    if (reason) return { action: 'hold', reason: reason, message: REASONS[reason] || reason, draft: { type: type || '', amount: amount > 0 ? amount : 0, date: date || '', walletId: walletId || '' } };
+    return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: PREFIX + item.id } };
+  }
+
+  // Splits a list of items for the bell: pending (not yet decided), held (Reviewed but cannot post), toPost.
+  function classify(items, wallets, txns) {
+    var out = { pending: [], held: [], toPost: [], count: 0 };
+    (items || []).forEach(function (it) {
+      if (!it) return;
+      if (it.status === 'Pending Review' || it.status === 'Conflict') { out.pending.push(it); return; }
+      var p = plan(it, wallets, txns);
+      if (p.action === 'post') out.toPost.push({ item: it, plan: p });
+      else if (p.action === 'hold') out.held.push({ item: it, plan: p });
+    });
+    out.count = out.pending.length + out.held.length;
+    return out;
+  }
+
+  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, classify: classify };
+});

@@ -498,6 +498,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 
 </style>
 
+<script src="connect-ledger.js"></script>
 <script>
 (function () {
 'use strict';
@@ -2832,6 +2833,22 @@ async function confirmImport(id) {
   state.tab = 'home'; state.panel = 'main'; await addMainTxn();
   const saved = state.txns.some(t => t.sourceImportId === item.fingerprint); state.importingId = '';
   if (saved) { state.pendingImports = state.pendingImports.filter(p => p.id !== id); savePendingImports(); audit('import_confirmed', 'تأكيد عملية واردة من رسالة | ' + fmt(item.amount) + ' | ' + item.fingerprint); render(); toast('تم تسجيل العملية بعد مراجعتك'); }
+}
+// Connect bridge: post one Reviewed Connect item to the ledger through the normal main-transaction path
+// (same limits, same balance checks, same audit). Returns {ok:true} or {ok:false, reason, message}.
+async function postConnectItem(item, overrides) {
+  const pl = ConnectLedger.plan(item, getWallets(), state.txns, overrides);
+  if (pl.action === 'skip') return { ok: pl.reason === 'already_posted', skipped: true, reason: pl.reason };
+  if (pl.action === 'hold') return { ok: false, reason: pl.reason, message: pl.message };
+  const dm = pl.draft, savedDraft = state.draftMain, savedImp = state.importingId, savedPanel = state.panel, savedTab = state.tab;
+  state.err = '';
+  state.importingId = dm.sourceImportId;
+  state.draftMain = { date: dm.date, type: dm.type, secDir: 'w', name: '', amount: String(dm.amount), notes: 'من رسالة وصلت عن طريق ربط الإشعارات', walletId: dm.walletId, ref: '' };
+  await addMainTxn();
+  const refused = state.err; state.err = '';
+  state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
+  if (ConnectLedger.alreadyPosted(state.txns, item.id)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
+  return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
 function editImport(id) { const item = (state.pendingImports || []).find(p => p.id === id); if (!item) return; state.reviewEditId = id; state.reviewDraft = { amount: item.amount ? String(item.amount) : '', type: item.type || '', walletId: item.walletId || '' }; state.reviewText = ''; render(); window.scrollTo(0, 0); }
 function updateImport() { const item = (state.pendingImports || []).find(p => p.id === state.reviewEditId); if (!item) { state.reviewEditId = ''; return; } if (!state.reviewDraft.walletId || !getWallets().some(w => w.id === state.reviewDraft.walletId)) return toast('اختار الخط المستلم قبل حفظ المراجعة'); item.amount = round2(parseFloat(state.reviewDraft.amount) || 0); item.type = state.reviewDraft.type || ''; item.walletId = state.reviewDraft.walletId; savePendingImports(); state.reviewEditId = ''; state.reviewDraft = { amount: '', type: '', walletId: '' }; render(); toast('تم حفظ بيانات المراجعة'); }

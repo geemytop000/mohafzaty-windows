@@ -1,0 +1,86 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const L = require('../../site/app/connect-ledger.js');
+
+// Synthetic data only: invented line numbers and amounts.
+const wallets = [
+  { id: 'w1', phone: '01000001111', label: 'خط أ' },
+  { id: 'w2', phone: '01100002222', label: 'خط ب' },
+  { id: 'w3', phone: '01200001111', label: 'خط ج' }
+];
+const item = (o) => Object.assign({ id: 'i1', status: 'Reviewed', summary: { direction: 'in', amountMinor: 25050, walletLast4: '2222', occurredAt: '2026-12-01T08:00:00Z', receivedAt: '2026-12-01T08:00:05Z' } }, o);
+const withSummary = (s, o) => item(Object.assign({ summary: Object.assign({}, item().summary, s) }, o));
+
+test('money received posts as سحب, amount in pounds, matched wallet', () => {
+  const p = L.plan(item(), wallets, []);
+  assert.equal(p.action, 'post');
+  assert.deepEqual(p.draft, { type: 'سحب', amount: 250.5, date: '2026-12-01', walletId: 'w2', sourceImportId: 'connect:i1' });
+});
+test('money sent posts as ايداع', () => {
+  const p = L.plan(withSummary({ direction: 'out' }), wallets, []);
+  assert.equal(p.draft.type, 'ايداع');
+});
+test('no matching wallet holds with a reason, never guesses', () => {
+  const p = L.plan(withSummary({ walletLast4: '9999' }), wallets, []);
+  assert.equal(p.action, 'hold'); assert.equal(p.reason, 'no_wallet_match'); assert.ok(p.message);
+  assert.equal(p.draft.walletId, '');
+});
+test('two wallets with the same last 4 hold as ambiguous', () => {
+  const p = L.plan(withSummary({ walletLast4: '1111' }), wallets, []);
+  assert.equal(p.action, 'hold'); assert.equal(p.reason, 'ambiguous_wallet');
+});
+test('missing last4 holds', () => {
+  const p = L.plan(withSummary({ walletLast4: null }), wallets, []);
+  assert.equal(p.reason, 'no_wallet_last4');
+});
+test('Arabic-Indic digits in the wallet phone still match', () => {
+  const w = [{ id: 'wa', phone: '٠١٠٠٠٠٠٣٣٣٣' }];
+  assert.equal(L.plan(withSummary({ walletLast4: '3333' }), w, []).draft.walletId, 'wa');
+});
+test('posts once: an existing record with the same source blocks a second post', () => {
+  const p = L.plan(item(), wallets, [{ id: 't', sourceImportId: 'connect:i1' }]);
+  assert.deepEqual([p.action, p.reason], ['skip', 'already_posted']);
+});
+test('only Reviewed posts; pending, rejected, matched, auto-reversed do not', () => {
+  assert.equal(L.plan(item({ status: 'Pending Review' }), wallets, []).reason, 'not_reviewed');
+  assert.equal(L.plan(item({ status: 'Rejected' }), wallets, []).reason, 'rejected');
+  assert.equal(L.plan(item({ status: 'Matched' }), wallets, []).reason, 'matched_existing');
+  assert.equal(L.plan(item({ autoReversedAt: 123 }), wallets, []).reason, 'auto_reversed');
+});
+test('unparsed item holds until the reviewer supplies amount and type', () => {
+  const u = withSummary({ ruleId: 'unparsed:x', amountMinor: 0, direction: 'none' });
+  assert.equal(L.plan(u, wallets, []).reason, 'unparsed');
+  const ok = L.plan(u, wallets, [], { amount: 40, type: 'سحب', walletId: 'w1' });
+  assert.equal(ok.action, 'post'); assert.equal(ok.draft.amount, 40);
+});
+test('edit overrides replace wallet, type, amount and date', () => {
+  const p = L.plan(withSummary({ walletLast4: '9999' }), wallets, [], { walletId: 'w1', type: 'ايداع', amount: 10, date: '2026-11-30' });
+  assert.deepEqual(p.draft, { type: 'ايداع', amount: 10, date: '2026-11-30', walletId: 'w1', sourceImportId: 'connect:i1' });
+});
+test('override with an unknown wallet id holds', () => {
+  assert.equal(L.plan(item(), wallets, [], { walletId: 'nope' }).reason, 'no_wallet_match');
+});
+test('late-evening UTC is the next day in Cairo', () => {
+  const p = L.plan(withSummary({ occurredAt: '2026-12-01T22:30:00Z' }), wallets, []);
+  assert.equal(p.draft.date, '2026-12-02');
+});
+test('classify: bell count = pending + held; reviewed and matched go to toPost', () => {
+  const items = [
+    item({ id: 'a' }),
+    item({ id: 'b', status: 'Pending Review' }),
+    item({ id: 'c', status: 'Conflict' }),
+    withSummary({ walletLast4: '9999' }, { id: 'd' }),
+    item({ id: 'e', status: 'Rejected' }),
+    item({ id: 'f' })
+  ];
+  const c = L.classify(items, wallets, [{ sourceImportId: 'connect:f' }]);
+  assert.deepEqual(c.toPost.map(x => x.item.id), ['a']);
+  assert.deepEqual(c.pending.map(x => x.id), ['b', 'c']);
+  assert.deepEqual(c.held.map(x => x.item.id), ['d']);
+  assert.equal(c.count, 3);
+});
+test('the plan carries no message text, reference or full number', () => {
+  const p = L.plan(item(), wallets, []);
+  assert.deepEqual(Object.keys(p.draft).sort(), ['amount', 'date', 'sourceImportId', 'type', 'walletId']);
+});

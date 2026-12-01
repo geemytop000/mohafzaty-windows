@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "channel": "stable",
+  "versionCode": 12,
+  "versionName": "1.2.0",
+  "minSupportedVersionCode": 10,
+  "releasedAt": "2026-12-10T09:00:00Z",
+  "apkUrl": "https://mohafzatypro.com/download/mohafzaty-pro-1.2.0.apk",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "sizeBytes": 640000,
+  "notes": {
+    "ar": "قيمة تجريبية: لا يوجد إصدار منشور بعد."
+  }
+}

@@ -135,7 +135,7 @@ test('inbox: review decisions persist, two reviewers conflict via version, match
 });
 test('inbox source has no ledger imports or writes', () => {
   const src = fs.readFileSync(path.join(__dirname, '../src/inbox.js'), 'utf8');
-  assert.ok(!/require\((?!['"](crypto)['"])/.test(src)); assert.ok(!/balance|journal|commission/i.test(src.replace(/\/\/.*$/gm, '')));
+  assert.ok(!/require\((?!['"](crypto)['"])/.test(src)); assert.ok(!/balance|journal|commission/i.test(src.replace(/\/\/.*$/gm, '').replace(/balanceHash/g, '')));
 });
 // ---- Sync queue ----
 test('sync queue: offline retry with backoff+jitter, recovery, no duplicates, no raw text, bounded, no silent loss', async () => {
@@ -148,3 +148,50 @@ test('sync queue: offline retry with backoff+jitter, recovery, no duplicates, no
   online = true; t += 400000; const r = await q.flush(); assert.equal(r.pending, 0); assert.deepEqual(delivered.sort(), ['a', 'b', 'c']);
   online = false; q.enqueue('x', sum()); t += 600000; await q.flush(); assert.deepEqual(drops, [['x', 'expired']]); assert.equal(q.dropped, 1);
 });
+
+// ---- Fixture shaped after one real Vodafone Cash receive SMS (values synthetic) ----
+const fx = require('./fixtures/vodafone-receive-1');
+test('vodafone receive fixture: fields, both date/time orders, nothing personal kept', () => {
+  assert.deepEqual(validatePack(raw), []);
+  for (const t of [fx.dateFirst, fx.timeFirst]) {
+    const r = parse(t); assert.equal(r.status, 'parsed'); const s = r.summary;
+    assert.equal(s.provider, 'vodafone_cash'); assert.equal(s.kind, 'receive'); assert.equal(s.direction, 'in');
+    assert.equal(s.amountMinor, 205000); assert.equal(s.counterpartyLast4, '0001'); assert.equal(s.walletLast4, '0002');
+    assert.equal(s.occurredAt, '2026-11-30T11:15:00+02:00'); assert.ok(s.refHash && s.refHash.length === 32); assert.equal(s.confidenceBand, 'high');
+    const dump = JSON.stringify(r);
+    for (const leak of ['Test User', '01000000001', '01000000002', '026000000001', '3972', '397229', 'vf.eg']) assert.ok(!dump.includes(leak), 'leak ' + leak);
+  }
+  assert.equal(amountToMinor('3972.29'), 397229);
+});
+test('vodafone receive fixture: Arabic digits, extra spaces and a changed footer still parse; edited template does not', () => {
+  const ar = fx.dateFirst.replace('2050', '٢٠٥٠').replace('30-11-26 11:15', '٣٠-١١-٢٦  ١١:١٥').replace(/تابع.*$/, 'نص مختلف');
+  assert.equal(parse(ar).summary.amountMinor, 205000);
+  assert.equal(parse(fx.dateFirst.replace('تم استلام', 'تم ارسال')).status, 'unknown');
+  assert.equal(parse(fx.dateFirst.replace('رصيدك الحالي', 'الرقم السري')).status, 'blocked');
+});
+test('vodafone receive fixture: the same SMS shared twice is one financial identity (same refHash)', () => {
+  assert.equal(parse(fx.dateFirst).summary.refHash, parse(fx.timeFirst).summary.refHash);
+});
+
+const ex = require('./fixtures/etisalat-receive-1');
+test('etisalat receive fixture: amount, counterparty, currency; promo text ignored; no date or ref means review band', () => {
+  for (const t of [ex.full, ex.truncated, ex.headOnly]) {
+    const r = parse(t); assert.equal(r.status, 'parsed', t.slice(-20)); const s = r.summary;
+    assert.equal(s.provider, 'etisalat_cash'); assert.equal(s.kind, 'receive'); assert.equal(s.direction, 'in');
+    assert.equal(s.amountMinor, 252500); assert.equal(s.currency, 'EGP'); assert.equal(s.counterpartyLast4, '0001');
+    assert.equal(s.occurredAt, null); assert.equal(s.refHash, null); assert.equal(s.confidenceBand, 'review'); assert.ok(s.confidence < 90);
+    const dump = JSON.stringify(r);
+    for (const leak of ['Test User', '01100000001', '6119', '611954', 'Buffalo', 'spr.ly']) assert.ok(!dump.includes(leak), 'leak ' + leak);
+  }
+  assert.equal(parse(ex.full.replace('تم إستلام', 'تم استلام')).status, 'parsed'); // spelling variant
+});
+test('etisalat receive without a reference: same SMS from two devices becomes a Conflict (balance hash), different balance stays independent', async () => {
+  const ib = mkInbox(); const s1 = parse(ex.full).summary;
+  const a = await ib.submit({ uid: 'owner1', orgId: 'A', deviceId: 'd1', idempotencyKey: 'p1', summary: s1 });
+  const b = await ib.submit({ uid: 'owner1', orgId: 'A', deviceId: 'd2', idempotencyKey: 'p2', summary: parse(ex.truncated).summary });
+  assert.equal(a.status, 'Pending Review'); assert.equal(b.status, 'Conflict'); assert.equal(b.conflict.reason, 'possible_duplicate');
+  const later = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: 'p3', summary: parse(ex.full.replace('6119.54', '8644.54')).summary });
+  assert.equal(later.status, 'Pending Review'); assert.equal(ib.list({ uid: 'owner1', orgId: 'A' }).total, 3);
+  assert.ok(!JSON.stringify(s1).includes('611954'));
+});
+test('promo text containing "Spin" does not trip the PIN filter', () => { assert.equal(isSensitive(ex.full), false); });

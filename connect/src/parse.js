@@ -22,6 +22,7 @@ const last4 = s => { const d = normalizeDigits(s || '').replace(/\D/g, ''); retu
 // refHash: salted per organisation so the raw reference number is never stored or logged.
 function refHash(ref, salt) { return ref ? crypto.createHmac('sha256', salt).update(normalizeDigits(ref).replace(/\s/g, '')).digest('hex').slice(0, 32) : null; }
 
+const salt2 = s => s + ':balance';
 // Returns { status: 'blocked'|'unknown'|'parsed', summary? }. The raw text is never returned or stored.
 function parseMessage(text, pack, { receivedAt, orgSalt }) {
   if (typeof text !== 'string' || !text.trim()) return { status: 'unknown', reason: 'empty' };
@@ -35,14 +36,17 @@ function parseMessage(text, pack, { receivedAt, orgSalt }) {
     if (amountMinor === null || amountMinor <= 0) continue;
     const feeMinor = g.fee ? amountToMinor(g.fee) : null;
     const occurredAt = toIso(g.date, g.time);
+    // Balance is only used as a sanity signal. Its value is NOT stored. The sender's name ('sender') is never stored either.
+    const balanceOk = g.balance ? amountToMinor(g.balance) !== null : false;
     let conf = r.baseConfidence || 70;
-    if (occurredAt) conf += 10; if (g.ref) conf += 10; if (g.wallet) conf += 5;
+    if (occurredAt) conf += 10; if (g.ref) conf += 10; if (g.wallet) conf += 5; if (balanceOk) conf += 0;
     if (!occurredAt) conf -= 10;
     conf = Math.max(0, Math.min(100, conf));
     return { status: 'parsed', summary: {
       provider: r.provider, kind: r.kind, direction: r.direction, // direction (money flow) is separate from any accounting category
-      amountMinor, feeMinor, currency: 'EGP', walletLast4: last4(g.wallet),
+      amountMinor, feeMinor, currency: 'EGP', walletLast4: last4(g.wallet), counterpartyLast4: last4(g.counterparty),
       occurredAt, receivedAt, confidence: conf, confidenceBand: conf >= 90 ? 'high' : conf >= 60 ? 'review' : 'low',
+      balanceHash: g.balance && balanceOk ? refHash(String(amountToMinor(g.balance)), salt2(orgSalt)) : null,
       ruleId: r.id, ruleVersion: pack.version, refHash: refHash(g.ref, orgSalt) } };
   }
   return { status: 'unknown', reason: 'no_template' };

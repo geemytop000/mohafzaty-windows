@@ -26,7 +26,7 @@ function validatePack(pack) {
     if (!DIRECTIONS.includes(r.direction)) errs.push(`rule${i}:direction`);
     if (!patternIsSafe(r.pattern)) errs.push(`rule${i}:pattern`);
     if (!r.id || typeof r.id !== 'string') errs.push(`rule${i}:id`);
-    const allowed = ['amount', 'fee', 'wallet', 'ref', 'date', 'time'];
+    const allowed = ['amount', 'fee', 'wallet', 'counterparty', 'balance', 'sender', 'ref', 'date', 'time'];
     if (!r.groups || Object.keys(r.groups).some(k => !allowed.includes(k))) errs.push(`rule${i}:groups`);
   });
   return errs;

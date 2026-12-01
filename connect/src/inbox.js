@@ -36,6 +36,9 @@ class Inbox {
       for (const o of this.items.values()) {
         if (o.orgId !== orgId) continue;
         if (item.summary.refHash && o.summary.refHash === item.summary.refHash && o.summary.kind === item.summary.kind) { item.status = 'Conflict'; item.conflict = { reason: 'same_reference', with: o.id }; break; }
+        // No reference number: the balance after the transaction (stored only as a salted hash) is the next best hint.
+        if (!item.summary.refHash && !o.summary.refHash && item.summary.balanceHash && o.summary.balanceHash === item.summary.balanceHash
+          && o.summary.amountMinor === item.summary.amountMinor && o.summary.provider === item.summary.provider && o.summary.counterpartyLast4 === item.summary.counterpartyLast4) { item.status = 'Conflict'; item.conflict = { reason: 'possible_duplicate', with: o.id }; break; }
         if (!item.summary.refHash && o.summary.amountMinor === item.summary.amountMinor && o.summary.provider === item.summary.provider
           && o.summary.occurredAt && o.summary.occurredAt === item.summary.occurredAt && o.summary.kind === item.summary.kind) { item.status = 'Conflict'; item.conflict = { reason: 'possible_duplicate', with: o.id }; break; }
       }

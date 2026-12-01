@@ -3407,10 +3407,10 @@ function printShiftReport() {
 
 // ===== Connect bell: pending Connect items shown inside the wallet (phase 2) =====
 // A source is {subscribe(cb)->unsub, decide(item, 'Reviewed'|'Rejected', note)->Promise}. Phase 3 supplies the real one.
-state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0 };
+state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, primed: false, seen: {} };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  state.connect.source = source; state.connect.items = [];
+  state.connect.source = source; state.connect.items = []; state.connect.primed = false; state.connect.seen = {};
   state.connect.unsub = source.subscribe(connectApply);
   render();
 }
@@ -3428,8 +3428,35 @@ function connectUpdateBadge() {
   const n = connectBellCount().count;
   b.textContent = n > 99 ? '99+' : String(n); b.style.display = n ? 'inline-block' : 'none';
 }
-async function connectApply(items) {
+// On-screen notice for items that show up while the app is open. The first server snapshot after linking only
+// records what is already there; a cache-only snapshot never counts, so old items never announce themselves.
+function connectNewItems(items, meta) {
+  const c = state.connect;
+  if (meta && meta.fromCache) return [];
+  const fresh = c.primed ? items.filter(i => i && i.id && !c.seen[i.id]) : [];
+  items.forEach(i => { if (i && i.id) c.seen[i.id] = 1; });
+  c.primed = true;
+  return fresh;
+}
+function connectNoticeText(it) {
+  const s = it.summary || {}, w = ConnectLedger.matchWallet(s.walletLast4, getWallets());
+  const wal = w.walletId ? (getWallets().find(x => x.id === w.walletId) || {}).label : (s.walletLast4 ? 'خط ينتهي بـ ' + s.walletLast4 : '');
+  if (!(s.amountMinor > 0)) return 'رسالة جديدة محتاجة مراجعة';
+  const kind = s.direction === 'in' ? 'استلام' : s.direction === 'out' ? 'تحويل' : 'عملية';
+  return kind + ' ' + fmt(s.amountMinor / 100) + ' ' + CUR + (wal ? ' · ' + wal : '');
+}
+function showConnectBanner(lines) {
+  let b = $('connBanner'); if (b) b.remove();
+  b = document.createElement('div'); b.id = 'connBanner'; b.dir = 'rtl'; b.setAttribute('role', 'status');
+  b.style.cssText = 'position:fixed;top:10px;inset-inline:10px;z-index:100000;background:#1E3A2B;color:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;font-size:14px;line-height:1.6';
+  b.innerHTML = '<div style="font-weight:700">🔔 ' + esc(lines[0]) + '</div>' + (lines[1] ? '<div style="opacity:.85;font-size:12.5px">' + esc(lines[1]) + '</div>' : '');
+  b.onclick = function () { b.remove(); goTab('bell'); };
+  document.body.appendChild(b);
+  setTimeout(function () { if (b.parentNode) b.remove(); }, 9000);
+}
+async function connectApply(items, meta) {
   state.connect.items = Array.isArray(items) ? items : [];
+  const fresh = connectNewItems(state.connect.items, meta);
   if (!state.connect.busy) {
     state.connect.busy = true;
     try {
@@ -3439,8 +3466,15 @@ async function connectApply(items) {
         if (r.ok && !r.skipped) posted++;
         else if (!r.ok) state.connect.refused[x.item.id] = r.message || 'تعذر تسجيل العملية';
       }
-      if (posted) { state.connect.justPosted += posted; toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
+      if (posted) { state.connect.justPosted += posted; if (!fresh.length) toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
     } finally { state.connect.busy = false; }
+  }
+  if (fresh.length) {
+    const last = fresh[fresh.length - 1];
+    const done = ConnectLedger.alreadyPosted(state.txns, last.id);
+    const head = fresh.length > 1 ? fresh.length + ' عمليات جديدة من الإشعارات' : connectNoticeText(last);
+    const sub = fresh.length > 1 ? connectNoticeText(last) : (done ? 'اترحّلت في الدفتر' : 'محتاجة تأكيدك، دوس هنا');
+    showConnectBanner([head, sub]);
   }
   const ae = document.activeElement;
   if (state.tab === 'bell' && !(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); else { connectUpdateBadge(); if (state.tab === 'home' || state.tab === 'ops') render(); }
@@ -3536,7 +3570,7 @@ function connectFirestoreSource(app, ident) {
   return {
     subscribe(cb) {
       return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
-        .onSnapshot(snap => cb(snap.docs.map(d => connectItem(d.id, d.data())).filter(i => i.expiresAt > Date.now())),
+        .onSnapshot(snap => cb(snap.docs.map(d => connectItem(d.id, d.data())).filter(i => i.expiresAt > Date.now()), { fromCache: !!(snap.metadata && snap.metadata.fromCache) }),
           err => { console.warn('connect listener', err && err.code); });
     },
     // Same write set as the web inbox: version +1, one decision entry, one audit entry.

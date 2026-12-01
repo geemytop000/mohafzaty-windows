@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 41,
-  "versionName": "1.5.1",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.1.apk",
-  "sha256": "cd55031ce37e313a57dc33cc91787478b9aef82761912884c7e90a9bda6f6d2c",
-  "sizeBytes": 2524771,
-  "publishedAt": "2026-12-01T17:58:30Z",
+  "versionCode": 42,
+  "versionName": "1.5.2",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.2.apk",
+  "sha256": "10d0f905ab5fa929ba2f391bad9241db975b7c5af9f2fb740160696bc77db282",
+  "sizeBytes": 2525394,
+  "publishedAt": "2026-12-01T22:47:38Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -31,6 +31,10 @@
     "41": {
       "ar": "اقتراح خط المحفظة من شريحة استقبال الرسائل على Android 7 فأحدث\nتحسين مزامنة المعاملات المعلقة والاحتفاظ بها عند رفض الخادم\nاستعادة ربط الإشعارات وإظهار حالة صندوق الوارد",
       "en": "Suggest the wallet line from the receiving SIM on Android 7 and newer\nImprove pending transaction sync and retain records on server refusal\nRestore notification linking and show inbox status"
+    },
+    "42": {
+      "ar": "عرض حالة استقبال الإشعارات وآخر إرسال ناجح في إعدادات Android\nتحسين تصفية الرسائل المالية\nإضافة تحويل يدوي ومراجعة التحويلات المشابهة من الجرس",
+      "en": "Show capture status and last successful sync in Android setup\nImprove financial message filtering\nAdd manual transfers and match review from the bell"
     }
   }
 }

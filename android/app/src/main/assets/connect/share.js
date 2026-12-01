@@ -18,13 +18,13 @@
   function renderBlocked() {
     content.innerHTML = '<div class="stopbox"><h3>رسالة تحتوي رمز تحقق أو رقمًا سريًا</h3>' +
       '<p class="muted">لم نقرأها ولم نحفظها. أُغلقت هنا.</p></div>' +
-      '<div class="actions"><button class="ghost" id="close">إغلاق</button></div>';
+      '<div class="actions"><button class="btn ghost" id="close">إغلاق</button></div>';
     document.getElementById('close').onclick = function () { var b = bridge(); if (b) b.cancel(); };
   }
   function renderUnknown() {
     content.innerHTML = '<div class="warnbox"><h3>لم نتعرف على هذه الرسالة كتحويل</h3>' +
       '<p class="muted">لم نجد مبلغًا وحركة واضحة. لن يُحفظ أي شيء، ولن يظهر في صندوق الوارد.</p></div>' +
-      '<div class="actions"><button class="ghost" id="close">إغلاق</button></div>';
+      '<div class="actions"><button class="btn ghost" id="close">إغلاق</button></div>';
     document.getElementById('close').onclick = function () { var b = bridge(); if (b) b.cancel(); };
   }
   function renderParsed(r) {
@@ -36,7 +36,7 @@
       '<div class="sub">' + (PROVIDERS[s.provider] || s.provider) + ' · ' + (KINDS[s.kind] || s.kind) + ' · ' + (DIRS[s.direction] || s.direction) + '</div>' +
       '<div class="pills"><span class="pill ' + band + '">' + bandText + ' ' + num(s.confidence) + '</span>' +
       (s.ruleId === 'tolerant' ? '<span class="pill">قراءة بلا قالب</span>' : '<span class="pill">قالب معروف</span>') + '</div></div>' +
-      '<h2>ما سيُحفظ</h2><div class="rows">' +
+      '<h2>ما سيُحفظ</h2><div class="kv">' +
       row('المزود', PROVIDERS[s.provider] || s.provider) +
       row('النوع', KINDS[s.kind] || s.kind) +
       row('الاتجاه', DIRS[s.direction] || s.direction) +
@@ -49,17 +49,23 @@
       row('الرقم المرجعي', p.reference || 'غير مذكور', 'private') +
       '</div>' +
       '<p class="note" style="padding:10px 0 0">الحقول الفاتحة يراها المالك والمراجع فقط، ولا تُصدَّر افتراضيًا.</p>' +
-      '<div class="actions"><button class="primary" id="save">احفظ في صندوق الوارد</button><button class="ghost" id="cancel">إلغاء</button></div>';
+      '<div class="actions"><button class="btn primary" id="save">احفظ في صندوق الوارد</button><button class="btn ghost" id="cancel">إلغاء</button></div>';
     document.getElementById('save').onclick = function () {
       var b = bridge();
       if (!b) { return; }
-      b.save(JSON.stringify(s), JSON.stringify(p)); // parsed fields only, never the message
+      // The key is computed from the financial fields only, by the same engine automatic capture uses.
+      var key = window.WalletParse.key ? window.WalletParse.key(s, orgSaltOf()) : '';
+      b.save(JSON.stringify(s), JSON.stringify(p), key); // parsed fields only, never the message
     };
     document.getElementById('cancel').onclick = function () { var b = bridge(); if (b) b.cancel(); };
   }
 
   // Called by the activity with the shared text. Returns a tiny status string, never the text.
+  var lastSalt = '';
+  function orgSaltOf() { return lastSalt; }
+
   window.__parse = function (text, sender, orgSalt) {
+    lastSalt = orgSalt || '';
     var r = window.WalletParse.parse(text, { receivedAt: new Date().toISOString(), orgSalt: orgSalt || '', sender: sender || null });
     last = r;
     if (r.status === 'blocked') { renderBlocked(); return 'blocked'; }

@@ -50,7 +50,8 @@ test('android share page: no network, no storage, no clipboard, no text to the b
   for (const bad of [/fetch\(/, /XMLHttpRequest/, /localStorage/, /sessionStorage/, /document\.cookie/, /pushState/, /navigator\.clipboard/, /<form/i, /https?:\/\//])
     assert.ok(!bad.test(SHARE_JS) && !bad.test(SHARE_HTML), 'forbidden in the share page: ' + bad);
   assert.ok(!/\.save\(\s*(text|message|raw)/.test(SHARE_JS), 'only parsed fields go to the bridge');
-  assert.ok(/b\.save\(JSON\.stringify\(s\), JSON\.stringify\(p\)\)/.test(SHARE_JS), 'the bridge receives the parsed summary and private block only');
+  assert.ok(/b\.save\(JSON\.stringify\(s\), JSON\.stringify\(p\), key\)/.test(SHARE_JS), 'the bridge receives the parsed summary, the private block and the idempotency key only');
+  assert.ok(/WalletParse\.key/.test(SHARE_JS), 'the key comes from the same engine, computed from the financial fields');
   assert.ok(/<script src="parse-bundle\.js">/.test(SHARE_HTML) && /<script src="share\.js">/.test(SHARE_HTML), 'only bundled scripts are loaded');
 });
 

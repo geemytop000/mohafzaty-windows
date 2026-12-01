@@ -2,7 +2,7 @@
 // Bundles the SAME parser sources into one script for the Android share screen.
 // One engine, one behaviour: the phone parses with the code the tests cover, not a second copy.
 const fs = require('fs'); const path = require('path');
-const SRC = ['sha256', 'digits', 'redact', 'extract', 'rules', 'parse'];
+const SRC = ['sha256', 'digits', 'redact', 'extract', 'rules', 'key', 'parse'];
 
 const pack = JSON.parse(fs.readFileSync(path.join(__dirname, 'rules/synthetic-test-pack.json'), 'utf8'));
 delete pack._note;
@@ -27,8 +27,10 @@ out.push('var P=req("parse");');
 // A message no template covers falls through to the tolerance path, which is capped below the high band.
 // A signed pack download (see src/pack.js) replaces this later.
 out.push('var DEVICE_PACK=' + JSON.stringify(pack) + ';');
+out.push('var KEY=req("key");');
 out.push('window.WalletParse={parse:function(text,opts){opts=opts||{};return P.parseMessage(text,DEVICE_PACK,' +
-  '{receivedAt:opts.receivedAt||new Date().toISOString(),orgSalt:opts.orgSalt||"",sender:opts.sender||null});},version:1};');
+  '{receivedAt:opts.receivedAt||new Date().toISOString(),orgSalt:opts.orgSalt||"",sender:opts.sender||null});},' +
+  'key:function(summary,orgSalt){return KEY.summaryKey(summary,orgSalt||"");},version:2};');
 out.push('})();');
 
 const dir = path.join(__dirname, '../android/app/src/main/assets/connect');
@@ -36,3 +38,15 @@ fs.mkdirSync(dir, { recursive: true });
 const target = path.join(dir, 'parse-bundle.js');
 fs.writeFileSync(target, out.join('\n'));
 console.log('wrote', target, fs.statSync(target).size, 'bytes');
+
+// The Android pages use the same theme file as the web app, byte-identical, so the two cannot drift.
+const theme = fs.readFileSync(path.join(__dirname, 'ui/theme.css'), 'utf8');
+const themeTarget = path.join(dir, 'theme.css');
+fs.writeFileSync(themeTarget, theme);
+console.log('wrote', themeTarget, fs.statSync(themeTarget).size, 'bytes');
+
+// The verified sender allowlist for the SMS path ships as an asset, the same file the tests read.
+const senders = fs.readFileSync(path.join(__dirname, 'rules/trusted-senders.json'), 'utf8');
+const sendersTarget = path.join(dir, 'trusted-senders.json');
+fs.writeFileSync(sendersTarget, senders);
+console.log('wrote', sendersTarget, fs.statSync(sendersTarget).size, 'bytes');

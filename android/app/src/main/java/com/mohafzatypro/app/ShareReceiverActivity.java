@@ -68,9 +68,14 @@ public class ShareReceiverActivity extends Activity {
     private String orgSalt() { return ""; }
 
     private final class Bridge {
-        @JavascriptInterface public void save(final String summaryJson, final String privateJson) {
+        @JavascriptInterface public void save(final String summaryJson, final String privateJson, final String key) {
             try {
-                PendingStore.append(ShareReceiverActivity.this, summaryJson, privateJson);
+                // The key is the same one automatic capture computes, so sharing a message that was already
+                // captured does not create a second record.
+                if (!PendingStore.appendIfNew(ShareReceiverActivity.this, key, summaryJson, privateJson)) {
+                    runOnUiThread(() -> { toast(getString(R.string.connect_duplicate)); finish(); });
+                    return;
+                }
                 runOnUiThread(() -> { toast(getString(R.string.connect_saved)); finish(); });
             } catch (Exception e) {
                 runOnUiThread(() -> { toast(getString(R.string.connect_save_failed)); finish(); });

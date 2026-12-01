@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الاستقبال التلقائي · محفظتي برو</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="notification-access.css">
+</head>
+<body>
+<div class="top"><div class="brand"><span class="logo">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>الاستقبال التلقائي للرسائل</small></div></div><span class="chip" id="device">معاينة بدون جهاز</span></div>
+<main>
+  <div class="card">
+    <h1>من غير مشاركة ومن غير ضغطة</h1>
+    <p class="muted">لما تشغّل الاستقبال التلقائي، رسائل المحافظ اللي بتوصل على التليفون بتتقري أول ما توصل، وتظهر في صندوق الوارد على طول. مش محتاج تعمل مشاركة لكل رسالة.</p>
+    <div class="grid">
+      <div class="pane"><h3>اللي بنقراه</h3><ul><li>رسائل SMS من المرسلين الموثوقين للمحافظ والبنوك فقط، بعد التحقق من المرسل</li><li>إشعارات الرسائل من تطبيقات الرسائل والمحافظ المصرح لها فقط</li><li>اسم المرسل ونص الإشعار، في الذاكرة، لحظة القراءة</li><li>الحقول المالية فقط بعد القراءة</li></ul></div>
+      <div class="pane no"><h3>اللي مش بنحفظه ولا بنسجله</h3><ul><li>نص الرسالة، ولا نسخة منه على التليفون أو على السيرفر</li><li>أي سجل فيه نص رسالة</li><li>رسائل الأكواد والأرقام السرية: بتترفض قبل القراءة</li><li>أي إرسال لطرف تالت أو تحليلات</li></ul></div>
+    </div>
+    <p class="note">القراءة على التليفون نفسه بمحرك القراءة نفسه اللي الاختبارات بتغطيه، وصفحة القراءة مقطوعة عن الشبكة تمامًا.</p>
+    <div class="actions">
+      <button class="btn primary" id="grant">افتح إعدادات الوصول للإشعارات</button>
+      <button class="btn ghost" id="sync">مزامنة الآن</button>
+    </div>
+    <p class="hint">اختار «محفظتي برو» من قائمة التطبيقات في شاشة أندرويد، وشغّل الوصول. تقدر تقفله من نفس الشاشة في أي وقت.</p>
+  </div>
+
+  <div class="card">
+    <h2>استقبال الرسائل القصيرة: الطريق الأدق</h2>
+    <p class="muted">إذن الرسائل بيخلينا نتأكد إن الرسالة جاية من المرسل الرسمي للمحفظة أو البنك قبل أي قراءة. مش بنقرا رسائلك الشخصية: أي رسالة مش من مرسل موثوق بتتجاهل فورًا، من غير ما تتقري ولا تتحفظ. ولو الإذن مش مفعّل، الاستقبال بيكمل بالإشعارات لو شغالة.</p>
+    <p class="note">المرسلين الموثوقين حاليًا: فودافون كاش، e& money، أورنج كاش، WE Pay، إنستاباي.</p>
+    <div class="actions"><button class="btn primary" id="smsgrant">فعّل إذن الرسائل القصيرة</button></div>
+    <p class="hint">أندرويد نفسه هو اللي بيعرض طلب الإذن، وتقدر تسحبه في أي وقت من إعدادات التطبيق.</p>
+  </div>
+
+  <div class="card">
+    <h2>الحالة</h2>
+    <div class="kv" id="status"><div class="row"><span>جارٍ القراءة…</span><b>—</b></div></div>
+  </div>
+
+  <div class="card">
+    <h2>الحدود اللي لازم تعرفها</h2>
+    <ul class="limits">
+      <li>لو قفلت الوصول، أو أوقفت التطبيق من إعدادات أندرويد، الاستقبال بيقف لحد ما تفتح التطبيق تاني. الشاشة دي بتوريك آخر استقبال ووقت الانقطاع.</li>
+      <li>بعض أجهزة أندرويد (MIUI وEMUI وColorOS وأمثالها) بتوقف تطبيقات في الخلفية. استثني التطبيق من توفير البطارية لو الاستقبال اتأخر.</li>
+      <li>الرسائل اللي وصلت قبل التشغيل مش بتتقري. بنبدأ من لحظة التشغيل.</li>
+      <li>التحقق من المرسل فلتر أولي مش دليل نهائي: اسم المرسل ممكن ينتحل من ناحية الشبكة، عشان كده كل سجل بيعدي على نفس البوابات مهما كان مصدره.</li>
+      <li>الاستقبال التلقائي مش بيمنع النصب بنفسه: كل سجل بيعدي على نفس البوابات، وإعداد الحفظ التلقائي هو اللي بيقرر لو هيتحفظ ولا هيستنى مراجعتك.</li>
+    </ul>
+  </div>
+
+  <div class="card pilot">
+    <h2>ربط الخادم (نسخة تجريبية)</h2>
+    <p class="muted">السجلات بتتخزن مشفّرة على التليفون لحد ما يتضبط عنوان الخادم وتوكن الجهاز. من غير الربط، مفيش أي إرسال.</p>
+    <label>عنوان الخادم<input id="endpoint" dir="ltr" placeholder="https://example.invalid" autocomplete="off"></label>
+    <label>توكن الجهاز<input id="token" dir="ltr" type="password" placeholder="••••••" autocomplete="off"></label>
+    <div class="actions"><button class="btn primary" id="save">احفظ الربط</button><button class="btn ghost" id="openapp">افتح صندوق الوارد</button></div>
+    <p class="hint" id="cfgstate"></p>
+  </div>
+</main>
+<p class="foot">النص الكامل للرسالة لا يُحفظ ولا يُرسل ولا يظهر في هذه الشاشة.</p>
+<script src="notification-access.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "_note": "Known wallet and bank SMS sender IDs in Egypt. Sources: verified real samples plus the public Masareef sender directory (mohamedgado.com/projects/masareef). Matching normalizes case and separators. Grow this list only from verified real samples; one sample never proves a provider.",
+  "version": 1,
+  "senders": {
+    "vodafone_cash": ["VODAFONECASH", "VFCASH", "VF-CASH", "VODAFONE"],
+    "etisalat_cash": ["ETISALATCASH", "ECASH", "ETISALAT", "ET MONEY", "E&"],
+    "orange_cash": ["ORANGECASH", "ORANGE"],
+    "we_pay": ["WEPAY", "WE"],
+    "instapay": ["INSTAPAY", "IPN"]
+  }
+}

@@ -156,16 +156,16 @@ test('vodafone receive fixture: fields, both date/time orders, nothing personal 
   for (const t of [fx.dateFirst, fx.timeFirst]) {
     const r = parse(t); assert.equal(r.status, 'parsed'); const s = r.summary;
     assert.equal(s.provider, 'vodafone_cash'); assert.equal(s.kind, 'receive'); assert.equal(s.direction, 'in');
-    assert.equal(s.amountMinor, 205000); assert.equal(s.counterpartyLast4, '0001'); assert.equal(s.walletLast4, '0002');
-    assert.equal(s.occurredAt, '2026-11-30T11:15:00+02:00'); assert.ok(s.refHash && s.refHash.length === 32); assert.equal(s.confidenceBand, 'high');
+    assert.equal(s.amountMinor, 185000); assert.equal(s.counterpartyLast4, '0001'); assert.equal(s.walletLast4, '0002');
+    assert.equal(s.occurredAt, '2026-11-28T09:42:00+02:00'); assert.ok(s.refHash && s.refHash.length === 32); assert.equal(s.confidenceBand, 'high');
     const dump = JSON.stringify(r);
-    for (const leak of ['Test User', '01000000001', '01000000002', '026000000001', '3972', '397229', 'vf.eg']) assert.ok(!dump.includes(leak), 'leak ' + leak);
+    for (const leak of ['Test User', '01000000001', '01000000002', '026000000001', '4410', '441035', 'vf.eg']) assert.ok(!dump.includes(leak), 'leak ' + leak);
   }
-  assert.equal(amountToMinor('3972.29'), 397229);
+  assert.equal(amountToMinor('4410.35'), 441035);
 });
 test('vodafone receive fixture: Arabic digits, extra spaces and a changed footer still parse; edited template does not', () => {
-  const ar = fx.dateFirst.replace('2050', '٢٠٥٠').replace('30-11-26 11:15', '٣٠-١١-٢٦  ١١:١٥').replace(/تابع.*$/, 'نص مختلف');
-  assert.equal(parse(ar).summary.amountMinor, 205000);
+  const ar = fx.dateFirst.replace('1850', '١٨٥٠').replace('28-11-26 09:42', '٢٨-١١-٢٦  ٠٩:٤٢').replace(/تابع.*$/, 'نص مختلف');
+  assert.equal(parse(ar).summary.amountMinor, 185000);
   assert.equal(parse(fx.dateFirst.replace('تم استلام', 'تم ارسال')).status, 'unknown');
   assert.equal(parse(fx.dateFirst.replace('رصيدك الحالي', 'الرقم السري')).status, 'blocked');
 });
@@ -178,10 +178,10 @@ test('etisalat receive fixture: amount, counterparty, currency; promo text ignor
   for (const t of [ex.full, ex.truncated, ex.headOnly]) {
     const r = parse(t); assert.equal(r.status, 'parsed', t.slice(-20)); const s = r.summary;
     assert.equal(s.provider, 'etisalat_cash'); assert.equal(s.kind, 'receive'); assert.equal(s.direction, 'in');
-    assert.equal(s.amountMinor, 252500); assert.equal(s.currency, 'EGP'); assert.equal(s.counterpartyLast4, '0001');
+    assert.equal(s.amountMinor, 330000); assert.equal(s.currency, 'EGP'); assert.equal(s.counterpartyLast4, '0001');
     assert.equal(s.occurredAt, null); assert.equal(s.refHash, null); assert.equal(s.confidenceBand, 'review'); assert.ok(s.confidence < 90);
     const dump = JSON.stringify(r);
-    for (const leak of ['Test User', '01100000001', '6119', '611954', 'Buffalo', 'spr.ly']) assert.ok(!dump.includes(leak), 'leak ' + leak);
+    for (const leak of ['Test User', '01100000001', '7201', '720118', 'Buffalo', 'spr.ly']) assert.ok(!dump.includes(leak), 'leak ' + leak);
   }
   assert.equal(parse(ex.full.replace('تم إستلام', 'تم استلام')).status, 'parsed'); // spelling variant
 });
@@ -190,8 +190,32 @@ test('etisalat receive without a reference: same SMS from two devices becomes a 
   const a = await ib.submit({ uid: 'owner1', orgId: 'A', deviceId: 'd1', idempotencyKey: 'p1', summary: s1 });
   const b = await ib.submit({ uid: 'owner1', orgId: 'A', deviceId: 'd2', idempotencyKey: 'p2', summary: parse(ex.truncated).summary });
   assert.equal(a.status, 'Pending Review'); assert.equal(b.status, 'Conflict'); assert.equal(b.conflict.reason, 'possible_duplicate');
-  const later = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: 'p3', summary: parse(ex.full.replace('6119.54', '8644.54')).summary });
+  const later = await ib.submit({ uid: 'owner1', orgId: 'A', idempotencyKey: 'p3', summary: parse(ex.full.replace('7201.18', '9020.18')).summary });
   assert.equal(later.status, 'Pending Review'); assert.equal(ib.list({ uid: 'owner1', orgId: 'A' }).total, 3);
-  assert.ok(!JSON.stringify(s1).includes('611954'));
+  assert.ok(!JSON.stringify(s1).includes('720118'));
 });
 test('promo text containing "Spin" does not trip the PIN filter', () => { assert.equal(isSensitive(ex.full), false); });
+
+const sm = require('./fixtures/send-samples');
+test('e& transfer out fixture: amount, fee separate from amount, direction out, promo ignored, review band without date/ref', () => {
+  for (const t of [sm.eand, sm.eandBare]) {
+    const r = parse(t); assert.equal(r.status, 'parsed'); const s = r.summary;
+    assert.equal(s.provider, 'etisalat_cash'); assert.equal(s.kind, 'send'); assert.equal(s.direction, 'out');
+    assert.equal(s.amountMinor, 120000); assert.equal(s.feeMinor, 100); assert.equal(s.counterpartyLast4, '0003');
+    assert.equal(s.occurredAt, null); assert.equal(s.refHash, null); assert.equal(s.confidenceBand, 'review');
+    const dump = JSON.stringify(r); for (const leak of ['01100000003', '3055', '305540', 'Buffalo']) assert.ok(!dump.includes(leak), leak);
+  }
+});
+test('Vodafone transfer out fixture: amount, service fee, direction out, date, ref, both date/time orders', () => {
+  for (const t of [sm.vfDateFirst, sm.vfTimeFirst]) {
+    const r = parse(t); assert.equal(r.status, 'parsed'); const s = r.summary;
+    assert.equal(s.provider, 'vodafone_cash'); assert.equal(s.kind, 'send'); assert.equal(s.direction, 'out');
+    assert.equal(s.amountMinor, 15000); assert.equal(s.feeMinor, 100); assert.equal(s.counterpartyLast4, '0004');
+    assert.equal(s.occurredAt, '2026-11-29T20:05:00+02:00'); assert.ok(s.refHash); assert.equal(s.confidenceBand, 'high');
+    const dump = JSON.stringify(r); for (const leak of ['01000000004', '912', '91275', '026000000002', 'vf.eg']) assert.ok(!dump.includes(leak), leak);
+  }
+  assert.equal(parse(sm.vfDateFirst).summary.refHash, parse(sm.vfTimeFirst).summary.refHash);
+});
+test('transfer out with trailing-dot or rendering-artifact balance still parses; fee is never added to amount', () => {
+  const r = parse(sm.eandBare.replace('3055.40.', '.3055.40.')); assert.equal(r.summary.amountMinor, 120000); assert.equal(r.summary.feeMinor, 100);
+});

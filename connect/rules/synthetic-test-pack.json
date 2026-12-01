@@ -107,6 +107,54 @@
         "counterparty": 2,
         "balance": 3
       }
+    },
+    {
+      "id": "et-send-sms-1",
+      "provider": "etisalat_cash",
+      "kind": "send",
+      "direction": "out",
+      "baseConfidence": 75,
+      "pattern": "تم تحويل مبلغ ([\\d.,]+) ج\\.م\\.? الى رقم (\\d{11}) بنجاح\\.? رسوم التحويل ([\\d.,]+) جنيه\\.? رصيد محفظتك الحال[ىي] \\.?(\\d[\\d.,]*\\d)",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "fee": 3,
+        "balance": 4
+      }
+    },
+    {
+      "id": "vf-send-sms-1",
+      "provider": "vodafone_cash",
+      "kind": "send",
+      "direction": "out",
+      "baseConfidence": 75,
+      "pattern": "تم تحويل ([\\d.,]+) جنيه لرقم (\\d{11}) مصاريف الخدمة ([\\d.,]+) جنيه رصيد حسابك ف[يى] فودافون كاش الحالي \\.?(\\d[\\d.,]*\\d)\\.? ?تاريخ العملية ?:? ?(\\d{1,2}-\\d{1,2}-\\d{2,4}) (\\d{1,2}:\\d{2}) ?:? ?رقم العملية ?:? ?(\\d+)",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "fee": 3,
+        "balance": 4,
+        "date": 5,
+        "time": 6,
+        "ref": 7
+      }
+    },
+    {
+      "id": "vf-send-sms-1-timefirst",
+      "provider": "vodafone_cash",
+      "kind": "send",
+      "direction": "out",
+      "baseConfidence": 75,
+      "pattern": "تم تحويل ([\\d.,]+) جنيه لرقم (\\d{11}) مصاريف الخدمة ([\\d.,]+) جنيه رصيد حسابك ف[يى] فودافون كاش الحالي \\.?(\\d[\\d.,]*\\d)\\.? ?تاريخ العملية ?:? ?(\\d{1,2}:\\d{2}) (\\d{1,2}-\\d{1,2}-\\d{2,4}) ?:? ?رقم العملية ?:? ?(\\d+)",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "fee": 3,
+        "balance": 4,
+        "time": 5,
+        "date": 6,
+        "ref": 7
+      }
     }
   ]
 }

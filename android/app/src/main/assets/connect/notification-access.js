@@ -51,6 +51,19 @@
     rows += row('فشل الإرسال', String(s.counts.failed), s.counts.failed ? 'bad' : '');
     rows += row('ربط المتجر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn');
     el('status').innerHTML = rows;
+    var health = el('capturehealth'), battery = el('batterysettings'), sy = s.sync || {};
+    health.hidden = !bridge;
+    battery.hidden = !bridge || s.batteryExempt !== false;
+    if (bridge) {
+      var summary = !s.smsGranted && !s.granted ? 'فعّل صلاحية الرسائل أو الوصول للإشعارات'
+        : !s.smsGranted && !s.connected ? 'خدمة استقبال الإشعارات مش متصلة'
+        : sy.reason ? 'في مشكلة في المزامنة'
+        : s.pending ? 'في معاملات مستنية المزامنة'
+        : s.lastCaptureAt && sy.lastSuccessAt ? 'في استقبال ومزامنة مسجلين'
+        : 'حالة الاستقبال مش مؤكدة لسه';
+      health.textContent = summary + ' · آخر مزامنة ناجحة: ' + when(sy.lastSuccessAt)
+        + (s.batteryExempt === false ? ' · اسمح للتطبيق يشتغل في الخلفية' : '');
+    }
     renderReview(s);
     renderSync(s);
     renderPair(s);
@@ -99,6 +112,7 @@
   el('openreview').onclick = function () { if (bridge) bridge.openApp(); };
   el('notifperm').onclick = function () { if (bridge) { bridge.requestNotifications(); bridge.refreshStanding(); } };
   el('simgrant').onclick = function () { if (bridge && bridge.requestSimNumber) bridge.requestSimNumber(); };
+  el('batterysettings').onclick = function () { if (bridge) bridge.openBatterySettings(); };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
   el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };

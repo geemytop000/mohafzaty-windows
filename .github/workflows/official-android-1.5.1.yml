@@ -19,6 +19,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Check stored signing material before building
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OFFICIAL_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.OFFICIAL_ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.OFFICIAL_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          store="$(mktemp "$RUNNER_TEMP/official-preflight.XXXXXX")"
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store"
+          if ! keytool -list -keystore "$store" -storepass:env ANDROID_STORE_PASSWORD >/dev/null 2>&1; then
+            echo "::error::The official keystore could not be opened with OFFICIAL_ANDROID_STORE_PASSWORD."
+            exit 1
+          fi
+          if ! sha="$(keytool -exportcert -keystore "$store" -storepass:env ANDROID_STORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | sha256sum)"; then
+            echo "::error::OFFICIAL_ANDROID_KEY_ALIAS was not found in the keystore."
+            exit 1
+          fi
+          if [[ "${sha%% *}" != "10e6501aa0a56d2b67c2c15d6cb8d4efff8c6ef0e72a1b6a0239121e7d8e9993" ]]; then
+            echo "::error::The keystore certificate does not match the published Android 1.5.0."
+            exit 1
+          fi
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools

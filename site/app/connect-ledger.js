@@ -78,7 +78,7 @@
     var out = { pending: [], held: [], toPost: [], count: 0 };
     (items || []).forEach(function (it) {
       if (!it) return;
-      if (it.status === 'Pending Review' || it.status === 'Conflict') { out.pending.push(it); return; }
+      if (it.status === 'Pending Review' || it.status === 'Conflict') { if (!alreadyPosted(txns, it.id)) out.pending.push(it); return; }
       var p = plan(it, wallets, txns);
       if (p.action === 'post') out.toPost.push({ item: it, plan: p });
       else if (p.action === 'hold') out.held.push({ item: it, plan: p });

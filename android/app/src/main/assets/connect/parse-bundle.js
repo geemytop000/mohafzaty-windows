@@ -196,10 +196,12 @@ function amountAfterLabel(text, labelRe, mask = [], window = 70) {
   return null;
 }
 
+// ISO first: a year-first date must not be read as day-month with the year cut to two digits.
+const DATE_ISO = /(?<![0-9])(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?![0-9])/;
 const DATE = /(?<![0-9])([0-9]{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?![0-9])/;
 const TIME = /(?<![0-9])([0-9]{1,2}):([0-9]{2})(?::[0-9]{2})?(?![0-9])/;
 function dateTime(text) {
-  const d = text.match(DATE); const t = text.match(TIME);
+  const d = text.match(DATE_ISO) || text.match(DATE); const t = text.match(TIME);
   if (!d) return { date: null, time: t ? [t[1], t[2]] : null };
   return { date: [d[1], d[2], d[3]], time: t ? [t[1], t[2]] : null };
 }
@@ -327,13 +329,38 @@ function compile(pack) {
 }
 const CAIRO_OFFSET = '+02:00'; // Egypt has used DST since 2023; the fixed offset is a known simplification, see docs.
 const p2 = n => String(n).padStart(2, '0');
-function toIso(date, time) {
+/**
+ * A date from a message, worked out instead of assumed. The parts are tried in the two orders a wallet SMS
+ * really uses — day-month-year (01-12-26) and year-month-day (26-12-01) — and a four-digit part decides it:
+ * first is ISO, last is day-month-year. Whichever reading lands near the moment the message arrived wins;
+ * a reading that would put the record years away is refused. A wrong date on a record is worse than no date.
+ */
+function toIso(date, time, receivedAt) {
   if (!date) return null;
-  const m = normalizeDigits(date).match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);
+  const m = normalizeDigits(date).match(/^(\d{1,4})[\/-](\d{1,2})[\/-](\d{1,4})$/);
   if (!m) return null;
-  let [_, d, mo, y] = m; if (y.length === 2) y = '20' + y;
+  const a = m[1], b = m[2], c = m[3];
+  const cands = a.length === 4 ? [[a, b, c]]
+    : c.length === 4 ? [[c, b, a]]
+    : [['20' + c, b, a], ['20' + a, b, c]];
   const t = time ? normalizeDigits(time).match(/^(\d{1,2}):(\d{2})/) : null;
-  return `${y}-${p2(mo)}-${p2(d)}T${t ? p2(t[1]) + ':' + t[2] : '00:00'}:00${CAIRO_OFFSET}`;
+  if (t && (Number(t[1]) > 23 || Number(t[2]) > 59)) return null;
+  const hhmm = t ? p2(t[1]) + ':' + t[2] : '00:00';
+  const DAY = 24 * 60 * 60 * 1000;
+  const ref = receivedAt ? Date.parse(receivedAt) : NaN;
+  let best = null, bestGap = Infinity;
+  for (const [y, mo, d] of cands) {
+    if (Number(mo) < 1 || Number(mo) > 12 || Number(d) < 1 || Number(d) > 31) continue;
+    if (Number(y) < 2000 || Number(y) > 2100) continue;
+    if (Number(d) > new Date(Date.UTC(Number(y), Number(mo), 0)).getUTCDate()) continue;   // 31 February is not a date
+    const iso = `${y}-${p2(mo)}-${p2(d)}T${hhmm}:00${CAIRO_OFFSET}`;
+    const at = Date.parse(iso);
+    if (!Number.isFinite(at)) continue;                                   // a day the month does not have
+    if (Number.isFinite(ref) && (at < ref - 400 * DAY || at > ref + 7 * DAY)) continue;
+    const gap = Number.isFinite(ref) ? Math.abs(at - ref) : 0;
+    if (gap < bestGap) { best = iso; bestGap = gap; }
+  }
+  return best;
 }
 const last4 = s => { const d = normalizeDigits(s || '').replace(/\D/g, ''); return d.length >= 4 ? d.slice(-4) : null; };
 // refHash: salted per organisation so the raw reference number is never stored or logged.
@@ -355,7 +382,7 @@ function templateParse(t, pack, { receivedAt, orgSalt }) {
     const amountMinor = amountToMinor(g.amount || '');
     if (amountMinor === null || amountMinor <= 0) continue;
     const feeMinor = g.fee ? amountToMinor(g.fee) : null;
-    const occurredAt = toIso(g.date, g.time);
+    const occurredAt = toIso(g.date, g.time, receivedAt);
     const balanceOk = g.balance ? amountToMinor(g.balance) !== null : false;
     let conf = r.baseConfidence || 70;
     if (occurredAt) conf += 10; if (g.ref) conf += 10; if (g.wallet) conf += 5; if (balanceOk) conf += 0;
@@ -392,7 +419,7 @@ function tolerantParse(t, pack, { receivedAt, orgSalt, sender }) {
   const provider = X.providerFromSender(sender) || X.providerFromText(t);
   const ref = X.refNumber(t);
   const dt = X.dateTime(t);
-  const occurredAt = dt.date ? toIso(dt.date[0] + '-' + dt.date[1] + '-' + dt.date[2], dt.time ? dt.time[0] + ':' + dt.time[1] : null) : null;
+  const occurredAt = dt.date ? toIso(dt.date[0] + '-' + dt.date[1] + '-' + dt.date[2], dt.time ? dt.time[0] + ':' + dt.time[1] : null, receivedAt) : null;
   const balance = X.amountAfterLabel(t, X.BALANCE_LABEL, mask);
   const fee = X.amountAfterLabel(t, X.FEE_LABEL, mask);
   const counterparty = X.labeledPhone(t, X.COUNTERPARTY_LABELS);

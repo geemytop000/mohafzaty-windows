@@ -1,0 +1,16 @@
+.demo-main { padding-block: 32px 64px; }
+.demo-main h1 { margin: 0 0 10px; font-size: clamp(30px, 5vw, 52px); }
+.demo-main h2 { margin: 0 0 12px; line-height: 1.25; font-size: 25px; }
+.demo-notice { padding: 14px 18px; background: var(--accent-soft); border-radius: 12px; }
+.demo-main section { padding: 22px 0; scroll-margin: 80px; }
+.demo-main .card { padding: 20px; }
+.demo-grid, .demo-balances { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.demo-balances { grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); margin: 0; }
+.demo-balances div { padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.demo dd { margin: 0; font-weight: 700; }
+.demo form { display: grid; gap: 7px; }
+.demo :is(input,select) { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding-inline: 10px; color: var(--ink); background: var(--surface); font: inherit; }
+.demo form .btn { justify-self: start; margin: 8px 0 0; }
+.demo [role="status"] { margin: 0; color: var(--blue); }
+.demo-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width:620px) { .demo-grid { grid-template-columns: 1fr; } }

@@ -3,62 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <!-- Google tag (gtag.js) -->
-<script>
-  // Collect production-site visits only; keep Cloudflare preview traffic out of reports.
-  if (["mohafzatypro.com", "www.mohafzatypro.com"].includes(window.location.hostname)) {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function(){window.dataLayer.push(arguments);};
-    window.gtag('js', new Date());
-    window.gtag('config', 'G-HTXW8HD2WT');
-    document.addEventListener('click', function(event) {
-      var clickedElement = event.target;
-      if (clickedElement && clickedElement.nodeType !== 1) clickedElement = clickedElement.parentElement;
-      var clickedLink = clickedElement && clickedElement.closest ? clickedElement.closest('a[href]') : null;
-      if (!clickedLink) return;
-
-      var destinationUrl;
-      try {
-        destinationUrl = new URL(clickedLink.href, window.location.href);
-      } catch (error) {
-        return;
-      }
-      if (destinationUrl.origin !== window.location.origin) return;
-
-      var eventName = null;
-      if (destinationUrl.pathname === '/register.html' || destinationUrl.pathname === '/register/') {
-        eventName = 'click_start_free';
-      } else if (destinationUrl.pathname === '/download.html' || destinationUrl.pathname === '/download' || destinationUrl.pathname === '/download/') {
-        eventName = 'click_download';
-      }
-      if (!eventName) return;
-
-      window.gtag('event', eventName, {
-        page_path: window.location.pathname,
-        link_text: (clickedLink.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
-        destination_path: destinationUrl.pathname
-      });
-    });
-
-    // Queue measurements immediately; let critical page resources finish first.
-    var analyticsLoaded = false;
-    function loadAnalytics() {
-      if (analyticsLoaded) return;
-      analyticsLoaded = true;
-      var googleAnalyticsScript = document.createElement('script');
-      googleAnalyticsScript.async = true;
-      googleAnalyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-HTXW8HD2WT';
-      document.head.appendChild(googleAnalyticsScript);
-    }
-    function loadAnalyticsAfterPaint() {
-      window.requestAnimationFrame(function() { window.setTimeout(loadAnalytics, 0); });
-    }
-    if (document.readyState === 'complete') loadAnalyticsAfterPaint();
-    else window.addEventListener('load', loadAnalyticsAfterPaint, {once:true});
-    // Early interactions start delivery without waiting for slower page assets.
-    window.addEventListener('pointerdown', loadAnalytics, {once:true, passive:true});
-    window.addEventListener('keydown', loadAnalytics, {once:true});
-  }
-</script>
+<script defer src="/analytics.js?v=2"></script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>برنامج حسابات مجاني لمحلات المحافظ الإلكترونية | محفظتي برو</title>
@@ -106,6 +51,7 @@
 <h1 id="hero-title">سيطر على حسابات محلك واعرف أرباحك بسهولة مع محفظتي برو.</h1>
 <p>برنامج حسابات مجاني ومتخصص لإدارة محلات المحافظ الإلكترونية وخدمات الدفع والسحب والإيداع في مصر.</p>
 <div class="cta"><a class="btn" href="/register.html">ابدأ مجانًا <span aria-hidden="true">←</span></a><a class="btn alt" href="/download.html">خيارات التحميل</a></div>
+<p class="demo-link"><a href="/demo">جرّب البرنامج الآن ←</a></p>
 <ul class="hero-services" aria-label="خدمات الدفع التي يمكنك تسجيلها"><li>فودافون كاش</li><li>أورنج كاش</li><li>اتصالات كاش</li><li>WE Pay</li><li>إنستا باي</li></ul>
 </div>
 <figure class="hero-art">
@@ -229,6 +175,11 @@
 <section id="support"><div class="wrap support-panel">
 <div><h2>تحتاج مساعدة مع محفظتي برو؟</h2><p>تواصل معنا للاستفسار عن التسجيل أو تثبيت البرنامج أو إعداد دفتر المحل.</p></div>
 <div class="cta"><a class="btn" href="https://wa.me/201555560865?text=%D8%A3%D9%87%D9%84%D9%8B%D8%A7%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B9%D8%B1%D9%81%20%D8%B9%D9%86%20%D9%85%D8%AD%D9%81%D8%B8%D8%AA%D9%8A%20%D8%A8%D8%B1%D9%88" target="_blank" rel="noopener noreferrer">اسأل على واتساب</a><a class="btn alt" href="mailto:mohafzatypro@gmail.com">راسل الدعم</a></div>
+</div></section>
+
+<section class="alt" id="customer-feedback"><div class="wrap">
+<div class="section-head"><h2>شاركنا تجربتك مع محفظتي برو</h2><p class="lead">لو بتستخدم البرنامج في محلك، احكِ لنا عن تجربتك. نطلب موافقتك قبل نشر أي اقتباس.</p></div>
+<p style="text-align:center"><a class="btn alt" href="mailto:mohafzatypro@gmail.com?subject=Mohafzaty%20Pro%20feedback">أرسل تجربتك بالبريد</a></p>
 </div></section>
 
 <section class="cta-band"><div class="wrap"><h2>خلّي حسابات محلك أوضح</h2><p>ابدأ تنظيم السجل اليوم. التسجيل والاستخدام مجانيان دون اشتراك أو رسوم.</p>

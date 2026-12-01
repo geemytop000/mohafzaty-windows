@@ -1,38 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head>
 <!-- Google tag (gtag.js) -->
-<script>
-  // Collect production-site visits only; keep Cloudflare preview traffic out of reports.
-  if (["mohafzatypro.com", "www.mohafzatypro.com"].includes(window.location.hostname)) {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function(){window.dataLayer.push(arguments);};
-    window.gtag('js', new Date());
-    window.gtag('config', 'G-HTXW8HD2WT');
-    document.addEventListener('click', function(event) {
-      var clickedElement = event.target;
-      if (clickedElement && clickedElement.nodeType !== 1) clickedElement = clickedElement.parentElement;
-      var clickedLink = clickedElement && clickedElement.closest ? clickedElement.closest('a[href]') : null;
-      if (!clickedLink) return;
-      var destinationUrl;
-      try { destinationUrl = new URL(clickedLink.href, window.location.href); } catch (error) { return; }
-      if (destinationUrl.origin !== window.location.origin) return;
-      var eventName = null;
-      if (destinationUrl.pathname === '/register.html' || destinationUrl.pathname === '/register/') eventName = 'click_start_free';
-      else if (destinationUrl.pathname === '/download.html' || destinationUrl.pathname === '/download' || destinationUrl.pathname === '/download/') eventName = 'click_download';
-      if (!eventName) return;
-      window.gtag('event', eventName, {
-        page_path: window.location.pathname,
-        link_text: (clickedLink.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
-        destination_path: destinationUrl.pathname
-      });
-    });
-
-    var googleAnalyticsScript = document.createElement('script');
-    googleAnalyticsScript.async = true;
-    googleAnalyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-HTXW8HD2WT';
-    document.head.appendChild(googleAnalyticsScript);
-  }
-</script>
+<script defer src="/analytics.js?v=2"></script>
 <meta charset="UTF-8">
 <link rel="icon" href="/app/favicon.svg?v=20261107" type="image/svg+xml">
 <link rel="icon" href="/app/icon-192.png?v=20261107" type="image/png" sizes="192x192">
@@ -42,7 +11,8 @@
 <meta name="description" content="نظّم تسجيل عمولات السحب والإيداع، وتحقق من النسبة أو القيمة المعمول بها لدى مقدم الخدمة قبل اعتمادها في حسابات المحل.">
 <link rel="canonical" href="https://mohafzatypro.com/articles/withdrawal-deposit-commission">
 <meta property="og:type" content="article"><meta property="og:locale" content="ar_EG"><meta property="og:site_name" content="محفظتي برو"><meta property="og:title" content="حساب عمولة السحب والإيداع بدقة"><meta property="og:description" content="طريقة عملية لتسجيل العمولة ومراجعتها من مصدرها."><meta property="og:url" content="https://mohafzatypro.com/articles/withdrawal-deposit-commission"><meta property="og:image" content="https://mohafzatypro.com/assets/og.png">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="حساب عمولة السحب والإيداع بدقة"><meta name="twitter:description" content="طريقة عملية لتسجيل العمولة ومراجعتها من مصدرها."><meta name="twitter:image" content="https://mohafzatypro.com/assets/og.png"><link rel="stylesheet" href="/style.css"></head>
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="حساب عمولة السحب والإيداع بدقة"><meta name="twitter:description" content="طريقة عملية لتسجيل العمولة ومراجعتها من مصدرها."><meta name="twitter:image" content="https://mohafzatypro.com/assets/og.png"><link rel="stylesheet" href="/style.css"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"حساب عمولة السحب والإيداع بدقة","inLanguage":"ar-EG","mainEntityOfPage":"https://mohafzatypro.com/articles/withdrawal-deposit-commission","publisher":{"@type":"Organization","@id":"https://mohafzatypro.com/#org","name":"محفظتي برو"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"الرئيسية","item":"https://mohafzatypro.com/"},{"@type":"ListItem","position":2,"name":"المقالات","item":"https://mohafzatypro.com/articles/"},{"@type":"ListItem","position":3,"name":"حساب عمولة السحب والإيداع بدقة","item":"https://mohafzatypro.com/articles/withdrawal-deposit-commission"}]}]}</script>
+</head>
 <body><header class="nav"><div class="wrap">
 <a class="brand" href="/"><img src="/app/icon-transparent-192.png" alt="" width="34" height="34">محفظتي برو</a>
 <button class="menu-toggle" id="menuToggle" type="button" aria-label="فتح قائمة التنقل" aria-controls="primaryLinks" aria-expanded="false"><span class="menu-icon" aria-hidden="true"></span></button>

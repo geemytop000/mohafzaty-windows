@@ -61,6 +61,8 @@ public class WalletNotificationListener extends NotificationListenerService {
         Bundle x = n.extras;
         if (x == null) return;
         CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
+        String sender = title == null ? "" : title.toString();
+        if (!WalletSenders.isWalletSender(this, sender)) return;
         CharSequence text = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
         if (text == null) text = x.getCharSequence(Notification.EXTRA_TEXT);
         if (text == null) {
@@ -69,9 +71,7 @@ public class WalletNotificationListener extends NotificationListenerService {
         }
         if (text == null || text.length() == 0 || text.length() > MAX_TEXT) return;
         // The notification title usually carries the sender name, which helps identify the provider.
-        String sender = title == null ? "" : title.toString();
-        final String source = WalletSenders.isWalletSender(this, sender) ? sender : "";
-        ParseBridge.get().parse(this, text.toString(), "", sender, json -> CaptureSink.handle(this, json, source));
+        ParseBridge.get().parse(this, text.toString(), "", sender, json -> CaptureSink.handle(this, json, sender));
     }
 
     private boolean rateOk() {

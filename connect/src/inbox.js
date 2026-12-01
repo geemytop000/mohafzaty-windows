@@ -5,12 +5,33 @@ const crypto = require('crypto');
 const STATES = ['New', 'Pending Review', 'Conflict', 'Reviewed', 'Matched', 'Rejected'];
 const RESERVED = ['Approved', 'Posted', 'Reversed']; // need a separate approval phase; refused here
 const ROLES_REVIEW = ['owner', 'reviewer'];
+const DEDUPE_WINDOW_MS = 10 * 60 * 1000; // two copies of one SMS can arrive minutes apart from two devices
+// Decides whether two records are the same transaction, and says why. Never drops anything: the caller
+// marks the second copy Conflict and a human resolves it in one tap.
+function withinWindow(a, b, ms) {
+  const x = Date.parse(a.receivedAt), y = Date.parse(b.receivedAt);
+  return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= ms;
+}
+function sameTransaction(a, b, windowMs) {
+  if (a.refHash && b.refHash) return a.refHash === b.refHash && a.kind === b.kind
+    ? { reason: 'same_reference', strength: 'strong', evidence: { fields: ['refHash', 'kind'] } } : null;
+  if (a.balanceHash && b.balanceHash && a.balanceHash !== b.balanceHash) return null; // different balance after = different transaction
+  if (!a.refHash && !b.refHash && a.balanceHash && b.balanceHash && a.balanceHash === b.balanceHash
+    && a.amountMinor === b.amountMinor && a.provider === b.provider && a.counterpartyLast4 === b.counterpartyLast4)
+    return { reason: 'possible_duplicate', strength: 'strong', evidence: { fields: ['balanceHash', 'amountMinor', 'provider', 'counterpartyLast4'] } };
+  if (a.kind !== b.kind || a.amountMinor !== b.amountMinor || a.provider !== b.provider) return null;
+  if (a.counterpartyLast4 && a.counterpartyLast4 === b.counterpartyLast4 && withinWindow(a, b, windowMs))
+    return { reason: 'possible_duplicate', strength: 'weak', evidence: { fields: ['amountMinor', 'provider', 'kind', 'counterpartyLast4', 'receivedAt'], windowMs } };
+  if (a.occurredAt && a.occurredAt === b.occurredAt)
+    return { reason: 'possible_duplicate', strength: 'weak', evidence: { fields: ['amountMinor', 'provider', 'occurredAt', 'kind'] } };
+  return null;
+}
 class Denied extends Error { constructor(code) { super(code); this.code = code; } }
 
 // membership(uid, orgId) must come from a trusted server-side source (never from the client payload).
 class Inbox {
-  constructor({ membership, flags, orgSalts = {} }) {
-    this.membership = membership; this.flags = flags; this.orgSalts = orgSalts;
+  constructor({ membership, flags, orgSalts = {}, dedupeWindowMs = DEDUPE_WINDOW_MS }) {
+    this.membership = membership; this.flags = flags; this.orgSalts = orgSalts; this.dedupeWindowMs = dedupeWindowMs;
     this.items = new Map(); this.idem = new Map(); this.audit = []; this.seq = 0; this.lock = Promise.resolve();
   }
   _role(uid, orgId) { const r = this.membership(uid, orgId); if (!r) throw new Denied('not_a_member'); return r; }
@@ -33,15 +54,15 @@ class Inbox {
         summary: Object.assign({}, summary), private: priv ? Object.assign({}, priv) : null, createdAt: Date.now() };
       // Financial identity is separate from request identity. A reference hash is strong evidence;
       // amount + time alone is only a hint and never drops the item.
+      // Financial identity is separate from request identity. A reference hash is strong evidence;
+      // amount and time alone is only a hint and never drops the item.
+      let found = null;
       for (const o of this.items.values()) {
         if (o.orgId !== orgId) continue;
-        if (item.summary.refHash && o.summary.refHash === item.summary.refHash && o.summary.kind === item.summary.kind) { item.status = 'Conflict'; item.conflict = { reason: 'same_reference', with: o.id }; break; }
-        // No reference number: the balance after the transaction (stored only as a salted hash) is the next best hint.
-        if (!item.summary.refHash && !o.summary.refHash && item.summary.balanceHash && o.summary.balanceHash === item.summary.balanceHash
-          && o.summary.amountMinor === item.summary.amountMinor && o.summary.provider === item.summary.provider && o.summary.counterpartyLast4 === item.summary.counterpartyLast4) { item.status = 'Conflict'; item.conflict = { reason: 'possible_duplicate', with: o.id }; break; }
-        if (!item.summary.refHash && o.summary.amountMinor === item.summary.amountMinor && o.summary.provider === item.summary.provider
-          && o.summary.occurredAt && o.summary.occurredAt === item.summary.occurredAt && o.summary.kind === item.summary.kind) { item.status = 'Conflict'; item.conflict = { reason: 'possible_duplicate', with: o.id }; break; }
+        const hit = sameTransaction(item.summary, o.summary, this.dedupeWindowMs);
+        if (hit && (!found || (hit.strength === 'strong' && found.conflict.strength !== 'strong'))) found = { with: o.id, conflict: hit };
       }
+      if (found) { item.status = 'Conflict'; item.conflict = Object.assign({ with: found.with }, found.conflict); }
       this.items.set(item.id, item); this.idem.set(ik, item.id);
       this._log({ action: 'submit', uid, orgId, id: item.id, status: item.status }); // ids only, never names, numbers or references
       return { id: item.id, status: item.status, conflict: item.conflict };
@@ -58,20 +79,26 @@ class Inbox {
     return { total: rows.length, rows: rows.slice((page - 1) * pageSize, page * pageSize).map(i => this._view(i, role)) };
   }
   // Review decision with optimistic concurrency: a second reviewer holding a stale version is rejected.
-  decide({ uid, orgId, id, expectedVersion, decision, matchedOpId, note }) {
+  decide({ uid, orgId, id, expectedVersion, decision, matchedOpId, duplicateOf, note }) {
     return this._atomic(() => {
       const role = this._role(uid, orgId); this._flag(orgId);
       if (!ROLES_REVIEW.includes(role)) throw new Denied('role_cannot_review');
       if (RESERVED.includes(decision)) throw new Denied('phase_not_approved');
-      const map = { review: 'Reviewed', reject: 'Rejected', match: 'Matched' };
+      const map = { review: 'Reviewed', reject: 'Rejected', match: 'Matched', duplicate: 'Rejected' };
       const next = map[decision]; if (!next) throw new Denied('bad_decision');
       const item = this.items.get(id);
       if (!item || item.orgId !== orgId) throw new Denied('not_found'); // cross-org ids look absent
       if (item.version !== expectedVersion) throw new Denied('version_conflict');
       if (decision === 'match' && !matchedOpId) throw new Denied('matched_op_required');
+      if (decision === 'duplicate') {
+        if (!duplicateOf) throw new Denied('duplicate_of_required');
+        const canon = this.items.get(String(duplicateOf));
+        if (!canon || canon.orgId !== orgId || canon.id === id) throw new Denied('not_found');
+        item.duplicateOf = canon.id; canon.duplicates = (canon.duplicates || []).concat([item.id]); // the copy is closed, never deleted
+      }
       item.decisions.push({ by: uid, from: item.status, to: next, note: String(note || '').slice(0, 200), at: Date.now() });
       item.status = next; item.version++; if (decision === 'match') item.matchedOpId = String(matchedOpId); if (item.conflict) item.conflict.resolved = true;
-      this._log({ action: 'decide', uid, orgId, id, to: next });
+      this._log({ action: 'decide', uid, orgId, id, to: next, duplicateOf: item.duplicateOf || null }); // ids only
       return { id, status: next, version: item.version };
     });
   }

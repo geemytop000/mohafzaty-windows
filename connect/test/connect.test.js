@@ -166,7 +166,14 @@ test('vodafone receive fixture: fields, both date/time orders, nothing personal 
 test('vodafone receive fixture: Arabic digits, extra spaces and a changed footer still parse; edited template does not', () => {
   const ar = fx.dateFirst.replace('1850', '١٨٥٠').replace('28-11-26 09:42', '٢٨-١١-٢٦  ٠٩:٤٢').replace(/تابع.*$/, 'نص مختلف');
   assert.equal(parse(ar).summary.amountMinor, 185000);
-  assert.equal(parse(fx.dateFirst.replace('تم استلام', 'تم ارسال')).status, 'unknown');
+  // Behaviour change 2026-12-01: a message that no longer matches a template is no longer dropped.
+  // Strict mode still refuses it. The default tolerance path reads the fields off signals and is capped
+  // below the high band, so it always lands in human review.
+  const edited = fx.dateFirst.replace('تم استلام', 'تم ارسال');
+  assert.equal(parseMessage(edited, raw, { receivedAt: 'x', orgSalt: salt, tolerant: false }).status, 'unknown');
+  const tol = parse(edited);
+  assert.equal(tol.status, 'parsed'); assert.equal(tol.summary.kind, 'send'); assert.equal(tol.summary.direction, 'out');
+  assert.equal(tol.summary.amountMinor, 185000); assert.ok(tol.summary.confidence < 90); assert.notEqual(tol.summary.confidenceBand, 'high');
   assert.equal(parse(fx.dateFirst.replace('رصيدك الحالي', 'الرقم السري')).status, 'blocked');
 });
 test('vodafone receive fixture: the same SMS shared twice is one financial identity (same refHash)', () => {

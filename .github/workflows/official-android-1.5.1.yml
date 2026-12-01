@@ -29,7 +29,20 @@ jobs:
           umask 077
           store="$(mktemp "$RUNNER_TEMP/official-preflight.XXXXXX")"
           trap 'rm -f "$store"' EXIT
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store"
+          case "$ANDROID_STORE_PASSWORD" in
+            OFFICIAL_ANDROID_STORE_PASSWORD|OFFICIAL_ANDROID_KEY_PASSWORD|ANDROID_STORE_PASSWORD|ANDROID_KEY_PASSWORD|"Mohafzaty release keystore password")
+              echo "::error::The store password field contains a label or a secret name instead of its value."
+              exit 1
+              ;;
+          esac
+          if ! printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store" || [[ ! -s "$store" ]]; then
+            echo "::error::The original keystore field is not non-empty valid Base64."
+            exit 1
+          fi
+          if ! openssl asn1parse -inform DER -in "$store" >/dev/null 2>&1; then
+            echo "::error::The decoded keystore is not the original documented PKCS12 container."
+            exit 1
+          fi
           if ! keytool -list -keystore "$store" -storepass:env ANDROID_STORE_PASSWORD >/dev/null 2>&1; then
             echo "::error::The official keystore could not be opened with OFFICIAL_ANDROID_STORE_PASSWORD."
             exit 1

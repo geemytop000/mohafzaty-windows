@@ -3407,16 +3407,16 @@ function printShiftReport() {
 
 // ===== Connect bell: pending Connect items shown inside the wallet (phase 2) =====
 // A source is {subscribe(cb)->unsub, decide(item, 'Reviewed'|'Rejected', note)->Promise}. Phase 3 supplies the real one.
-state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, primed: false, seen: {} };
+state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, primed: false, seen: {}, priv: {} };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  state.connect.source = source; state.connect.items = []; state.connect.primed = false; state.connect.seen = {};
+  state.connect.source = source; state.connect.items = []; state.connect.primed = false; state.connect.seen = {}; state.connect.priv = {};
   state.connect.unsub = source.subscribe(connectApply);
   render();
 }
 function connectDetach() {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  state.connect.source = null; state.connect.items = []; state.connect.unsub = null; render();
+  state.connect.source = null; state.connect.items = []; state.connect.unsub = null; state.connect.priv = {}; render();
 }
 function connectBellCount() {
   const c = ConnectLedger.classify(state.connect.items, getWallets(), state.txns);
@@ -3445,11 +3445,27 @@ function connectNoticeText(it) {
   const kind = s.direction === 'in' ? 'استلام' : s.direction === 'out' ? 'تحويل' : 'عملية';
   return kind + ' ' + fmt(s.amountMinor / 100) + ' ' + CUR + (wal ? ' · ' + wal : '');
 }
-function showConnectBanner(lines) {
+// Counterparty name and number come from the item's private block, read with the signed-in reviewer account.
+// They live in memory for display only: never written to the ledger, storage or the console.
+async function connectLoadPrivate(items) {
+  const c = state.connect, src = c.source; if (!src || !src.getPrivate) return false;
+  let any = false;
+  for (const it of items) {
+    if (!it || !it.hasPrivate || it.id in c.priv) continue;
+    c.priv[it.id] = null;
+    try { const p = await src.getPrivate(it); if (p && (p.counterpartyName || p.counterpartyPhone)) { c.priv[it.id] = { name: String(p.counterpartyName || '').slice(0, 60), phone: String(p.counterpartyPhone || '').slice(0, 20) }; any = true; } } catch (e) {}
+  }
+  return any;
+}
+function connectWho(it) {
+  const p = state.connect.priv[it.id]; if (!p) return '';
+  return [p.name, p.phone].filter(Boolean).join(' · ');
+}
+function showConnectBanner(lines, who) {
   let b = $('connBanner'); if (b) b.remove();
   b = document.createElement('div'); b.id = 'connBanner'; b.dir = 'rtl'; b.setAttribute('role', 'status');
   b.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 40px));box-sizing:border-box;text-align:center;z-index:100000;background:#1E3A2B;color:#fff;border-radius:16px;padding:20px 18px;box-shadow:0 12px 40px rgba(0,0,0,.45);cursor:pointer;line-height:1.7';
-  b.innerHTML = '<div style="font-size:26px;line-height:1">🔔</div><div style="font-weight:700;font-size:17px;margin-top:6px">' + esc(lines[0]) + '</div>' + (lines[1] ? '<div style="opacity:.88;font-size:13.5px;margin-top:2px">' + esc(lines[1]) + '</div>' : '') + '<div style="opacity:.6;font-size:11.5px;margin-top:8px">دوس عشان تفتح الجرس</div>';
+  b.innerHTML = '<div style="font-size:26px;line-height:1">🔔</div><div style="font-weight:700;font-size:17px;margin-top:6px">' + esc(lines[0]) + '</div>' + (who ? '<div dir="auto" style="font-size:15px;margin-top:4px">' + esc(who) + '</div>' : '') + (lines[1] ? '<div style="opacity:.88;font-size:13.5px;margin-top:2px">' + esc(lines[1]) + '</div>' : '') + '<div style="opacity:.6;font-size:11.5px;margin-top:8px">دوس عشان تفتح الجرس</div>';
   b.onclick = function () { b.remove(); goTab('bell'); };
   document.body.appendChild(b);
   setTimeout(function () { if (b.parentNode) b.remove(); }, 9000);
@@ -3471,11 +3487,13 @@ async function connectApply(items, meta) {
   }
   if (fresh.length) {
     const last = fresh[fresh.length - 1];
+    await Promise.race([connectLoadPrivate(fresh), new Promise(r => setTimeout(r, 2500))]);
     const done = ConnectLedger.alreadyPosted(state.txns, last.id);
     const head = fresh.length > 1 ? fresh.length + ' عمليات جديدة من الإشعارات' : connectNoticeText(last);
     const sub = fresh.length > 1 ? connectNoticeText(last) : (done ? 'اترحّلت في الدفتر' : 'محتاجة تأكيدك، دوس هنا');
-    showConnectBanner([head, sub]);
+    showConnectBanner([head, sub], fresh.length > 1 ? '' : connectWho(last));
   }
+  connectLoadPrivate(state.connect.items.filter(i => i.status !== 'Rejected')).then(function (any) { if (any && state.tab === 'bell') { const ae = document.activeElement; if (!(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); } });
   const ae = document.activeElement;
   if (state.tab === 'bell' && !(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); else { connectUpdateBadge(); if (state.tab === 'home' || state.tab === 'ops') render(); }
 }
@@ -3506,7 +3524,7 @@ function viewBell() {
     const who = [s.senderLabel, s.provider].filter(Boolean).join(' · ');
     const tone = r.kind === 'pending' ? 'var(--brass)' : 'var(--debit)';
     return '<div class="card review-item" style="border-inline-start:4px solid ' + tone + ';"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;"><strong>' + esc(who || 'رسالة وصلت') + '</strong><span class="num">' + (s.amountMinor > 0 ? fmt(s.amountMinor / 100) + ' ' + CUR : 'المبلغ غير محدد') + '</span></div>' +
-      '<div style="font-size:12px;color:var(--ink-soft);margin:6px 0 8px;">' + esc(when) + (s.walletLast4 ? ' · خط ينتهي بـ ' + esc(s.walletLast4) : '') + '</div>' +
+      (connectWho(it) ? '<div dir="auto" style="font-size:13.5px;margin-top:4px">' + esc(connectWho(it)) + '</div>' : '') + '<div style="font-size:12px;color:var(--ink-soft);margin:6px 0 8px;">' + esc(when) + (s.walletLast4 ? ' · خط ينتهي بـ ' + esc(s.walletLast4) : '') + '</div>' +
       '<div style="font-size:12.5px;margin-bottom:8px;color:' + (r.kind === 'pending' ? 'var(--ink-soft)' : 'var(--debit)') + ';">' + esc(r.msg || '') + '</div>' +
       '<div class="field-row"><div class="field"><label>النوع</label><select data-bind="' + key + '.type">' + sel(typeOpts, d.type) + '</select></div>' +
       '<div class="field"><label>الخط</label><select data-bind="' + key + '.walletId">' + sel(wOpts, d.walletId) + '</select></div>' +
@@ -3572,6 +3590,10 @@ function connectFirestoreSource(app, ident) {
       return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
         .onSnapshot(snap => cb(snap.docs.map(d => connectItem(d.id, d.data())).filter(i => i.expiresAt > Date.now()), { fromCache: !!(snap.metadata && snap.metadata.fromCache) }),
           err => { console.warn('connect listener', err && err.code); });
+    },
+    async getPrivate(item) {
+      const p = await org.collection('items').doc(item.id).collection('private').doc('block').get();
+      return p.exists ? p.data() : null;
     },
     // Same write set as the web inbox: version +1, one decision entry, one audit entry.
     async decide(item, status, note) {

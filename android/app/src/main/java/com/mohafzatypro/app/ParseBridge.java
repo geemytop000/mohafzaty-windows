@@ -37,8 +37,10 @@ public final class ParseBridge {
     public void parse(final Context context, final String text, final String orgSalt, final String sender, final Callback cb) {
         final Context appContext = context.getApplicationContext();
         ensure(appContext);
+        java.text.SimpleDateFormat clock = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+        clock.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
         final String js = "window.__parseForCapture(" + JSONObject.quote(text) + ","
-                + JSONObject.quote(new java.util.Date().toInstant().toString()) + ","
+                + JSONObject.quote(clock.format(new java.util.Date())) + ","
                 + JSONObject.quote(orgSalt == null ? "" : orgSalt) + ","
                 + JSONObject.quote(sender == null ? "" : sender) + ")";
         runWhenReady(() -> web.evaluateJavascript(js, value -> {

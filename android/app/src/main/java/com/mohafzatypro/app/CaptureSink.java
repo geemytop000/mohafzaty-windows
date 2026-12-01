@@ -6,7 +6,6 @@ import com.mohafzatypro.app.store.PendingStore;
 
 import org.json.JSONObject;
 
-import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -44,7 +43,10 @@ final class CaptureSink {
             if (!"parsed".equals(status)) {
                 CaptureState.bump(context, "unknown");
                 CaptureState.recordReject(context, status + ":" + reason);
-                stub(context, sender, status + ":" + reason);
+                String provider = o.optString("reviewProvider");
+                if ("unknown".equals(status) && "financial_template".equals(reason)
+                        && WalletSenders.isWalletSender(context, sender)
+                        && provider.matches("[a-z_]{1,40}")) stub(context, provider);
                 return;
             }
             CaptureState.markCaptured(context);
@@ -72,22 +74,15 @@ final class CaptureSink {
         }
     }
 
-    /**
-     * A message no template covered (unknown sender, a new template, a missing amount). It is queued for the
-     * web inbox as a record that needs review, with a label, a time and a reason code: no amount, no text.
-     * The queue entry is dropped again by the sync if the server rules do not accept stubs yet.
-     */
-    private static void stub(Context context, String sender, String reason) {
+    /** A validated financial source with unknown content yields only a review stub. */
+    private static void stub(Context context, String provider) {
         try {
             if (!CaptureState.configured(context)) return;
-            String label = label(sender);
-            String key = stubKey(label, reason);
-            if (PendingStore.hasKey(context, key)) { CaptureState.bump(context, "duplicates"); return; }
+            String key = java.util.UUID.randomUUID().toString();
             JSONObject s = new JSONObject();
-            s.put("provider", "unknown").put("kind", "unknown").put("direction", "none").put("amountMinor", 0)
+            s.put("provider", provider).put("kind", "unknown").put("direction", "none").put("amountMinor", 0)
                     .put("receivedAt", now()).put("confidence", 0).put("confidenceBand", "low")
-                    .put("ruleId", "unparsed:" + reason);
-            if (!label.isEmpty()) s.put("senderLabel", label);
+                    .put("ruleId", "unparsed:financial_template");
             if (!PendingStore.appendIfNew(context, key, s.toString(), "{}")) return;
             CaptureState.bump(context, "stub");
             CaptureState.bump(context, "queued");
@@ -95,38 +90,6 @@ final class CaptureSink {
         } catch (Exception ignored) {
             // Deliberately silent: an error path must never print a message body.
         }
-    }
-
-    /**
-     * The only thing a stub may say about who sent it: a sender ID or display name as the network shows it
-     * (letters, no spaces, at most 40 characters), or the last four digits of a number. Anything else — a
-     * saved contact name, a full number, a reference — is dropped rather than guessed at.
-     */
-    private static String label(String sender) {
-        if (sender == null) return "";
-        String t = sender.trim();
-        if (t.isEmpty() || t.length() > 40) return "";
-        boolean digits = true, letters = false;
-        for (int i = 0; i < t.length(); i++) {
-            char ch = t.charAt(i);
-            if (ch >= '0' && ch <= '9') continue;
-            if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '-' || ch == '_' || ch == '.') { digits = false; letters = true; continue; }
-            return "";                       // a space or a symbol: a person's name or an address, not a sender ID
-        }
-        if (digits) return t.length() >= 4 ? "\u2022\u2022\u2022\u2022" + t.substring(t.length() - 4) : "";
-        return letters ? t : "";
-    }
-
-    /** One key per label, reason and minute: two copies of the same unknown message are one stub. */
-    private static String stubKey(String label, String reason) {
-        try {
-            String seed = "stub|" + label + "|" + reason + "|" + (System.currentTimeMillis() / 60000L);
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] h = md.digest(seed.getBytes("UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : h) sb.append(String.format(Locale.US, "%02x", b));
-            return sb.toString();
-        } catch (Exception e) { return ""; }
     }
 
     private static String now() {

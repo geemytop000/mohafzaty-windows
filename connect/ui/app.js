@@ -83,7 +83,7 @@ function renderRows() {
     side.appendChild(el('span', 'pill ' + s.confidenceBand, 'الثقة ' + s.confidence));
     // Two states, said plainly: saved by itself, or waiting for a person.
     if (it.autoCommitted) side.appendChild(el('span', 'pill auto', 'مؤكدة تلقائيًا'));
-    else if (unparsed(it)) side.appendChild(el('span', 'pill reason', 'رسالة مش مفهومة'));
+    else if (unparsed(it)) side.appendChild(el('span', 'pill reason', 'رسالة مش متعرفة'));
     else if (it.status === 'Pending Review' && SHORT_GATES[it.autoGate]) side.appendChild(el('span', 'pill reason', SHORT_GATES[it.autoGate]));
     side.appendChild(el('span', 'pill ' + it.status, STATUS[it.status] || it.status));
     li.appendChild(side);
@@ -107,7 +107,7 @@ function renderDetail() {
     <div class="sub">${PROVIDERS[s.provider] || s.provider} · ${KINDS[s.kind] || s.kind} · ${DIRS[s.direction] || s.direction}</div></div>
     <div class="spacer"><span class="pill ${s.confidenceBand}">الثقة ${num(s.confidence)}</span><span class="pill ${it.status}">${STATUS[it.status]}</span></div>`;
   detailEl.appendChild(head);
-  if (unparsed(it)) detailEl.appendChild(el('div', 'note', 'رسالة وصلت من التليفون بس القارئ ما فهمهاش (مرسل غير معروف، أو قالب جديد، أو مبلغ ناقص). مفيش مبلغ ولا نص رسالة محفوظ. اكتب المعاملة بإيدك أو تجاهلها.'));
+  if (unparsed(it)) detailEl.appendChild(el('div', 'note', 'رسالة مالية وصلت من مصدر معروف، لكن القارئ ما قدرش يكمل التحليل (قالب جديد، أو مبلغ ناقص). مفيش مبلغ ولا نص رسالة محفوظ. اكتب المعاملة بإيدك أو تجاهلها.'));
   else if (it.autoCommitted) detailEl.appendChild(el('div', 'note auto', 'حُفظ تلقائيًا حسب إعداد المحل، بلا مراجعة يدوية. تقدر تراجعه وتلغيه في أي وقت، والإلغاء بيتسجل باسمك في سجل التدقيق.'));
   else if (it.autoGate && it.autoGate !== 'setting_disabled') detailEl.appendChild(el('div', 'note', 'لم يُحفظ تلقائيًا: ' + (AUTO_GATES[it.autoGate] || it.autoGate) + '. راجعه كالمعتاد.'));
 

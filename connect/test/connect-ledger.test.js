@@ -84,3 +84,26 @@ test('the plan carries no message text, reference or full number', () => {
   const p = L.plan(item(), wallets, []);
   assert.deepEqual(Object.keys(p.draft).sort(), ['amount', 'date', 'sourceImportId', 'type', 'walletId']);
 });
+
+test('manual overrides cannot bypass Reviewed state', () => {
+  const overrides = {force: true, amount: 25, walletId: 'w2', type: 'سحب'};
+  for (const status of ['Pending Review', 'Conflict', 'Draft']) {
+    assert.deepEqual(L.plan(item({status}), wallets, [], overrides), {action: 'skip', reason: 'not_reviewed'});
+  }
+});
+
+test('legacy recovery is scoped, read-only and keeps only one unposted summary per fingerprint', () => {
+  const key = 'wallet:pending-imports:main:account-a';
+  const pending = {id: 'x', fingerprint: 'old-a', createdAt: 1796120000000, amount: 10, type: 'سحب', walletId: 'w2'};
+  const raw = JSON.stringify([
+    {...pending, raw: 'synthetic secret'}, {...pending, id: 'copy'},
+    {...pending, id: 'y', fingerprint: 'old-b'}, {id: 'bad'}
+  ]);
+  const storage = {getItem: name => name === key ? raw : null};
+  const expected = {items: [{amount: 10, createdAt: pending.createdAt, type: 'سحب', walletId: 'w2'}], unavailable: true};
+  assert.deepEqual(L.legacyPending(storage, 'main', 'account-a', [{sourceImportId: 'old-b'}]), expected);
+  assert.deepEqual(L.legacyPending(storage, 'main', 'account-a', [{sourceImportId: 'old-b'}]), expected);
+  assert.deepEqual(L.legacyPending(storage, 'main', 'account-b', []), {items: [], unavailable: false});
+  assert.deepEqual(L.legacyPending(storage, 'other', 'account-a', []), {items: [], unavailable: false});
+  assert.deepEqual(L.legacyPending({getItem: () => '{'}, 'main', 'account-a', []), {items: [], unavailable: true});
+});

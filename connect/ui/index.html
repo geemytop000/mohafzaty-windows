@@ -12,6 +12,7 @@
   <div class="chips">
     <span class="chip live" id="health">المزامنة متصلة</span>
     <span class="chip demo" id="mode">بيانات اصطناعية للتجربة</span>
+    <button class="chip out" id="logout" hidden>خروج</button>
   </div>
   <nav class="views">
     <button data-view="inbox" class="on">صندوق الوارد</button>
@@ -19,6 +20,17 @@
   </nav>
 </header>
 
+<div class="login" id="login" hidden>
+  <form class="logincard" id="loginform" autocomplete="on">
+    <h2>تسجيل الدخول لمحفظتي برو</h2>
+    <p class="muted">ادخل بحساب المالك أو المراجع. البيانات الحقيقية بتظهر بعد الدخول فقط.</p>
+    <label>البريد الإلكتروني<input id="lemail" type="email" dir="ltr" autocomplete="username" required></label>
+    <label>كلمة المرور<input id="lpass" type="password" dir="ltr" autocomplete="current-password" required></label>
+    <p class="loginerr" id="loginerr" role="alert"></p>
+    <div class="actions"><button class="primary" id="loginbtn" type="submit">دخول</button><button class="ghost" id="demobtn" type="button">عرض بيانات اصطناعية للتجربة</button></div>
+    <p class="hint">كلمة المرور بتروح لخدمة تسجيل الدخول من Google مباشرة ومش بتتخزن في الصفحة.</p>
+  </form>
+</div>
 <main>
   <section id="view-inbox" class="view on">
     <aside class="listpane">
@@ -97,5 +109,6 @@
 <script src="data.js"></script>
 <script src="api.js"></script>
 <script src="app.js"></script>
+<script type="module" src="web-live.mjs"></script>
 </body>
 </html>

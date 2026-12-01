@@ -32,3 +32,11 @@ match. If it does not, do not publish it.
   build. The first release install is a fresh install.
 - A private key leaking means publishing a new key under a new package id. There is no revocation for an APK
   signing key outside Play.
+
+## Update check
+The app reads `https://mohafzatypro.com/app/latest.json` (site/app/latest.json). It offers an update only when `schema` is 1,
+`versionCode` is above the installed one, `sha256` is 64 hex characters and not all zeros (all zeros is the "nothing
+published" placeholder), and `apkUrl` is https on mohafzatypro.com. `minSupportedVersionCode` above the installed code marks
+the update as required. The app never downloads or installs by itself: the button opens the link in the browser, and Android
+installs only an APK signed with the same key (fingerprint above). Publish a release by uploading the signed APK, putting its
+real sha256 in latest.json, and raising `versionCode`.

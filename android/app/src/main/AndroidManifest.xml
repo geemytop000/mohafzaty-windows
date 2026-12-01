@@ -56,6 +56,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".InstallGuideActivity"
+            android:exported="false"
+            android:label="دليل التثبيت" />
         <receiver
             android:name=".SmsCaptureReceiver"
             android:exported="true">

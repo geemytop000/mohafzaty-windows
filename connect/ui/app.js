@@ -262,8 +262,8 @@ document.querySelectorAll('.views button').forEach(b => {
 function setMode(kind) {
   const chip = document.getElementById('mode');
   if (!chip) return;
-  chip.textContent = kind === 'server' ? 'متصل بالخادم' : 'بيانات اصطناعية';
-  chip.className = 'chip ' + (kind === 'server' ? 'live' : 'demo');
+  chip.textContent = kind === 'live' ? 'متصل بمشروع محفظتي برو (بيانات حقيقية)' : kind === 'server' ? 'متصل بالخادم' : 'بيانات اصطناعية للتجربة';
+  chip.className = 'chip ' + (kind === 'live' || kind === 'server' ? 'live' : 'demo');
 }
 async function reload() {
   const data = await API.list(state.tab === 'all' ? {} : {});
@@ -342,10 +342,19 @@ if (pairBtn) pairBtn.onclick = showPairingCode;
 // from history immediately, so it is never left behind in the browser.
 const params = new URLSearchParams(location.search);
 const token = params.get('token');
+// Starts server mode with any adapter that has the api.js interface (the pilot server client, or the live
+// Firebase adapter from web-live.mjs). Nothing here knows which one it has.
+function startLive(adapter, opts) {
+  API = adapter;
+  if (opts && opts.role) state.mode = (opts.role === 'owner' || opts.role === 'reviewer') ? 'owner' : 'staff';
+  const foot = document.querySelector('.foot');
+  if (foot && opts && opts.live) foot.textContent = 'نص الرسالة الكامل لا يُحفظ ولا يُرسل ولا يظهر في هذه الشاشة.';
+  return API.list().then(data => { M = { items: data.rows || [], counts: data }; setMode(opts && opts.live ? 'live' : 'server'); renderCounts(); renderRows(); renderDetail(); loadAutoSettings(); loadDevices(); })
+    .catch(() => { API = null; setMode('mock'); toast('تعذر الاتصال بالخادم، عرض بيانات اصطناعية'); });
+}
+window.startLive = startLive;
 if (token) {
   history.replaceState(null, '', location.pathname);
-  API = window.ConnectApi.create(token);
-  API.list().then(data => { M = { items: data.rows || [], counts: data }; setMode('server'); renderCounts(); renderRows(); renderDetail(); loadAutoSettings(); loadDevices(); })
-    .catch(() => { setMode('mock'); toast('تعذر الاتصال بالخادم، عرض بيانات اصطناعية'); });
+  startLive(window.ConnectApi.create(token));
 } else setMode('mock');
 renderCounts(); renderRows(); renderDetail();

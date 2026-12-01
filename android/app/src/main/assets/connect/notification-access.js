@@ -35,6 +35,7 @@
     rows += row('ربط المتجر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn');
     el('status').innerHTML = rows;
     renderPair(s);
+    renderUpdate(s.update);
     el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
   }
   var PAIR_ERR = {
@@ -56,6 +57,21 @@
     if (state === 'revoked') m = 'المحل شال الجهاز ده. السجلات الجديدة بتتخزن مشفّرة على التليفون ومش هتتبعت لحد ما تتربط بكود جديد.';
     el('pairmsg').textContent = m;
   }
+  function renderUpdate(u) {
+    u = u || {};
+    var f = u.found, rows = row('النسخة المثبتة', '<span dir="ltr">' + (u.installedName || '—') + '</span>');
+    if (f) {
+      rows += row(f.required ? 'تحديث مطلوب' : 'تحديث متاح', '<span dir="ltr">' + (f.versionName || f.versionCode) + '</span>', f.required ? 'bad' : 'warn');
+      if (f.sizeBytes) rows += row('الحجم', '<span dir="ltr">' + (f.sizeBytes / 1048576).toFixed(1) + ' MB</span>');
+    } else {
+      rows += row('آخر فحص', u.checkedAt ? when(u.checkedAt) : 'لسه ما اتفحصش');
+      rows += row('الحالة', u.error ? 'تعذر الفحص (مفيش اتصال)' : u.checkedAt ? 'مفيش تحديث منشور' : '—', u.error ? 'warn' : (u.checkedAt ? 'ok' : ''));
+    }
+    el('updstate').innerHTML = rows;
+    el('updopen').hidden = !f;
+    var msg = f && f.notes ? f.notes.replace(/[<>&]/g, '') : '';
+    if (msg) el('updmsg').textContent = msg;
+  }
   function load() {
     if (!bridge) { render(demoStatus()); return; }
     try { render(JSON.parse(bridge.status())); } catch (e) { render(demoStatus()); }
@@ -64,6 +80,9 @@
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
   el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
+  el('updcheck').onclick = function () { if (bridge) { bridge.checkUpdate(true); el('updmsg').textContent = 'بيدوّر…'; } };
+  el('updopen').onclick = function () { if (bridge) bridge.openUpdate(); };
+  el('guide').onclick = function () { if (bridge) bridge.openGuide(); };
   el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(load, 600); } };
   el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
@@ -87,6 +106,6 @@
     setTimeout(load, 400);
   };
   load();
-  if (bridge) { try { bridge.refreshPair(); } catch (e) {} setTimeout(load, 2500); }
+  if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); } catch (e) {} setTimeout(load, 2500); }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();

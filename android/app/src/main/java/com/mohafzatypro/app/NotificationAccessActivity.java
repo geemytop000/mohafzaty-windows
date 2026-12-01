@@ -54,6 +54,7 @@ public class NotificationAccessActivity extends Activity {
             try {
                 JSONObject o = new JSONObject(CaptureState.statusJson(NotificationAccessActivity.this));
                 o.put("granted", CaptureState.listenerEnabled(NotificationAccessActivity.this));
+                o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
                 o.put("pairError", pairError);
                 return o.toString();
@@ -107,6 +108,29 @@ public class NotificationAccessActivity extends Activity {
                     .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
                     .setPrompt(getString(R.string.pair_scan_prompt))
                     .setBeepEnabled(false).setOrientationLocked(true).initiateScan());
+        }
+
+        /** Looks for a newer build. force = the person pressed the button; otherwise at most every few hours. */
+        @JavascriptInterface public void checkUpdate(boolean force) {
+            new Thread(() -> {
+                UpdateChecker.check(NotificationAccessActivity.this, force);
+                runOnUiThread(NotificationAccessActivity.this::reload);
+            }).start();
+        }
+
+        /** Opens the download link the checker validated (never one the page passes in) in the browser. */
+        @JavascriptInterface public void openUpdate() {
+            final String u = UpdateChecker.link(NotificationAccessActivity.this);
+            if (u == null) return;
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); }
+                catch (Exception e) { toast(getString(R.string.connect_capture_settings_failed)); }
+            });
+        }
+
+        /** The install guide is bundled, so it works offline. */
+        @JavascriptInterface public void openGuide() {
+            runOnUiThread(() -> startActivity(new Intent(NotificationAccessActivity.this, InstallGuideActivity.class)));
         }
 
         @JavascriptInterface public void refreshPair() {

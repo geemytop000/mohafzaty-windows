@@ -59,7 +59,7 @@ and the other falls back to review (the record is kept, never dropped). The cap 
 ## What stays manual
 - Passwords are shown once by the seed script.
 - CSV export is not ported to Firebase (the local pilot server still has it).
-- Web inbox login screen wiring: `ui/firebaseApi.js` is the adapter, `ui/app.js` still opens via the pilot token.
+- Web inbox: `ui/web-live.mjs` loads `firebase.client.json` from hosting, shows the sign-in, and hands `app.js` the Firebase adapter. Without that config the page stays in a labelled demo mode (synthetic data). Sign-in uses Auth email and password for the seeded owner or reviewer; nothing is stored in the page.
 
 ## Pairing a phone (rules-only)
 1. A reviewer or owner presses "اعرض كود ربط" on the shop screen. The browser writes `orgs/{org}/pairings/{sha256(code)}`

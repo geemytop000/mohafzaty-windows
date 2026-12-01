@@ -90,7 +90,7 @@ service cloud.firestore {
         // An unreadable message: no amount, no template, a reason code and at most a sender label. This is the
         // ONLY shape allowed to carry amountMinor 0 or a senderLabel; every other record is as strict as before.
         function unparsed(s) {
-          return ('ruleId' in s) && s.ruleId is string && s.ruleId.matches('^unparsed:');
+          return ('ruleId' in s) && s.ruleId is string && s.ruleId.matches('^unparsed:.*');
         }
         function summaryOk(s) {
           return s.keys().hasOnly(['provider', 'kind', 'direction', 'amountMinor', 'feeMinor', 'currency',

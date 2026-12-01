@@ -7,10 +7,13 @@
   ]);
   const production = ['mohafzatypro.com', 'www.mohafzatypro.com'].includes(location.hostname);
   const cleanUrl = location.origin + location.pathname;
+  const appPage = /^\/app(?:\/|$)/.test(location.pathname);
+  // Keep the accounting UI disconnected until GA4 automatic collection is reviewed.
+  const appCollectionApproved = false;
   let enabled = false;
 
   function start() {
-    if (!production || enabled) return;
+    if (!production || enabled || (appPage && !appCollectionApproved)) return;
     enabled = true;
     window.dataLayer = window.dataLayer || [];
     const tag = (...args) => window.dataLayer.push(args);
@@ -68,6 +71,7 @@
 
   document.addEventListener('DOMContentLoaded', addSettings);
   document.addEventListener('click', event => {
+    if (appPage) return;
     const anchor = event.target.closest?.('a[href]');
     if (!anchor) return;
     const target = new URL(anchor.href);

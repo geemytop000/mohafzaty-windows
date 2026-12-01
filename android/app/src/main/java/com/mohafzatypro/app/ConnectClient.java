@@ -270,14 +270,14 @@ public final class ConnectClient {
     public static void refreshPairState(Context c) {
         try {
             String org = CaptureState.orgId(c);
-            if (org == null || "revoked".equals(CaptureState.pairState(c))) return;
-            if (!signIn(c)) {
-                // a sign-in that fails with a bad credential is a deleted account; a network failure is not
-                return;
-            }
-            JSONObject m = read(c, "orgs/" + org + "/members/" + idUid);
-            if (m == null) { CaptureState.setPairState(c, "revoked"); return; }
-            CaptureState.setPairState(c, m.optBoolean("revoked", false) ? "revoked" : "paired");
+            if (org == null || !signIn(c)) return;
+            JSONObject response = http("GET", docs(c) + "/orgs/" + org + "/members/" + idUid, idToken, null);
+            int status = response.optInt("_status");
+            if (status == 404) { CaptureState.setPairState(c, "revoked"); return; }
+            if (status != 200) return; // a transient HTTP failure is not evidence of revocation
+            JSONObject fields = response.optJSONObject("fields");
+            JSONObject revoked = fields == null ? null : fields.optJSONObject("revoked");
+            CaptureState.setPairState(c, revoked != null && revoked.optBoolean("booleanValue") ? "revoked" : "paired");
         } catch (Exception ignored) { }
     }
 
@@ -552,6 +552,7 @@ public final class ConnectClient {
             String reason = "";
             try {
                 lastReason = "";
+                if ("revoked".equals(CaptureState.pairState(app))) refreshPairState(app);
                 int refused = 0;
                 for (String e : PendingStore.list(app)) {
                     try {

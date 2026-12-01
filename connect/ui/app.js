@@ -310,7 +310,7 @@ async function showPairingCode() {
     };
     tick(); pairTimer = setInterval(tick, 1000);
     loadDevices();
-  } catch (e) { toast('تعذر إنشاء كود الربط'); }
+  } catch (e) { toast('تعذر إنشاء كود الربط' + (e && e.code ? ' (' + e.code + ')' : '')); }
 }
 async function loadDevices() {
   const list = document.getElementById('devicelist');

@@ -154,15 +154,27 @@ export async function createFirebaseApi(config) {
 
   // Pairing: a reviewer or owner makes a one-time code (10 minutes, one use). The shop screen shows it as a QR
   // with the org id. The code never leaves memory; only its SHA-256 is stored.
+  // The rules compare expiresAt with the SERVER's request time (at most 10 minutes ahead), so a computer whose
+  // clock is a minute or more off would be refused. Measure the offset from the hosting server's Date header first.
+  async function serverOffsetMs() {
+    try {
+      const r = await fetch(location.pathname || '/', { method: 'HEAD', cache: 'no-store' });
+      const d = Date.parse(r.headers.get('date') || '');
+      return Number.isFinite(d) ? d - Date.now() : 0;
+    } catch (e) { return 0; }
+  }
   async function createPairing() {
     const { orgId, uid } = await me();
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     const code = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
-    const expiresAt = Timestamp.fromMillis(Date.now() + 9 * 60000);
-    await (async () => { const b = writeBatch(db);
-      b.set(ref(orgId, 'pairings', await sha256hex(code)), { createdBy: uid, createdAt: serverTimestamp(), expiresAt, usedBy: null });
-      await b.commit(); })();
-    return { orgId, code, expiresAt: expiresAt.toMillis(), payload: JSON.stringify({ v: 1, org: orgId, code, project: config.projectId }) };
+    const offset = await serverOffsetMs();
+    const ttl = 8 * 60000;                                   // under the 10 minute cap, with room for network delay
+    const expiresAt = Timestamp.fromMillis(Date.now() + offset + ttl);
+    const b = writeBatch(db);
+    b.set(ref(orgId, 'pairings', await sha256hex(code)), { createdBy: uid, createdAt: serverTimestamp(), expiresAt, usedBy: null });
+    await b.commit();
+    // the screen counts down on the local clock, so hand back the expiry in local time
+    return { orgId, code, expiresAt: Date.now() + ttl, payload: JSON.stringify({ v: 1, org: orgId, code, project: config.projectId }) };
   }
   // Paired phones: the device members of this shop. Nothing personal: a label the phone chose, join time, revoked flag.
   async function devices() {

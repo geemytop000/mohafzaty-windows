@@ -304,8 +304,8 @@ async function restGet(uid, p) {
   return r.status;
 }
 // mirrors ConnectClient.send for a record with no ref conflict and auto-save off
-function javaSend(uid, docKey, summary, priv) {
-  const now = Date.now(), base = `orgs/${ORG}`, exp = new Date(now + 30 * 86400000 - 10 * 60000);
+function javaSend(uid, docKey, summary, priv, now = Date.now(), retentionBase = now) {
+  const base = `orgs/${ORG}`, exp = new Date(retentionBase + 30 * 86400000 - 10 * 60000);
   const hasPrivate = Object.values(priv).some(v => v != null && v !== '');
   const ref = summary.refHash ? summary.refHash + '_' + summary.kind : null;
   const item = { orgId: ORG, deviceUid: uid, version: 1, status: 'Pending Review', conflict: null, matchedOpId: null, duplicateOf: null, duplicates: [],
@@ -350,7 +350,8 @@ test('phone code: retries look up the canonical document ID and the phone expose
   assert.match(J, /static String docId\(String key\)/);
   assert.match(J, /key = docId\(entry\.optString\("key"\)\)/);
   assert.match(J, /String id = docId\(localKey\);/);
-  assert.match(J, /alreadyStored\(c, entry\.optString\("key"\)\)/);
+  assert.match(J, /alreadyStored\(c, entry\.optString\("key"\)\)\) code = 200/);
+  assert.doesNotMatch(J, /if \(code == 200 \|\| code == 409\)/);
   assert.doesNotMatch(J, /confirmOnServer\s*\(/);
   assert.doesNotMatch(J, /matches\("\[0-9a-f\]\{64\}"\)\) return new JSONObject\(\)\.put\("status", 400\)/);
 });
@@ -382,4 +383,17 @@ test('one wallet launcher and capture setup uses the internal deep link', () => 
   assert.doesNotMatch(manifest, /ReviewActivity/);
   const activity = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java'), 'utf8');
   assert.match(activity, /FLAG_SECURE/);
+});
+
+test('phone clock ahead: server-based expiry recovers a refused write without changing its capture time', async () => {
+  await seed();
+  const key = '9'.repeat(64);
+  const now = Date.now();
+  const captured = now + 60 * 60000;
+  const summary = sum({refHash: null});
+  assert.equal(await restCommit('u-dev', javaSend('u-dev', key, summary, {}, captured)), 403);
+  assert.equal(await restCommit('u-dev', javaSend('u-dev', key, summary, {}, captured, now)), 200);
+  const accepted = await getDoc(doc(as('u-owner'), `orgs/${ORG}/items/${key}`));
+  assert.equal(accepted.data().receivedAtMs, captured);
+  assert.equal(accepted.data().status, 'Pending Review');
 });

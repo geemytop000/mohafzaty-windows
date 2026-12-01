@@ -44,7 +44,8 @@ public final class ConnectClient {
     /** Why the last send failed, as a short code the screen turns into words. Never any record content. */
     private static volatile String lastReason = "";
     static String reasonFor(int code) {
-        if (code == 200 || code == 409) return "";
+        if (code == 200) return "";
+        if (code == 409) return "conflict_retry";
         if (code == -1) return "network";
         if (code == 401) return "signin";
         if (code == 403) return "denied";
@@ -75,6 +76,7 @@ public final class ConnectClient {
             if (in != null) { byte[] buf = new byte[4096]; for (int n; (n = in.read(buf)) != -1;) sb.append(new String(buf, 0, n, "UTF-8")); in.close(); }
             JSONObject o = sb.length() == 0 ? new JSONObject() : new JSONObject(sb.toString());
             o.put("_status", code);
+            o.put("_serverTimeMs", conn.getDate());
             return o;
         } finally { conn.disconnect(); }
     }
@@ -289,26 +291,34 @@ public final class ConnectClient {
             if (!signIn(c)) { lastReason = signInReason; return -1; }
             // a stub for an unreadable message can never auto-commit: it always lands as needing review
             boolean stub = entry.optBoolean("stub");
-            JSONObject first = send(c, entry, !stub);
+            JSONObject first = send(c, entry, !stub, System.currentTimeMillis());
             int code = first.optInt("status");
-            String itemStatus = first.optString("itemStatus", "");
-            if (code == 403) {
-                // an auto-save the rules refused (race, cap, settings) goes to review instead
-                JSONObject second = send(c, entry, false);
-                code = second.optInt("status");
-                itemStatus = second.optString("itemStatus", "");
+            if ((code == 403 || code == 409) && alreadyStored(c, entry.optString("key"))) code = 200;
+            if (code == 403 || code == 409) {
+                // Confirm that the current member can read the shop before attempting a review-only retry.
+                JSONObject shop = http("GET", docs(c) + "/orgs/" + CaptureState.orgId(c), idToken, null);
+                if (shop.optInt("_status") == 200) {
+                    JSONObject fields = shop.optJSONObject("fields");
+                    JSONObject flagsField = fields == null ? null : fields.optJSONObject("flags");
+                    JSONObject flagMap = flagsField == null ? null : flagsField.optJSONObject("mapValue");
+                    JSONObject flags = flagMap == null ? null : flagMap.optJSONObject("fields");
+                    JSONObject connect = flags == null ? null : flags.optJSONObject("connect");
+                    if (connect != null && !connect.optBoolean("booleanValue", false)) {
+                        lastReason = "connect_disabled";
+                        return 403;
+                    }
+                    long serverTime = shop.optLong("_serverTimeMs");
+                    if (serverTime <= 0) serverTime = System.currentTimeMillis();
+                    // Use server time for retention only. The original transaction and capture times stay intact.
+                    code = send(c, entry, false, serverTime).optInt("status");
+                    if ((code == 403 || code == 409) && alreadyStored(c, entry.optString("key"))) code = 200;
+                } else if (shop.optInt("_status") == 403 || shop.optInt("_status") == 404) {
+                    lastReason = "membership_unavailable";
+                    return 403;
+                }
             }
-            if (code == 403 && alreadyStored(c, entry.optString("key"))) code = 409;
-            if (code == 403 && stub) {
-                // the rules do not accept unreadable-message stubs yet (or any more): drop it, never retry it
-                // forever. It stays counted on the status screen as waiting for the server rules.
-                PendingStore.remove(c, entry.optString("key"));
-                CaptureState.bump(c, "stub_blocked");
-                lastReason = "rules_pending";
-                return 403;
-            }
-            if (code == 200 || code == 409) {
-                // 409 = this key was already stored (create-only): the record is there, so the queue entry is done
+            if (code == 200) {
+                // A conflict alone does not prove this exact record exists.
                 String key = entry.optString("key");
                 PendingStore.remove(c, key);
                 CaptureState.bump(c, "submitted");
@@ -339,7 +349,7 @@ public final class ConnectClient {
         } catch (Exception e) { return false; }
     }
 
-    private static JSONObject send(Context c, JSONObject entry, boolean allowAuto) throws Exception {
+    private static JSONObject send(Context c, JSONObject entry, boolean allowAuto, long retentionBaseMs) throws Exception {
         String orgId = CaptureState.orgId(c), key = docId(entry.optString("key"));
         JSONObject summary = entry.optJSONObject("summary"), priv = entry.optJSONObject("private");
         if (summary == null || key == null) return new JSONObject().put("status", 400).put("itemStatus", "");
@@ -382,7 +392,7 @@ public final class ConnectClient {
             }
         }
 
-        Date exp = new Date(now + RETENTION_MS);
+        Date exp = new Date(retentionBaseMs + RETENTION_MS);
         JSONObject item = new JSONObject();
         item.put("orgId", orgId).put("deviceUid", idUid).put("version", 1).put("status", status);
         item.put("conflict", conflict == null ? JSONObject.NULL : conflict);
@@ -542,11 +552,18 @@ public final class ConnectClient {
             String reason = "";
             try {
                 lastReason = "";
+                int refused = 0;
                 for (String e : PendingStore.list(app)) {
                     try {
                         JSONObject o = new JSONObject(e);
-                        if (submit(app, o) != 200) { reason = lastReason.isEmpty() ? "network" : lastReason; break; }
-                        sent++;
+                        if (submit(app, o) == 200) { sent++; continue; }
+                        String failure = lastReason.isEmpty() ? "network" : lastReason;
+                        // A retained malformed or refused item must not indefinitely block the rest of the queue.
+                        if ("rejected".equals(failure) || "denied".equals(failure) || "conflict_retry".equals(failure)) {
+                            if (reason.isEmpty()) reason = failure;
+                            if (++refused < 3) continue;
+                        } else { reason = failure; }
+                        break;
                     } catch (Exception ignored) { reason = "network"; break; }
                 }
                 purgeExpired(app);

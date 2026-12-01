@@ -162,7 +162,16 @@ export async function createFirebaseApi(config) {
     await (async () => { const b = writeBatch(db);
       b.set(ref(orgId, 'pairings', await sha256hex(code)), { createdBy: uid, createdAt: serverTimestamp(), expiresAt, usedBy: null });
       await b.commit(); })();
-    return { orgId, code, expiresAt: expiresAt.toMillis(), qr: JSON.stringify({ v: 1, org: orgId, code, project: config.projectId }) };
+    return { orgId, code, expiresAt: expiresAt.toMillis(), payload: JSON.stringify({ v: 1, org: orgId, code, project: config.projectId }) };
+  }
+  // Paired phones: the device members of this shop. Nothing personal: a label the phone chose, join time, revoked flag.
+  async function devices() {
+    const { orgId } = await me();
+    const snap = await getDocs(query(collection(db, ...base(orgId), 'members'), where('role', '==', 'device')));
+    const ms = d => (d && d.toMillis ? d.toMillis() : 0);
+    const out = snap.docs.map(s => { const d = s.data(); return { deviceId: s.id, label: d.label || 'هاتف', pairedAt: ms(d.joinedAt), revokedAt: d.revoked ? (ms(d.joinedAt) || 1) : 0 }; });
+    out.sort((a, b) => b.pairedAt - a.pairedAt);
+    return { devices: out };
   }
   async function revokeDevice(uid, revoked = true) {
     const { orgId } = await me();
@@ -172,6 +181,6 @@ export async function createFirebaseApi(config) {
   return {
     signIn: (email, password) => signInWithEmailAndPassword(auth, email, password),
     signOut: () => signOut(auth),
-    me, list, counts, purge, decide, erase, autoSaveSettings, saveAutoSave, createPairing, revokeDevice,
+    me, list, counts, purge, decide, erase, autoSaveSettings, saveAutoSave, createPairing, devices, revokeDevice,
   };
 }

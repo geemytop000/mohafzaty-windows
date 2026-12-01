@@ -5,6 +5,7 @@
     <string name="connect_save_failed">تعذر الحفظ. لم يُحفظ شيء</string>
     <string name="connect_capture_label">إذونات محفظتي برو</string>
     <string name="connect_capture_service_label">الاستقبال التلقائي للرسائل</string>
+    <string name="pair_scan_prompt">وجّه الكاميرا ناحية كود الربط على شاشة المحل</string>
     <string name="connect_capture_settings_failed">تعذر فتح إعدادات الوصول</string>
     <string name="connect_duplicate">الرسالة دي محفوظة قبل كده، مفيش نسخة تانية</string>
     <string name="launch_url">https://mohafzatypro.com/app/</string>

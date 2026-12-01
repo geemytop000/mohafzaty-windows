@@ -45,6 +45,11 @@ public final class CaptureState {
         if (sealed == null) return null;
         try { return SecretBox.open(c, sealed); } catch (Exception e) { return null; }
     }
+    /** none | paired | revoked, as last confirmed with the server (the phone cannot know a revoke while offline). */
+    public static String pairState(Context c) { return p(c).getString("pair_state", configured(c) ? "paired" : "none"); }
+    public static void setPairState(Context c, String s) { p(c).edit().putString("pair_state", s).putLong("pair_checked_at", System.currentTimeMillis()).apply(); }
+    public static long pairedAt(Context c) { return p(c).getLong("paired_at", 0); }
+    public static void markPaired(Context c) { p(c).edit().putString("pair_state", "paired").putLong("paired_at", System.currentTimeMillis()).apply(); }
     public static boolean configured(Context c) { return orgId(c) != null && deviceEmail(c) != null && devicePassword(c) != null; }
 
     /**
@@ -98,6 +103,8 @@ public final class CaptureState {
             o.put("pending", PendingStore.count(c));
             o.put("configured", configured(c));
             o.put("paired", configured(c));
+            o.put("pairState", pairState(c));
+            o.put("pairedAt", pairedAt(c));
             return o.toString();
         } catch (Exception e) {
             return "{}";

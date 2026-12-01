@@ -60,3 +60,14 @@ and the other falls back to review (the record is kept, never dropped). The cap 
 - Passwords are shown once by the seed script.
 - CSV export is not ported to Firebase (the local pilot server still has it).
 - Web inbox login screen wiring: `ui/firebaseApi.js` is the adapter, `ui/app.js` still opens via the pilot token.
+
+## Pairing a phone (rules-only)
+1. A reviewer or owner presses "اعرض كود ربط" on the shop screen. The browser writes `orgs/{org}/pairings/{sha256(code)}`
+   (`createdBy`, `createdAt`, `expiresAt` at most 10 minutes ahead, `usedBy: null`) and draws a QR of
+   `{"v":1,"org":...,"code":...,"project":...}`. The code is 32 random hex characters and is never stored, only its hash.
+2. The phone scans it, refuses a QR whose project differs from the bundled config, makes its own Auth account (random email
+   and password, sealed on the phone), and redeems in ONE atomic commit: `pairings/{hash}.usedBy = uid` and
+   `members/{uid} = {role:'device', pairingId, joinedAt, label}`. The rules require the code unused and unexpired.
+3. The owner revokes a phone by setting `revoked: true` on its member document; a revoked member counts as a non-member
+   everywhere. The phone checks its own member document after each sync and shows the revoked state in Arabic.
+Limit to know: with rules only there is no wrong-code rate limit. A guess has to hit a 128-bit code within 10 minutes.

@@ -34,7 +34,27 @@
     rows += row('فشل الإرسال', String(s.counts.failed), s.counts.failed ? 'bad' : '');
     rows += row('ربط المتجر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn');
     el('status').innerHTML = rows;
+    renderPair(s);
     el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
+  }
+  var PAIR_ERR = {
+    bad_code: 'الكود مش صالح. اطلب من المحل كود جديد.',
+    wrong_project: 'الكود ده لمشروع تاني، مش لنسخة التطبيق دي.',
+    not_configured: 'النسخة دي لسه مش متظبطة على المشروع.',
+    code_refused: 'الكود اتستخدم قبل كده أو انتهى. اطلب من المحل كود جديد.',
+    network: 'مفيش اتصال بالإنترنت أو الخدمة مش متاحة. جرّب تاني.'
+  };
+  function renderPair(s) {
+    var state = s.pairState || 'none';
+    var st = s.pairBusy ? 'جارٍ الربط…' : state === 'paired' ? 'مربوط بالمحل' : state === 'revoked' ? 'الربط اتلغى من المحل' : 'مش مربوط';
+    var cls = s.pairBusy ? 'warn' : state === 'paired' ? 'ok' : state === 'revoked' ? 'bad' : '';
+    el('pairstate').innerHTML = row('الحالة', st, cls) + (s.pairedAt && state !== 'none' ? row('وقت الربط', when(s.pairedAt)) : '');
+    el('pairscan').textContent = state === 'paired' ? 'اربط بكود جديد' : 'اسكن كود الربط';
+    el('pairscan').disabled = !!s.pairBusy;
+    el('pairforget').style.display = state === 'none' ? 'none' : '';
+    var m = s.pairError ? (PAIR_ERR[s.pairError] || 'تعذر الربط. حاول تاني.') : '';
+    if (state === 'revoked') m = 'المحل شال الجهاز ده. السجلات الجديدة بتتخزن مشفّرة على التليفون ومش هتتبعت لحد ما تتربط بكود جديد.';
+    el('pairmsg').textContent = m;
   }
   function load() {
     if (!bridge) { render(demoStatus()); return; }
@@ -42,6 +62,8 @@
   }
   el('grant').onclick = function () { if (bridge) bridge.openSettings(); };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
+  el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
+  el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
   el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(load, 600); } };
   el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
@@ -65,5 +87,6 @@
     setTimeout(load, 400);
   };
   load();
+  if (bridge) { try { bridge.refreshPair(); } catch (e) {} setTimeout(load, 2500); }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();

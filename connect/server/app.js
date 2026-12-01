@@ -134,7 +134,7 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
     }
     // QR pairing, shop side: mint a one-time code, list bound devices, revoke one.
     if (req.method === 'POST' && url.pathname === '/api/pairing') {
-      const out = pairing.create({ orgId: me.orgId, orgName: orgNames[me.orgId] || null, byUid: me.uid, role: me.role });
+      const out = pairing.create({ orgId: me.orgId, orgName: orgNames[me.orgId] || null, byUid: me.uid, role: me.role, config: require('../src/firebaseConfig').load() });
       return send(res, 200, out);
     }
     if (req.method === 'GET' && url.pathname === '/api/devices') {

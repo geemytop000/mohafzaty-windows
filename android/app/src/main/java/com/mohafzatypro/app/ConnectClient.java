@@ -184,10 +184,18 @@ public final class ConnectClient {
      * Pairs this phone with a shop from the QR the shop screen shows: makes the phone's own login with a random
      * password, then redeems the one-time code and joins as a device, in one atomic commit. Returns true on success.
      */
-    public static boolean pair(Context c, String orgId, String code) {
+    public static boolean pair(Context c, String orgId, String code) { return "ok".equals(pairWithReason(c, orgId, code, null)); }
+
+    /**
+     * Same pairing, with a reason for the screen: ok | bad_code | wrong_project | not_configured | code_refused | network.
+     * The QR also carries the project id; a QR for another project is refused before anything is sent.
+     */
+    public static String pairWithReason(Context c, String orgId, String code, String project) {
         try {
             String key = FirebaseConfig.apiKey(c);
-            if (key == null || orgId == null || code == null || !orgId.matches("[A-Za-z0-9_-]{1,64}") || !code.matches("[0-9a-f]{32}")) return false;
+            if (key == null) return "not_configured";
+            if (project != null && !project.equals(FirebaseConfig.projectId(c))) return "wrong_project";
+            if (orgId == null || code == null || !orgId.matches("[A-Za-z0-9_-]{1,64}") || !code.matches("[0-9a-f]{32}")) return "bad_code";
             SecureRandom rnd = new SecureRandom();
             byte[] pw = new byte[24], id = new byte[8];
             rnd.nextBytes(pw); rnd.nextBytes(id);
@@ -197,7 +205,7 @@ public final class ConnectClient {
             String email = "dev-" + i + "@devices.mohafzaty.app", password = p.toString();
             JSONObject r = http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + key, null,
                     new JSONObject().put("email", email).put("password", password).put("returnSecureToken", true));
-            if (r.optInt("_status") != 200) return false;
+            if (r.optInt("_status") != 200) return "network";
             idToken = r.getString("idToken"); idUid = r.getString("localId");
             idTokenExpiresAt = System.currentTimeMillis() + Long.parseLong(r.optString("expiresIn", "3600")) * 1000L;
             String hash = sha256(code);
@@ -209,14 +217,36 @@ public final class ConnectClient {
             redeem.put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("usedBy")));
             redeem.put("currentDocument", new JSONObject().put("exists", true));
             w.add(redeem);
-            JSONObject m = new JSONObject().put("role", "device").put("pairingId", hash).put("label", "phone");
+            String label = (android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL).trim();
+            if (label.length() > 40) label = label.substring(0, 40);
+            JSONObject m = new JSONObject().put("role", "device").put("pairingId", hash).put("label", label);
             w.add(write(c, "orgs/" + orgId + "/members/" + idUid, m, false, "joinedAt"));
-            if (commit(c, w) != 200) return false;
+            int st = commit(c, w);
+            if (st != 200) return (st == 400 || st == 403 || st == 404 || st == 409) ? "code_refused" : "network";
             CaptureState.setDevice(c, orgId, email, password);
-            return true;
+            CaptureState.markPaired(c);
+            return "ok";
         } catch (Exception e) {
-            return false;
+            return "network";
         }
+    }
+
+    /**
+     * Asks the server whether this phone is still an active member. A revoked flag, or a missing member or login,
+     * means revoked. Offline or a server error leaves the last known state. Blocks: call it off the UI thread.
+     */
+    public static void refreshPairState(Context c) {
+        try {
+            String org = CaptureState.orgId(c);
+            if (org == null || "revoked".equals(CaptureState.pairState(c))) return;
+            if (!signIn(c)) {
+                // a sign-in that fails with a bad credential is a deleted account; a network failure is not
+                return;
+            }
+            JSONObject m = read(c, "orgs/" + org + "/members/" + idUid);
+            if (m == null) { CaptureState.setPairState(c, "revoked"); return; }
+            CaptureState.setPairState(c, m.optBoolean("revoked", false) ? "revoked" : "paired");
+        } catch (Exception ignored) { }
     }
 
     // ---------- Submit ----------
@@ -225,6 +255,7 @@ public final class ConnectClient {
     public static int submit(Context c, JSONObject entry) {
         try {
             if (!CaptureState.configured(c) || FirebaseConfig.projectId(c) == null) return -1;
+            if ("revoked".equals(CaptureState.pairState(c))) return -1;   // the shop removed this phone: keep the queue, send nothing
             if (!signIn(c)) return -1;
             int code = send(c, entry, true);
             if (code == 403) code = send(c, entry, false); // an auto-save the rules refused (race, cap, settings) goes to review instead
@@ -408,6 +439,7 @@ public final class ConnectClient {
                 } catch (Exception ignored) { break; }
             }
             purgeExpired(app);
+            refreshPairState(app);
         }, "connect-flush").start();
     }
 }

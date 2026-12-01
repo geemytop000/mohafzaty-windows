@@ -7,30 +7,31 @@ const crypto = require('crypto');
 const { Denied } = require('./inbox');
 
 const TTL_MS = 10 * 60 * 1000;
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I: a person may have to read it out
-const CODE_LEN = 20;
+const CODE_LEN = 32;   // 32 lowercase hex chars = 128 random bits, the same shape ui/firebaseApi.js mints
 const PAYLOAD_PREFIX = 'mohafzatypro://pair';
 const MAX_FAILED_PER_WINDOW = 10;
 const FAIL_WINDOW_MS = 10 * 60 * 1000;
 
 function newCode(randomBytes = crypto.randomBytes) {
-  const b = randomBytes(CODE_LEN);
-  let s = '';
-  for (let i = 0; i < CODE_LEN; i++) s += CODE_ALPHABET[b[i] % CODE_ALPHABET.length];
-  return s;
+  return Buffer.from(randomBytes(CODE_LEN / 2)).toString('hex');
 }
-const normalize = code => String(code || '').trim().toUpperCase();
+const normalize = code => String(code || '').trim().toLowerCase();
 const hashCode = code => crypto.createHash('sha256').update(normalize(code)).digest('hex');
 
-// The exact string a QR encodes. A camera app that opens it is harmless: redeeming needs a signed-in app.
-function payload(code) { return PAYLOAD_PREFIX + '?v=1&c=' + normalize(code); }
+// The exact string a QR encodes, the same shape the Firebase shop screen makes: the shop id, the one-time code and
+// the project id. The phone has the public web config bundled and refuses a QR for any other project.
+const CODE_RE = /^[0-9a-f]{32}$/;
+const ORG_RE = /^[A-Za-z0-9_-]{1,64}$/;
+function payload(code, { orgId, config } = {}) {
+  const c = config || {};
+  return JSON.stringify({ v: 1, org: orgId, code: String(code).trim().toLowerCase(), project: c.projectId });
+}
 function parsePayload(text) {
-  const s = String(text || '').trim();
-  if (!s.startsWith(PAYLOAD_PREFIX)) return null;
-  const m = s.match(/[?&]c=([A-Z2-9]+)/);
-  if (!m || m[1].length !== CODE_LEN) return null;
-  for (const ch of m[1]) if (!CODE_ALPHABET.includes(ch)) return null;
-  return m[1];
+  let o;
+  try { o = JSON.parse(String(text || '').trim()); } catch (e) { return null; }
+  if (!o || o.v !== 1 || !ORG_RE.test(String(o.org || '')) || !CODE_RE.test(String(o.code || ''))) return null;
+  if (typeof o.project !== 'string' || !o.project) return null;
+  return { orgId: o.org, code: o.code, projectId: o.project };
 }
 
 class Pairing {
@@ -43,7 +44,7 @@ class Pairing {
   _org(orgId) { if (!this.devices.has(orgId)) this.devices.set(orgId, new Map()); return this.devices.get(orgId); }
 
   // Only the owner or a reviewer of the shop may mint a code.
-  create({ orgId, orgName, byUid, role }) {
+  create({ orgId, orgName, byUid, role, config }) {
     if (role !== 'owner' && role !== 'reviewer') throw new Denied('role_cannot_pair');
     const code = newCode(this.randomBytes);
     const rec = { orgId, orgName: orgName || null, codeHash: hashCode(code), createdAt: this.now(),
@@ -51,7 +52,7 @@ class Pairing {
     this.codes.set(rec.codeHash, rec);
     // Old codes for the same org stop working the moment a new one is shown: one live code at a time.
     for (const [h, r] of this.codes) if (r.orgId === orgId && h !== rec.codeHash && !r.usedAt) r.revokedAt = this.now();
-    return { code, expiresAt: rec.expiresAt, payload: payload(code) };
+    return { code, expiresAt: rec.expiresAt, payload: payload(code, { orgId, orgName, config }) };
   }
 
   _guard(uid) {

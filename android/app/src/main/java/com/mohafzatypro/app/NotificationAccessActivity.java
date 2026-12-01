@@ -11,6 +11,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
+
 import org.json.JSONObject;
 
 /**
@@ -51,6 +54,8 @@ public class NotificationAccessActivity extends Activity {
             try {
                 JSONObject o = new JSONObject(CaptureState.statusJson(NotificationAccessActivity.this));
                 o.put("granted", CaptureState.listenerEnabled(NotificationAccessActivity.this));
+                o.put("pairBusy", pairBusy);
+                o.put("pairError", pairError);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }
@@ -96,12 +101,59 @@ public class NotificationAccessActivity extends Activity {
             } catch (Exception ex) { return false; }
         }
 
+        /** Opens the camera scanner. The scanned text goes to the pairing code only, never to the page. */
+        @JavascriptInterface public void scanPair() {
+            runOnUiThread(() -> new IntentIntegrator(NotificationAccessActivity.this)
+                    .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                    .setPrompt(getString(R.string.pair_scan_prompt))
+                    .setBeepEnabled(false).setOrientationLocked(true).initiateScan());
+        }
+
+        @JavascriptInterface public void refreshPair() {
+            new Thread(() -> ConnectClient.refreshPairState(NotificationAccessActivity.this)).start();
+        }
+
         @JavascriptInterface public void unpair() {
+            pairError = "";
+            CaptureState.setPairState(NotificationAccessActivity.this, "none");
             try { CaptureState.setDevice(NotificationAccessActivity.this, null, null, null); } catch (Exception ignored) { }
         }
     }
 
     private static final int SMS_REQ = 7717;
+    private volatile boolean pairBusy = false;
+    private volatile String pairError = "";
+
+    /** QR text: {"v":1,"org":...,"code":...,"project":...}. Anything else is refused as a bad code. */
+    private static String[] parseQr(String text) {
+        try {
+            JSONObject q = new JSONObject(text == null ? "" : text.trim());
+            if (q.optInt("v") != 1) return null;
+            String org = q.optString("org", q.optString("o")), code = q.optString("code", q.optString("c")), project = q.optString("project", q.optString("p"));
+            if (org.isEmpty() || code.isEmpty()) return null;
+            return new String[]{org, code.toLowerCase(), project.isEmpty() ? null : project};
+        } catch (Exception e) { return null; }
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        IntentResult r = IntentIntegrator.parseActivityResult(req, res, data);
+        if (r == null) { super.onActivityResult(req, res, data); return; }
+        final String text = r.getContents();
+        if (text == null) return;                       // scanner closed without a code
+        final String[] q = parseQr(text);
+        if (q == null) { pairError = "bad_code"; reload(); return; }
+        pairBusy = true; pairError = "";
+        new Thread(() -> {
+            String reason = ConnectClient.pairWithReason(NotificationAccessActivity.this, q[0], q[1], q[2]);
+            pairError = "ok".equals(reason) ? "" : reason;
+            pairBusy = false;
+            runOnUiThread(this::reload);
+        }).start();
+    }
+
+    private void reload() {
+        if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
+    }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);

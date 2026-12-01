@@ -69,20 +69,22 @@ test('pairing: revocation from the shop side is visible to the phone', () => {
 
 test('pairing: repeated wrong codes are rate-limited per device account', () => {
   const p = new Pairing();
-  for (let i = 0; i < 10; i++) denied(() => p.redeem({ code: 'ZZZZZZZZZZZZZZZZZZZZ', uid: 'd1' }), 'unknown_code');
-  denied(() => p.redeem({ code: 'ZZZZZZZZZZZZZZZZZZZZ', uid: 'd1' }), 'too_many_attempts');
+  for (let i = 0; i < 10; i++) denied(() => p.redeem({ code: '0123456789abcdef0123456789abcdef', uid: 'd1' }), 'unknown_code');
+  denied(() => p.redeem({ code: '0123456789abcdef0123456789abcdef', uid: 'd1' }), 'too_many_attempts');
   const ok = p.create({ orgId: 'demo', byUid: 'owner1', role: 'owner' });
   assert.equal(p.redeem({ code: ok.code, uid: 'd2' }).orgId, 'demo');
 });
 
-test('pairing: the QR payload parses back to the code and rejects anything else', () => {
+test('pairing: the QR carries org, code and project id only (the shape the Firebase shop screen makes), parsed strictly', () => {
   const p = new Pairing();
-  const out = p.create({ orgId: 'demo', byUid: 'owner1', role: 'owner' });
-  assert.equal(parsePayload(out.payload), out.code);
-  assert.equal(parsePayload('https://example.com/pair?c=' + out.code), null);
-  assert.equal(parsePayload('mohafzatypro://pair?c=SHORT'), null);
-  assert.equal(parsePayload('mohafzatypro://pair?c=' + '0'.repeat(CODE_LEN)), null); // 0 is not in the alphabet
-  assert.equal(payload(out.code), out.payload);
+  const out = p.create({ orgId: 'demo', byUid: 'owner1', role: 'owner', config: { projectId: 'proj-x' } });
+  assert.match(out.code, /^[0-9a-f]{32}$/);
+  assert.deepEqual(parsePayload(out.payload), { orgId: 'demo', code: out.code, projectId: 'proj-x' });
+  assert.deepEqual(Object.keys(JSON.parse(out.payload)).sort(), ['code', 'org', 'project', 'v']);
+  for (const bad of ['', 'not json', '{"v":2}', JSON.stringify({ v: 1, org: 'demo', code: 'short', project: 'x' }),
+    JSON.stringify({ v: 1, org: '../etc', code: out.code, project: 'x' }), JSON.stringify({ v: 1, org: 'demo', code: out.code })]) {
+    assert.equal(parsePayload(bad), null);
+  }
 });
 
 test('pairing: re-pairing a revoked device with a fresh code works', () => {

@@ -323,7 +323,7 @@ async function loadDevices() {
     for (const d of devices) {
       const li = el('li', d.revokedAt ? 'revoked' : '');
       li.innerHTML = '<div class="dmain"><strong>' + (d.label || 'هاتف') + '</strong><small>' +
-        (d.revokedAt ? 'اتفصل في ' : 'مربوط في ') + new Date(d.revokedAt || d.pairedAt).toISOString().slice(0, 16).replace('T', ' ') + '</small></div>';
+        (d.revokedAt ? 'اتفصل من المحل' : 'مربوط في ' + new Date(d.pairedAt).toISOString().slice(0, 16).replace('T', ' ')) + '</small></div>';
       if (!d.revokedAt) {
         const b = el('button', 'ghost', 'افصل الجهاز');
         b.onclick = async () => {

@@ -64,6 +64,9 @@
       row('في الطابور على التليفون', String(s.pending || 0), s.pending ? 'warn' : '') +
       row('مش مفهومة · مستنية المراجعة', String(c.stub || 0), c.stub ? 'warn' : '') +
       row('مش مفهومة · مستنية تحديث السيرفر', String(c.stub_blocked || 0), c.stub_blocked ? 'warn' : '');
+    el('simsetup').hidden = !s.simSupported;
+    el('simgrant').hidden = !!s.simPermission;
+    el('simstatus').textContent = s.simPermission ? 'إذن قراءة رقم الشريحة مفعّل' : '';
     el('notifperm').style.display = s.notifyGranted ? 'none' : '';
     el('notifhint').textContent = s.notifyGranted
       ? 'فيه إشعار واحد هادي بيقول إن الاستقبال شغال، وإشعار تاني بس لو المعاملات اتأخرت في المزامنة. مفيش إشعار لكل تحويل.'
@@ -95,13 +98,17 @@
   el('grant').onclick = function () { if (bridge) bridge.openSettings(); };
   el('openreview').onclick = function () { if (bridge) bridge.openApp(); };
   el('notifperm').onclick = function () { if (bridge) { bridge.requestNotifications(); bridge.refreshStanding(); } };
+  el('simgrant').onclick = function () { if (bridge && bridge.requestSimNumber) bridge.requestSimNumber(); };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
   el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
   var REASONS = {
     network: 'مفيش اتصال بالنت أو السيرفر مردّش',
     signin: 'تسجيل دخول التليفون فشل. افصل الربط واربط تاني',
-    denied: 'السيرفر رفض الكتابة (صلاحيات). ابعت الموضوع للدعم',
+    denied: 'السيرفر رفض حفظ بعض المعاملات. المعاملات المعلقة ما زالت على التليفون.',
+    membership_unavailable: 'تعذّر التحقق من صلاحية التليفون لهذا المحل. خلي مالك المحل يراجع حالة الربط.',
+    connect_disabled: 'خدمة ربط المعاملات متوقفة لهذا المحل. المعاملات المعلقة ما زالت على التليفون.',
+    conflict_retry: 'حصل تعارض أثناء الحفظ. المعاملة ما زالت معلقة للمحاولة التالية.',
     rejected: 'السيرفر رفض شكل السجل',
     missing: 'السيرفر مش لاقي المحل أو السجل',
     busy: 'السيرفر مشغول، جرّب بعد شوية',

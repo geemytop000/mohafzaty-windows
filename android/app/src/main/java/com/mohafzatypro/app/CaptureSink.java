@@ -24,6 +24,10 @@ final class CaptureSink {
     private CaptureSink() {}
 
     static void handle(Context context, String json, String sender) {
+        handle(context, json, sender, null);
+    }
+
+    static void handle(Context context, String json, String sender, String smsLine) {
         if (json == null) { CaptureState.bump(context, "unknown"); CaptureState.recordReject(context, "bridge:no_result"); return; }
         JSONObject o;
         try { o = new JSONObject(json); } catch (org.json.JSONException bad) {
@@ -47,6 +51,15 @@ final class CaptureSink {
             String key = o.optString("key");
             JSONObject summary = o.optJSONObject("summary");
             JSONObject priv = o.optJSONObject("private");
+            if (summary != null && smsLine != null) {
+                String parsedLine = summary.optString("walletLast4", "");
+                if (!smsLine.equals(parsedLine)) {
+                    // A SIM suggests a line; conflicting evidence must go back to the reviewer.
+                    summary.put("walletLast4", parsedLine.isEmpty() || "null".equals(parsedLine) ? smsLine : JSONObject.NULL);
+                    summary.put("confidence", Math.min(summary.optDouble("confidence", 0), 89));
+                    if ("high".equals(summary.optString("confidenceBand"))) summary.put("confidenceBand", "review");
+                }
+            }
             // The same key is used by every path and by a manual share, so one transaction is one record.
             boolean added = PendingStore.appendIfNew(context, key,
                     summary == null ? "{}" : summary.toString(), priv == null ? "{}" : priv.toString());

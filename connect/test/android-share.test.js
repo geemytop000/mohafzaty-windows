@@ -61,3 +61,21 @@ test('android pending queue: a message body cannot be written to disk', () => {
   assert.ok(/SecretBox\.seal/.test(STORE), 'entries are encrypted with the Keystore key before they touch storage');
   assert.ok(!/EXTRA_TEXT|intent/i.test(STORE), 'the store never sees the share Intent');
 });
+
+test('SIM hint uses the receiving subscription and preserves the review gate and masked schema', () => {
+  const java = path.join(ANDROID, 'java/com/mohafzatypro/app');
+  const sim = fs.readFileSync(path.join(java, 'SmsLineHint.java'), 'utf8');
+  const receiver = fs.readFileSync(path.join(java, 'SmsCaptureReceiver.java'), 'utf8');
+  const sink = fs.readFileSync(path.join(java, 'CaptureSink.java'), 'utf8');
+  assert.match(sim, /checkSelfPermission\(permission\(\)\)/);
+  assert.match(sim, /SDK_INT >= Build\.VERSION_CODES\.N/);
+  assert.match(sim, /createForSubscriptionId\(subscription\)\.getLine1Number\(\)/);
+  assert.match(sim, /READ_PHONE_NUMBERS : Manifest\.permission\.READ_PHONE_STATE/);
+  const manifest = fs.readFileSync(path.join(ANDROID, 'AndroidManifest.xml'), 'utf8');
+  assert.match(manifest, /READ_PHONE_STATE" android:maxSdkVersion="25"/);
+  assert.match(sim, /getPhoneNumber\(subscription\)/);
+  assert.doesNotMatch(sim, /getDefaultSubscriptionId|getDefaultSmsSubscriptionId/);
+  assert.match(receiver, /SmsLineHint\.lastFour\(context, intent\)/);
+  assert.match(sink, /put\("walletLast4", parsedLine\.isEmpty\(\) \|\| "null"\.equals\(parsedLine\) \? smsLine : JSONObject\.NULL\)/);
+  assert.match(sink, /put\("confidenceBand", "review"\)/);
+});

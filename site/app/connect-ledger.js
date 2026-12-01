@@ -23,7 +23,7 @@
     bad_amount: 'المبلغ مش صحيح، راجعه'
   };
 
-  function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 1632); }).replace(/\D/g, ''); }
+  function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩۰-۹]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(d) % 10); }).replace(/\D/g, ''); }
 
   function cairoDate(v) {
     if (v == null || v === '') return null;
@@ -54,7 +54,7 @@
     if (item.status === 'Matched') return { action: 'skip', reason: 'matched_existing' };
     if (item.status === 'Rejected') return { action: 'skip', reason: 'rejected' };
     if (item.autoReversedAt) return { action: 'skip', reason: 'auto_reversed' };
-    if (item.status !== 'Reviewed' && !o.force) return { action: 'skip', reason: 'not_reviewed' };
+    if (item.status !== 'Reviewed') return { action: 'skip', reason: 'not_reviewed' };
     var s = item.summary || {};
     var unparsed = typeof s.ruleId === 'string' && s.ruleId.indexOf('unparsed') === 0;
     var type = o.type || TYPE_BY_DIRECTION[s.direction];
@@ -73,6 +73,11 @@
     return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: PREFIX + item.id } };
   }
 
+  // Form defaults only. Accounting code still requires the server-confirmed Reviewed state.
+  function preview(item, wallets, txns, overrides) {
+    return plan(Object.assign({}, item, { status: 'Reviewed' }), wallets, txns, overrides);
+  }
+
   // Splits a list of items for the bell: pending (not yet decided), held (Reviewed but cannot post), toPost.
   function classify(items, wallets, txns) {
     var out = { pending: [], held: [], toPost: [], count: 0 };
@@ -87,5 +92,39 @@
     return out;
   }
 
-  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, classify: classify };
+  // Read only the profile/account bucket used by the previous review screen.
+  function legacyPending(storage, profile, account, txns) {
+    if (!profile || !account) return { items: [], unavailable: false };
+    try {
+      var raw = storage.getItem('wallet:pending-imports:' + profile + ':' + account);
+      if (raw == null) return { items: [], unavailable: false };
+      var entries = JSON.parse(raw);
+      if (!Array.isArray(entries)) return { items: [], unavailable: true };
+      var posted = new Set((txns || []).map(function (t) { return t && t.sourceImportId; }));
+      var seen = new Set();
+      var invalid = false;
+      var items = [];
+      for (var entry of entries) {
+        if (!entry || typeof entry.id !== 'string' || !entry.id ||
+            typeof entry.createdAt !== 'number' || !Number.isFinite(new Date(entry.createdAt).getTime()) ||
+            typeof entry.amount !== 'number' || !Number.isFinite(entry.amount) || entry.amount <= 0) {
+          invalid = true;
+          continue;
+        }
+        var fingerprint = typeof entry.fingerprint === 'string' && entry.fingerprint || entry.id;
+        if (seen.has(fingerprint) || posted.has(fingerprint)) continue;
+        seen.add(fingerprint);
+        items.push({
+          amount: entry.amount, createdAt: entry.createdAt,
+          type: ['سحب', 'ايداع'].indexOf(entry.type) >= 0 ? entry.type : '',
+          walletId: typeof entry.walletId === 'string' ? entry.walletId : ''
+        });
+      }
+      return { items: items, unavailable: invalid };
+    } catch (e) {
+      return { items: [], unavailable: true };
+    }
+  }
+
+  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, preview: preview, classify: classify, legacyPending: legacyPending };
 });

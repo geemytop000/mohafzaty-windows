@@ -5,6 +5,8 @@
     <!-- Direct distribution only (not Google Play): SMS arrives on-device and the sender is verified
          against the bundled allowlist before anything reads the body. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" android:maxSdkVersion="25" />
     <!-- The review notification is posted by the phone itself; Android 13+ asks the person first. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- In-app update: the app downloads the published APK, checks its sha256, and hands it to Android's

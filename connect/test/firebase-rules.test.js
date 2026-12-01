@@ -304,8 +304,8 @@ async function restGet(uid, p) {
   return r.status;
 }
 // mirrors ConnectClient.send for a record with no ref conflict and auto-save off
-function javaSend(uid, docKey, summary, priv) {
-  const now = Date.now(), base = `orgs/${ORG}`, exp = new Date(now + 30 * 86400000 - 10 * 60000);
+function javaSend(uid, docKey, summary, priv, now = Date.now(), retentionBase = now) {
+  const base = `orgs/${ORG}`, exp = new Date(retentionBase + 30 * 86400000 - 10 * 60000);
   const hasPrivate = Object.values(priv).some(v => v != null && v !== '');
   const ref = summary.refHash ? summary.refHash + '_' + summary.kind : null;
   const item = { orgId: ORG, deviceUid: uid, version: 1, status: 'Pending Review', conflict: null, matchedOpId: null, duplicateOf: null, duplicates: [],
@@ -345,13 +345,14 @@ test('phone REST submit: the real 32-character capture key is stored under its S
   assert.equal(await restCommit('u-dev', confirm('u-dev')), 200);                    // its own phone can
 });
 
-test('phone code: documents use docId(), confirm waits for the record to be on the server', () => {
+test('phone code: retries look up the canonical document ID and the phone exposes no manual confirm', () => {
   const J = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/java/com/mohafzatypro/app/ConnectClient.java'), 'utf8');
   assert.match(J, /static String docId\(String key\)/);
   assert.match(J, /key = docId\(entry\.optString\("key"\)\)/);
-  assert.match(J, /key = docId\(key\);\s*\n\s*if \(key == null\) return -1;/);
-  assert.match(J, /alreadyStored\(c, entry\.optString\("key"\)\)/);
-  assert.match(J, /"sent"\.equals\(rec\.optString\("send"\)\)/);
+  assert.match(J, /String id = docId\(localKey\);/);
+  assert.match(J, /alreadyStored\(c, entry\.optString\("key"\)\)\) code = 200/);
+  assert.doesNotMatch(J, /if \(code == 200 \|\| code == 409\)/);
+  assert.doesNotMatch(J, /confirmOnServer\s*\(/);
   assert.doesNotMatch(J, /matches\("\[0-9a-f\]\{64\}"\)\) return new JSONObject\(\)\.put\("status", 400\)/);
 });
 
@@ -367,13 +368,32 @@ test('auto-sync is wired: debounced after capture, periodic job, manual button k
   assert.match(M, /\.SyncJobService/);
   assert.match(M, /BIND_JOB_SERVICE/);
   assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/SyncJobService.java', 'utf8'), /setPeriodic/);
-  assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/ReviewActivity.java', 'utf8'), /ConnectClient\.syncNow/);
+  assert.match(fs.readFileSync(dir + '/java/com/mohafzatypro/app/NotificationAccessActivity.java', 'utf8'), /ConnectClient\.syncNow/);
 });
 
-test('the wallet launcher and the capture launcher live in separate tasks', async () => {
-  const M = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
-  const aff = (name) => { const m = M.match(new RegExp('<activity[^>]*android:name="' + name.replace(/\./g, '\\.') + '"[^>]*>'.replace('>', '')+ '[\\s\\S]*?>')); return m && (m[0].match(/android:taskAffinity="([^"]+)"/) || [])[1]; };
-  assert.equal(aff('com.google.androidbrowserhelper.trusted.LauncherActivity'), '${applicationId}.wallet');
-  assert.equal(aff('.NotificationAccessActivity'), '${applicationId}.capture');
-  assert.equal(aff('.ReviewActivity'), '${applicationId}.capture');
+test('one wallet launcher and capture setup uses the internal deep link', () => {
+  const manifest = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/AndroidManifest.xml'), 'utf8');
+  const activities = [...manifest.matchAll(/<activity\b[^>]*>[\s\S]*?<\/activity>/g)].map(m => m[0]);
+  const launchers = activities.filter(activity => activity.includes('android.intent.category.LAUNCHER'));
+  assert.equal(launchers.length, 1);
+  assert.match(launchers[0], /trusted\.LauncherActivity/);
+  const capture = activities.find(activity => activity.includes('android:name=".NotificationAccessActivity"'));
+  assert.match(capture, /android:scheme="mohafzatypro-capture" android:host="setup"/);
+  assert.doesNotMatch(capture, /android:taskAffinity|android.intent.category.LAUNCHER/);
+  assert.doesNotMatch(manifest, /ReviewActivity/);
+  const activity = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java'), 'utf8');
+  assert.match(activity, /FLAG_SECURE/);
+});
+
+test('phone clock ahead: server-based expiry recovers a refused write without changing its capture time', async () => {
+  await seed();
+  const key = '9'.repeat(64);
+  const now = Date.now();
+  const captured = now + 60 * 60000;
+  const summary = sum({refHash: null});
+  assert.equal(await restCommit('u-dev', javaSend('u-dev', key, summary, {}, captured)), 403);
+  assert.equal(await restCommit('u-dev', javaSend('u-dev', key, summary, {}, captured, now)), 200);
+  const accepted = await getDoc(doc(as('u-owner'), `orgs/${ORG}/items/${key}`));
+  assert.equal(accepted.data().receivedAtMs, captured);
+  assert.equal(accepted.data().status, 'Pending Review');
 });

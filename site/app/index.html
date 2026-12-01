@@ -498,6 +498,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 
 </style>
 
+<script src="connect-ledger.js"></script>
 <script>
 (function () {
 'use strict';
@@ -2652,7 +2653,7 @@ function headerHtml() {
   const darkToggleChip = '<button type="button" class="chip noprint" style="cursor:pointer;font-size:14px;padding:2px 8px;background:var(--paper);border-color:var(--border);color:var(--ink)" data-act="toggleDark" title="تغيير المظهر">☀️/🌙</button>';
 
   return '<div class="head"><div><h1>' + esc(S().shopName) + '</h1>' +
-    '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">' + tenantChip + userChip + acctChip + darkToggleChip + '</div></div></div>';
+    '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">' + connectBellChip() + tenantChip + userChip + acctChip + darkToggleChip + '</div></div></div>';
 }
 function bannersHtml() {
   let h = '';
@@ -2705,6 +2706,7 @@ function tabsHtml() {
     ['rep', 'التقارير', 'compact-only'],
     ['wallets', 'إدارة الخطوط']
   ];
+  if (!isCashier) menuTabs.push(['connect', 'ربط الإشعارات']);
   if (!isCashier) menuTabs.push(['set', 'الإعدادات']);
   menuTabs.push(['support', 'تواصل ودعم']);
   const compactNav = typeof document !== 'undefined' && document.body.classList.contains('nav-scrolled');
@@ -2832,6 +2834,22 @@ async function confirmImport(id) {
   state.tab = 'home'; state.panel = 'main'; await addMainTxn();
   const saved = state.txns.some(t => t.sourceImportId === item.fingerprint); state.importingId = '';
   if (saved) { state.pendingImports = state.pendingImports.filter(p => p.id !== id); savePendingImports(); audit('import_confirmed', 'تأكيد عملية واردة من رسالة | ' + fmt(item.amount) + ' | ' + item.fingerprint); render(); toast('تم تسجيل العملية بعد مراجعتك'); }
+}
+// Connect bridge: post one Reviewed Connect item to the ledger through the normal main-transaction path
+// (same limits, same balance checks, same audit). Returns {ok:true} or {ok:false, reason, message}.
+async function postConnectItem(item, overrides) {
+  const pl = ConnectLedger.plan(item, getWallets(), state.txns, overrides);
+  if (pl.action === 'skip') return { ok: pl.reason === 'already_posted', skipped: true, reason: pl.reason };
+  if (pl.action === 'hold') return { ok: false, reason: pl.reason, message: pl.message };
+  const dm = pl.draft, savedDraft = state.draftMain, savedImp = state.importingId, savedPanel = state.panel, savedTab = state.tab;
+  state.err = '';
+  state.importingId = dm.sourceImportId;
+  state.draftMain = { date: dm.date, type: dm.type, secDir: 'w', name: '', amount: String(dm.amount), notes: 'من رسالة وصلت عن طريق ربط الإشعارات', walletId: dm.walletId, ref: '' };
+  await addMainTxn();
+  const refused = state.err; state.err = '';
+  state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
+  if (ConnectLedger.alreadyPosted(state.txns, item.id)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
+  return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
 function editImport(id) { const item = (state.pendingImports || []).find(p => p.id === id); if (!item) return; state.reviewEditId = id; state.reviewDraft = { amount: item.amount ? String(item.amount) : '', type: item.type || '', walletId: item.walletId || '' }; state.reviewText = ''; render(); window.scrollTo(0, 0); }
 function updateImport() { const item = (state.pendingImports || []).find(p => p.id === state.reviewEditId); if (!item) { state.reviewEditId = ''; return; } if (!state.reviewDraft.walletId || !getWallets().some(w => w.id === state.reviewDraft.walletId)) return toast('اختار الخط المستلم قبل حفظ المراجعة'); item.amount = round2(parseFloat(state.reviewDraft.amount) || 0); item.type = state.reviewDraft.type || ''; item.walletId = state.reviewDraft.walletId; savePendingImports(); state.reviewEditId = ''; state.reviewDraft = { amount: '', type: '', walletId: '' }; render(); toast('تم حفظ بيانات المراجعة'); }
@@ -3387,13 +3405,220 @@ function printShiftReport() {
   }
 }
 
+// ===== Connect bell: pending Connect items shown inside the wallet (phase 2) =====
+// A source is {subscribe(cb)->unsub, decide(item, 'Reviewed'|'Rejected', note)->Promise}. Phase 3 supplies the real one.
+state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0 };
+function connectAttach(source) {
+  if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
+  state.connect.source = source; state.connect.items = [];
+  state.connect.unsub = source.subscribe(connectApply);
+  render();
+}
+function connectDetach() {
+  if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
+  state.connect.source = null; state.connect.items = []; state.connect.unsub = null; render();
+}
+function connectBellCount() {
+  const c = ConnectLedger.classify(state.connect.items, getWallets(), state.txns);
+  const refused = c.toPost.filter(x => state.connect.refused[x.item.id]).length;
+  return { pending: c.pending, held: c.held, refused: c.toPost.filter(x => state.connect.refused[x.item.id]), toPost: c.toPost.filter(x => !state.connect.refused[x.item.id]), count: c.pending.length + c.held.length + refused };
+}
+function connectUpdateBadge() {
+  const b = $('bellBadge'); if (!b) return;
+  const n = connectBellCount().count;
+  b.textContent = n > 99 ? '99+' : String(n); b.style.display = n ? 'inline-block' : 'none';
+}
+async function connectApply(items) {
+  state.connect.items = Array.isArray(items) ? items : [];
+  if (!state.connect.busy) {
+    state.connect.busy = true;
+    try {
+      let posted = 0;
+      for (const x of connectBellCount().toPost) {
+        const r = await postConnectItem(x.item);
+        if (r.ok && !r.skipped) posted++;
+        else if (!r.ok) state.connect.refused[x.item.id] = r.message || 'تعذر تسجيل العملية';
+      }
+      if (posted) { state.connect.justPosted += posted; toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
+    } finally { state.connect.busy = false; }
+  }
+  const ae = document.activeElement;
+  if (state.tab === 'bell' && !(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); else { connectUpdateBadge(); if (state.tab === 'home' || state.tab === 'ops') render(); }
+}
+function connectBellChip() {
+  if (!state.connect.source) return '';
+  const n = connectBellCount().count;
+  return '<button type="button" class="chip noprint" style="cursor:pointer;position:relative" data-act="bell" title="عمليات من الإشعارات محتاجة مراجعتك">🔔 <span id="bellBadge" style="display:' + (n ? 'inline-block' : 'none') + ';background:#B3261E;color:#fff;border-radius:10px;min-width:18px;padding:0 5px;font-size:11px;text-align:center;font-weight:700">' + (n > 99 ? '99+' : n) + '</span></button>';
+}
+function connectDraftFor(item, reasonPlan) {
+  const d = state.connect.drafts[item.id];
+  if (d) return d;
+  const p = reasonPlan.draft || {};
+  return (state.connect.drafts[item.id] = { walletId: p.walletId || '', type: p.type || '', amount: p.amount ? String(p.amount) : '' });
+}
+function viewBell() {
+  const c = connectBellCount();
+  const rows = [].concat(
+    c.held.map(x => ({ item: x.item, msg: x.plan.message, kind: 'held', plan: x.plan })),
+    c.refused.map(x => ({ item: x.item, msg: state.connect.refused[x.item.id], kind: 'refused', plan: ConnectLedger.plan(x.item, getWallets(), [], { force: true }) })),
+    c.pending.map(x => ({ item: x, msg: x.status === 'Conflict' ? 'ممكن تكون مكررة، راجعها' : 'مستنية تأكيدك', kind: x.status === 'Conflict' ? 'conflict' : 'pending', plan: ConnectLedger.plan(x, getWallets(), [], { force: true }) }))
+  );
+  const wOpts = '<option value="">اختار الخط</option>' + getWallets().map(w => ({ id: w.id, label: w.label + ' (' + w.phone + ')' })).map(w => '<option value="' + esc(w.id) + '">' + esc(w.label) + '</option>').join('');
+  const typeOpts = '<option value="">اختار النوع</option><option value="سحب">استلام فلوس (سحب)</option><option value="ايداع">تحويل فلوس (ايداع)</option>';
+  const cards = rows.map(r => {
+    const it = r.item, s = it.summary || {}, d = connectDraftFor(it, r.plan), key = 'connect.drafts.' + it.id;
+    const sel = (opts, val) => opts.replace('value="' + val + '"', 'value="' + val + '" selected');
+    const when = ConnectLedger.cairoDate(s.occurredAt) || ConnectLedger.cairoDate(s.receivedAt) || '';
+    const who = [s.senderLabel, s.provider].filter(Boolean).join(' · ');
+    const tone = r.kind === 'pending' ? 'var(--brass)' : 'var(--debit)';
+    return '<div class="card review-item" style="border-inline-start:4px solid ' + tone + ';"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;"><strong>' + esc(who || 'رسالة وصلت') + '</strong><span class="num">' + (s.amountMinor > 0 ? fmt(s.amountMinor / 100) + ' ' + CUR : 'المبلغ غير محدد') + '</span></div>' +
+      '<div style="font-size:12px;color:var(--ink-soft);margin:6px 0 8px;">' + esc(when) + (s.walletLast4 ? ' · خط ينتهي بـ ' + esc(s.walletLast4) : '') + '</div>' +
+      '<div style="font-size:12.5px;margin-bottom:8px;color:' + (r.kind === 'pending' ? 'var(--ink-soft)' : 'var(--debit)') + ';">' + esc(r.msg || '') + '</div>' +
+      '<div class="field-row"><div class="field"><label>النوع</label><select data-bind="' + key + '.type">' + sel(typeOpts, d.type) + '</select></div>' +
+      '<div class="field"><label>الخط</label><select data-bind="' + key + '.walletId">' + sel(wOpts, d.walletId) + '</select></div>' +
+      '<div class="field"><label>المبلغ</label><input type="number" min="0" step="0.01" inputmode="decimal" data-bind="' + key + '.amount" value="' + esc(d.amount) + '"></div></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-save green" data-act="bellConfirm" data-id="' + esc(it.id) + '">تأكيد وتسجيل في الدفتر</button><button class="btn-save danger" style="background:#8C2F2B" data-act="bellReject" data-id="' + esc(it.id) + '">مش عملية / رفض</button></div></div>';
+  }).join('');
+  const note = state.connect.justPosted ? '<div class="banner noprint"><span>✅ اترحّل ' + state.connect.justPosted + ' عملية للدفتر أوتوماتيك من وقت ما فتحت التطبيق.</span></div>' : '';
+  return '<div class="card"><h3 style="margin:0 0 4px">🔔 عمليات من الإشعارات</h3><p style="margin:0;color:var(--ink-soft);font-size:13px;">العمليات المؤكدة بتتسجل في الدفتر لوحدها. اللي هنا محتاج منك خط أو تأكيد.</p></div>' + note +
+    (cards || '<div class="card" style="text-align:center;color:var(--ink-soft)">مفيش عمليات مستنية. كله متسجل ✅</div>');
+}
+async function bellConfirm(id) {
+  const it = state.connect.items.find(x => x.id === id); if (!it || state.connect.busy) return;
+  const d = state.connect.drafts[id] || {};
+  if (it.status === 'Conflict' && !(await askConfirm('العملية دي متعلّمة إنها ممكن تكون مكررة. تسجّلها برضه؟'))) return;
+  state.connect.busy = true;
+  try {
+    const r = await postConnectItem(it, { force: true, walletId: d.walletId || undefined, type: d.type || undefined, amount: d.amount ? parseFloat(d.amount) : undefined });
+    if (!r.ok) { state.connect.refused[id] = r.message || 'تعذر تسجيل العملية'; toast(r.message || 'تعذر تسجيل العملية'); return render(); }
+    delete state.connect.refused[id];
+    if (it.status !== 'Reviewed') { try { await state.connect.source.decide(it, 'Reviewed', 'confirmed in wallet'); } catch (e) { toast('اتسجلت في الدفتر، وهتتحدث حالتها لما الاتصال يرجع'); } }
+    toast('اتسجلت في الدفتر');
+  } finally { state.connect.busy = false; }
+  render();
+}
+async function bellReject(id) {
+  const it = state.connect.items.find(x => x.id === id); if (!it || state.connect.busy) return;
+  if (!(await askConfirm('ترفض العملية دي؟ مش هتتسجل في الدفتر.'))) return;
+  try { await state.connect.source.decide(it, 'Rejected', 'rejected in wallet'); toast('اترفضت'); } catch (e) { toast('تعذر الرفض، حاول تاني'); }
+  render();
+}
+
+// ----- Connect link (phase 3): a second named Firebase app signed in with the shop's Connect reviewer account -----
+// Public web config of the Connect project (identifies it, grants nothing; Firestore rules decide access).
+const CONNECT_CFG = {"apiKey": "AIzaSyA_xykqiWRF59_U04xuI59j5r2X0HQ_byU", "authDomain": "mohafzaty-pro.firebaseapp.com", "projectId": "mohafzaty-pro", "appId": "1:469347003444:web:6f966d6e1abf6463782e61"};
+state.connectForm = { email: '', pw: '', busy: false, err: '' };
+state.connect.account = '';
+function connectApp() {
+  if (!window.firebase) return null;
+  const ex = firebase.apps.find(a => a.name === 'connect');
+  if (ex) return ex;
+  const a = firebase.initializeApp(CONNECT_CFG, 'connect');
+  try { a.firestore().settings({ experimentalForceLongPolling: true }); } catch (e) {}
+  return a;
+}
+function connectItem(id, d) {
+  const o = Object.assign({ id: id }, d);
+  ['createdAt', 'expiresAt', 'privateErasedAt'].forEach(k => { if (o[k] && o[k].toMillis) o[k] = o[k].toMillis(); });
+  return o;
+}
+// Resolves the signed-in Connect account to its shop and role. Only owner and reviewer can decide items.
+async function connectIdentity(app) {
+  const u = app.auth().currentUser; if (!u) throw new Error('unauthenticated');
+  const m = await app.firestore().collection('users').doc(u.uid).get();
+  if (!m.exists) throw new Error('not_a_member');
+  const d = m.data();
+  if (['owner', 'reviewer'].indexOf(d.role) < 0) throw new Error('not_reviewer');
+  return { uid: u.uid, orgId: d.orgId, role: d.role, email: u.email || '' };
+}
+function connectFirestoreSource(app, ident) {
+  const db = app.firestore(), org = db.collection('orgs').doc(ident.orgId);
+  return {
+    subscribe(cb) {
+      return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
+        .onSnapshot(snap => cb(snap.docs.map(d => connectItem(d.id, d.data())).filter(i => i.expiresAt > Date.now())),
+          err => { console.warn('connect listener', err && err.code); });
+    },
+    // Same write set as the web inbox: version +1, one decision entry, one audit entry.
+    async decide(item, status, note) {
+      const ref = org.collection('items').doc(item.id), snap = await ref.get();
+      if (!snap.exists) throw new Error('not_found');
+      const cur = snap.data();
+      if (cur.status === status) return;
+      const version = cur.version + 1, b = db.batch();
+      const rec = { status: status, version: version, decisions: (cur.decisions || []).concat([{ by: ident.uid, from: cur.status, to: status, at: Date.now(), note: String(note || '').slice(0, 200), reasonCode: null }]) };
+      if (cur.conflict) rec.conflict = Object.assign({}, cur.conflict, { resolved: true });
+      b.update(ref, rec);
+      b.set(org.collection('audit').doc(item.id + '_' + version), { uid: ident.uid, at: firebase.firestore.FieldValue.serverTimestamp(), orgId: ident.orgId, action: 'decide', id: item.id, status: status });
+      if (status === 'Reviewed' && cur.summary && cur.summary.counterpartyHash) {
+        b.set(org.collection('knownNumbers').doc(cur.summary.counterpartyHash), { addedAt: firebase.firestore.FieldValue.serverTimestamp(), by: ident.uid, itemId: item.id });
+      }
+      await b.commit();
+    }
+  };
+}
+function connectErrMsg(e) {
+  const c = String((e && (e.message || e.code)) || e);
+  if (c.indexOf('not_a_member') >= 0) return 'الحساب ده مش مربوط بأي محل في الاستقبال.';
+  if (c.indexOf('not_reviewer') >= 0) return 'الحساب ده مش مراجع أو مالك. ادخل بحساب مالك المحل.';
+  return authMsg(e);
+}
+async function connectLink() {
+  const f = state.connectForm; if (f.busy) return;
+  const email = f.email.trim(), pw = f.pw;
+  if (!email || !pw) { f.err = 'اكتب الإيميل وكلمة السر'; return render(); }
+  const app = connectApp(); if (!app) { f.err = 'خدمة الربط مش جاهزة، جرّب تاني'; return render(); }
+  f.busy = true; f.err = ''; render();
+  try {
+    await app.auth().signInWithEmailAndPassword(email, pw);
+    const ident = await connectIdentity(app);
+    lsSet('wl:connect', '1'); f.pw = ''; f.email = '';
+    state.connect.account = ident.email;
+    connectAttach(connectFirestoreSource(app, ident));
+    toast('تم ربط الإشعارات');
+  } catch (e) {
+    try { await app.auth().signOut(); } catch (x) {}
+    f.err = connectErrMsg(e);
+  } finally { f.busy = false; f.pw = ''; render(); }
+}
+async function connectUnlink() {
+  if (!(await askConfirm('تفصل ربط الإشعارات؟ العمليات اللي اتسجلت هتفضل في الدفتر.'))) return;
+  const app = connectApp();
+  try { if (app) await app.auth().signOut(); } catch (e) {}
+  try { localStorage.removeItem('wl:connect'); } catch (e) {}
+  state.connect.account = ''; connectDetach();
+}
+// On start: if this device was linked before, the Firebase session is still there; attach without asking again.
+function connectBoot() {
+  if (lsGet('wl:connect') !== '1') return;
+  const app = connectApp(); if (!app) return;
+  const off = app.auth().onAuthStateChanged(async function (u) {
+    off();
+    if (!u) { try { localStorage.removeItem('wl:connect'); } catch (e) {} return; }
+    try { const ident = await connectIdentity(app); state.connect.account = ident.email; connectAttach(connectFirestoreSource(app, ident)); }
+    catch (e) { console.warn('connect boot', e && e.message); }
+  });
+}
+function viewConnectLink() {
+  const f = state.connectForm, linked = !!state.connect.source;
+  const head = '<div class="card"><h3 style="margin:0 0 4px">🔔 ربط الإشعارات</h3><p style="margin:0;color:var(--ink-soft);font-size:13px;">اربط الدفتر بحساب الاستقبال بتاع المحل. بعدها العمليات اللي بتوصل من الرسائل بتظهر في الجرس وتتسجل في الدفتر.</p></div>';
+  if (linked) return head + '<div class="card"><div class="kv"><div class="row"><span>الحالة</span><b style="color:var(--credit)">مربوط ✅</b></div><div class="row"><span>الحساب</span><b dir="ltr">' + esc(state.connect.account) + '</b></div></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-save green" data-act="tab" data-tab="bell">افتح الجرس</button><button class="btn-save danger" data-act="connectUnlink">فصل الربط</button></div></div>';
+  return head + '<div class="card"><div class="field"><label>إيميل حساب الاستقبال</label><input type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
+    '<div class="field"><label>كلمة السر</label><input type="password" dir="ltr" autocomplete="off" data-bind="connectForm.pw" value=""></div>' +
+    (f.err ? '<div style="color:var(--debit);font-size:13px;margin:6px 0">' + esc(f.err) + '</div>' : '') +
+    '<button class="btn-save green" data-act="connectLink"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'جارِ الربط…' : 'ربط') + '</button>' +
+    '<p style="font-size:12px;color:var(--ink-soft);margin:10px 0 0">كلمة السر مش بتتخزن في الدفتر ولا بتتبعت لأي مكان غير تسجيل الدخول.</p></div>';
+}
+// ===== end Connect bell =====
+
 function render() {
   const app = $('app');
-  const sectionTitles = { home: 'محفظتي برو', review: 'مراجعة التحويلات | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
+  const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'ربط الإشعارات | محفظتي برو', review: 'مراجعة التحويلات | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
   document.title = sectionTitles[state.tab] || 'محفظتي برو';
   if (state.loading) { app.innerHTML = '<div class="boot">جارِ فتح الدفتر…</div>'; return; }
   if (state.locked) { app.innerHTML = lockHtml(); const p = $('lockPw'); if (p) p.focus(); return; }
-  const views = { home: viewHome, review: viewReview, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
+  const views = { home: viewHome, bell: viewBell, connect: viewConnectLink, review: viewReview, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
   app.innerHTML = '<div class="wrap">' + headerHtml() + bannersHtml() + tabsHtml() + (views[state.tab] || viewHome)() + '</div>' + detailModalHtml();
   updatePreviews();
 }
@@ -3480,6 +3705,11 @@ async function handleClick(e) {
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'parseImport': { const text = state.reviewText || ''; if (!text.trim()) return toast('الصق نص الرسالة الأول'); const parsed = parseTransferNotice(text); state.reviewDraft.amount = parsed.amount ? String(parsed.amount) : ''; state.reviewDraft.type = parsed.type; if (parsed.amount) toast('راجع المبلغ والنوع المقترحين قبل الإضافة'); else toast('ماقدرتش أقرأ المبلغ؛ اكتبه يدويًا'); return render(); }
     case 'queueImport': { if (!state.reviewDraft.walletId || !getWallets().some(w => w.id === state.reviewDraft.walletId)) return toast('اختار الخط المستلم / المحوّل منه قبل الإضافة'); const amount = round2(parseFloat(state.reviewDraft.amount) || 0); if (amount <= 0) return toast('اكتب مبلغ صحيح'); const text = state.reviewText || ''; const fingerprint = text.trim() ? String(cyrb53(normalizeTransferDigits(text))) : uid(); if ((state.pendingImports || []).some(p => p.fingerprint === fingerprint) || state.txns.some(t => t.sourceImportId === fingerprint)) return toast('الرسالة دي اتضافت قبل كده'); state.pendingImports.push({ id: uid(), fingerprint: fingerprint, amount: amount, type: state.reviewDraft.type || '', walletId: state.reviewDraft.walletId, createdAt: Date.now(), source: state.reviewSource || 'paste' }); state.reviewText = ''; state.reviewSource = 'paste'; state.reviewDraft = { amount: '', type: '', walletId: '' }; savePendingImports(); return render(); }
+    case 'bell': return goTab('bell');
+    case 'connectLink': return connectLink();
+    case 'connectUnlink': return connectUnlink();
+    case 'bellConfirm': return bellConfirm(el.dataset.id);
+    case 'bellReject': return bellReject(el.dataset.id);
     case 'confirmImport': return confirmImport(el.dataset.id);
     case 'editImport': return editImport(el.dataset.id);
     case 'updateImport': return updateImport();
@@ -3657,6 +3887,7 @@ function fbInit() {
     /* Long polling improves Firestore connectivity in some desktop/Electron networks. */
     try { fbDb.settings({ experimentalForceLongPolling: true }); } catch (e) { console.warn('Firestore settings already initialized', e); }
     try { fbAuth.languageCode = 'ar'; } catch (e) {}
+    setTimeout(function () { try { connectBoot(); } catch (e) {} }, 0);
     return true;
   } catch (e) { console.error(e); return false; }
 }

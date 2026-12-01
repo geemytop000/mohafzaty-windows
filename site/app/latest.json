@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 7,
-  "versionName": "1.4.0",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.4.0.apk",
-  "sha256": "5f82e93b4690548a8a369afe7da1f3e5d8f6e95c5cf2df009086831d25a2a31c",
-  "sizeBytes": 2485601,
-  "publishedAt": "2026-12-01T07:50:44Z",
+  "versionCode": 8,
+  "versionName": "1.5.0",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.0.apk",
+  "sha256": "2a68a36324af7227856545152939cc49619c1ad741376066e801b5d7f5ffa7d0",
+  "sizeBytes": 2485636,
+  "publishedAt": "2026-12-01T08:37:24Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -23,6 +23,10 @@
     "7": {
       "ar": "مفيش شاشة مراجعة على التليفون: كل تحويل بيروح لصندوق الوارد على الويب\nالرسائل الواضحة بتتأكد تلقائيًا والمشكوك فيها بتستنى مراجعتك\nإصلاح قراءة التاريخ (٢٦-١٢-٠١ بقى ١ ديسمبر ٢٠٢٦)\nإشعار واحد هادي بدل إشعار لكل تحويل",
       "en": "No review screen on the phone: every transfer goes to the web inbox\nClear messages are confirmed automatically, doubtful ones wait for you\nFixed date reading (26-12-01 is now 1 Dec 2026)\nOne quiet notice instead of one per transfer"
+    },
+    "8": {
+      "ar": "تطبيق واحد بأيقونة واحدة: المحفظة هي الشاشة الرئيسية\nتبويب «الإذونات والاستقبال» مكان مراجعة التحويلات وبيفتح إعداد الالتقاط من جوه التطبيق\nالجرس هو مكان مراجعة العمليات",
+      "en": "One app, one icon: the wallet is the main screen\nA «Permissions & capture» tab replaces transfer review and opens capture setup inside the app\nThe bell is the place to review transactions"
     }
   }
 }

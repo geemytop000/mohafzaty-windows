@@ -54,20 +54,20 @@
                     android:pathPrefix="/app/" />
             </intent-filter>
         </activity>
+        <!-- Opened from inside the wallet (menu: capture setup) by a link; it has no launcher icon of its own. -->
         <activity
             android:name=".NotificationAccessActivity"
-            android:taskAffinity="${applicationId}.capture"
             android:exported="true"
-            android:label="@string/connect_capture_label"
-            android:icon="@mipmap/ic_launcher_capture">
+            android:label="@string/connect_capture_label">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mohafzatypro-capture" android:host="setup" />
             </intent-filter>
         </activity>
         <activity
             android:name=".InstallGuideActivity"
-            android:taskAffinity="${applicationId}.capture"
             android:exported="false"
             android:label="دليل التثبيت" />
         <service

@@ -61,6 +61,10 @@ public class NotificationAccessActivity extends Activity {
                 o.put("notifyGranted", CaptureNotice.allowed(NotificationAccessActivity.this));
                 android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
                 if (power != null) o.put("batteryExempt", power.isIgnoringBatteryOptimizations(getPackageName()));
+                android.app.job.JobScheduler scheduler = getSystemService(android.app.job.JobScheduler.class);
+                if (scheduler != null && android.os.Build.VERSION.SDK_INT >= 24) {
+                    o.put("backgroundScheduled", scheduler.getPendingJob(SyncJobService.JOB_ID) != null);
+                }
                 o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
                 o.put("pairError", pairError);

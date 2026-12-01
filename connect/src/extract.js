@@ -104,7 +104,23 @@ const PROVIDER_HINTS = [
   { re: /\bwe\s*(?:pay)?\b|وي\s*باي/i, provider: 'we_pay' },
 ];
 function providerFromText(text) { for (const p of PROVIDER_HINTS) if (p.re.test(text)) return p.provider; return null; }
-function providerFromSender(sender) { return sender ? providerFromText(String(sender)) : null; }
+// The sender is matched against the known sender IDs (rules/trusted-senders.json), exactly, after dropping case and
+// separators: "VF-Cash", "vf cash" and "VFCASH" are one ID. No substring matching, so a notification title such as
+// "Messages" or a contact name can never be read as a provider. InstaPay is a bank rail, not one of the four wallet
+// providers, so it stays unknown (a review item) on purpose.
+const SENDER_PROVIDERS = {
+  VODAFONECASH: 'vodafone_cash', VFCASH: 'vodafone_cash', VODAFONE: 'vodafone_cash',
+  ETISALATCASH: 'etisalat_cash', ECASH: 'etisalat_cash', ETISALAT: 'etisalat_cash', ETMONEY: 'etisalat_cash', EMONEY: 'etisalat_cash',
+  ORANGECASH: 'orange_cash', ORANGE: 'orange_cash',
+  WEPAY: 'we_pay', WE: 'we_pay',
+};
+const senderKey = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+function providerFromSender(sender) {
+  if (!sender) return null;
+  const raw = String(sender).trim();
+  if (raw.toUpperCase() === 'E&') return 'etisalat_cash';
+  return SENDER_PROVIDERS[senderKey(raw)] || null;
+}
 
 
 // Scam signals. These never change what is extracted and never block a message on their own: they force a

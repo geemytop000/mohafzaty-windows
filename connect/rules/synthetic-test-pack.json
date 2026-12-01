@@ -1,0 +1,163 @@
+{
+  "_note": "SYNTHETIC templates invented for tests. Not copied from real provider messages. Provider support is NOT verified until real, consented, anonymised samples are tested.",
+  "version": 1,
+  "engineMin": 1,
+  "engineMax": 1,
+  "rules": [
+    {
+      "id": "vf-receive-synth",
+      "provider": "vodafone_cash",
+      "kind": "receive",
+      "direction": "in",
+      "baseConfidence": 75,
+      "pattern": "استلمت ([\\d.,]+) جنيه من (\\d{11}) .*?رقم العملية (\\d+) .*?(\\d{1,2}/\\d{1,2}/\\d{4}) (\\d{1,2}:\\d{2})",
+      "groups": {
+        "amount": 1,
+        "wallet": 2,
+        "ref": 3,
+        "date": 4,
+        "time": 5
+      }
+    },
+    {
+      "id": "vf-send-synth",
+      "provider": "vodafone_cash",
+      "kind": "send",
+      "direction": "out",
+      "baseConfidence": 75,
+      "pattern": "تم تحويل ([\\d.,]+) جنيه الى (\\d{11}) .*?رسوم ([\\d.,]+) .*?رقم العملية (\\d+) .*?(\\d{1,2}/\\d{1,2}/\\d{4}) (\\d{1,2}:\\d{2})",
+      "groups": {
+        "amount": 1,
+        "wallet": 2,
+        "fee": 3,
+        "ref": 4,
+        "date": 5,
+        "time": 6
+      }
+    },
+    {
+      "id": "or-withdraw-synth",
+      "provider": "orange_cash",
+      "kind": "withdraw",
+      "direction": "out",
+      "baseConfidence": 75,
+      "pattern": "Withdrawal of EGP ([\\d.,]+) completed\\. Ref (\\d+)\\. (\\d{1,2}/\\d{1,2}/\\d{4}) (\\d{1,2}:\\d{2})",
+      "groups": {
+        "amount": 1,
+        "ref": 2,
+        "date": 3,
+        "time": 4
+      }
+    },
+    {
+      "id": "or-refund-synth",
+      "provider": "orange_cash",
+      "kind": "refund",
+      "direction": "in",
+      "baseConfidence": 70,
+      "pattern": "Refund of EGP ([\\d.,]+) received\\. Ref (\\d+)",
+      "groups": {
+        "amount": 1,
+        "ref": 2
+      }
+    },
+    {
+      "id": "vf-receive-sms-1",
+      "provider": "vodafone_cash",
+      "kind": "receive",
+      "direction": "in",
+      "baseConfidence": 75,
+      "pattern": "تم استلام مبلغ ([\\d.,]+) جنيه من رقم (\\d{11}) المسجل بإسم (.{1,60}?) على رقم محفظتك (\\d{11}) رصيدك الحالي: ([\\d.,]+) جنيه تاريخ العملية: (\\d{1,2}-\\d{1,2}-\\d{2,4}) (\\d{1,2}:\\d{2}) رقم العملية: (\\d+)",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "name": 3,
+        "wallet": 4,
+        "balance": 5,
+        "date": 6,
+        "time": 7,
+        "ref": 8
+      }
+    },
+    {
+      "id": "vf-receive-sms-1-timefirst",
+      "provider": "vodafone_cash",
+      "kind": "receive",
+      "direction": "in",
+      "baseConfidence": 75,
+      "pattern": "تم استلام مبلغ ([\\d.,]+) جنيه من رقم (\\d{11}) المسجل بإسم (.{1,60}?) على رقم محفظتك (\\d{11}) رصيدك الحالي: ([\\d.,]+) جنيه تاريخ العملية: (\\d{1,2}:\\d{2}) (\\d{1,2}-\\d{1,2}-\\d{2,4}) رقم العملية: (\\d+)",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "name": 3,
+        "wallet": 4,
+        "balance": 5,
+        "time": 6,
+        "date": 7,
+        "ref": 8
+      }
+    },
+    {
+      "id": "et-receive-sms-1",
+      "provider": "etisalat_cash",
+      "kind": "receive",
+      "direction": "in",
+      "baseConfidence": 75,
+      "pattern": "تم [إا]ستلام مبلغ ([\\d.,]+) ج\\.م\\.? من رقم (\\d{11}) المسجل بإسم (.{1,60}?) بنجاح\\.? رصيد محفظتك الحال[ىي] ([\\d.,]+) ج\\.م",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "name": 3,
+        "balance": 4
+      }
+    },
+    {
+      "id": "et-send-sms-1",
+      "provider": "etisalat_cash",
+      "kind": "send",
+      "direction": "out",
+      "baseConfidence": 75,
+      "pattern": "تم تحويل مبلغ ([\\d.,]+) ج\\.م\\.? الى رقم (\\d{11}) بنجاح\\.? رسوم التحويل ([\\d.,]+) جنيه\\.? رصيد محفظتك الحال[ىي] \\.?(\\d[\\d.,]*\\d)",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "fee": 3,
+        "balance": 4
+      }
+    },
+    {
+      "id": "vf-send-sms-1",
+      "provider": "vodafone_cash",
+      "kind": "send",
+      "direction": "out",
+      "baseConfidence": 75,
+      "pattern": "تم تحويل ([\\d.,]+) جنيه لرقم (\\d{11}) مصاريف الخدمة ([\\d.,]+) جنيه رصيد حسابك ف[يى] فودافون كاش الحالي \\.?(\\d[\\d.,]*\\d)\\.? ?تاريخ العملية ?:? ?(\\d{1,2}-\\d{1,2}-\\d{2,4}) (\\d{1,2}:\\d{2}) ?:? ?رقم العملية ?:? ?(\\d+)",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "fee": 3,
+        "balance": 4,
+        "date": 5,
+        "time": 6,
+        "ref": 7
+      }
+    },
+    {
+      "id": "vf-send-sms-1-timefirst",
+      "provider": "vodafone_cash",
+      "kind": "send",
+      "direction": "out",
+      "baseConfidence": 75,
+      "pattern": "تم تحويل ([\\d.,]+) جنيه لرقم (\\d{11}) مصاريف الخدمة ([\\d.,]+) جنيه رصيد حسابك ف[يى] فودافون كاش الحالي \\.?(\\d[\\d.,]*\\d)\\.? ?تاريخ العملية ?:? ?(\\d{1,2}:\\d{2}) (\\d{1,2}-\\d{1,2}-\\d{2,4}) ?:? ?رقم العملية ?:? ?(\\d+)",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "fee": 3,
+        "balance": 4,
+        "time": 5,
+        "date": 6,
+        "ref": 7
+      }
+    }
+  ]
+}

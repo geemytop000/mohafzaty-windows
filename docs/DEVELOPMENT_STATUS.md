@@ -1,0 +1,11 @@
+# حالة التطوير (نقطة البداية لأي جلسة جديدة)
+تاريخ: 2026-12-01. كل شيء محلي ومعزول. لا دمج في main ولا نشر.
+
+| المسار | الفرع | الحالة |
+|---|---|---|
+| Wallet Pro Admin Center | feature/wallet-pro-admin-center (PR مسودة #65) | نموذج Mock يعمل. docs/admin-center/PROGRESS.md |
+| Wallet Pro Connect | feature/wallet-pro-connect-pilot | منطق المرحلة الأولى بالاختبارات. docs/wallet-pro-connect/PROGRESS.md |
+
+الاختبارات: cd admin-center && npm test ، cd connect && npm test
+عوائق: لا قواعد Firestore في الريبو، لا مشروع Firebase، لا استضافة خادم معتمدة، لا عينات رسائل حقيقية.
+لا أسرار في الريبو.

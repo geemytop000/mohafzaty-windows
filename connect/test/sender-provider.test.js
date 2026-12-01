@@ -36,3 +36,27 @@ test('end to end: unbranded transfer text from VF-Cash is vodafone_cash, from "M
   assert.strictEqual(parseMessage(t, pack, { ...o, sender: 'VF-Cash' }).summary.provider, 'vodafone_cash');
   assert.strictEqual(parseMessage(t, pack, { ...o, sender: 'Messages' }).summary.provider, 'unknown');
 });
+
+// Live Vodafone Cash received-transfer SMS shape (synthetic numbers and name). The real message puts a full stop after
+// the wallet number and the time before the date; the old template needed a bare space there and fell to the tolerant read.
+const LIVE_RECEIVE = 'تم استلام مبلغ 5 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000000002. رصيدك الحالي: 19.10 جنيه تاريخ العملية: 08:36 01-12-26 رقم العملية: 026000000001 تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash';
+test('live VF-Cash received-transfer SMS matches the signed template (high band), not the tolerant read', () => {
+  const o = { receivedAt: '2026-12-01T07:00:00Z', orgSalt: 's', sender: 'VF-Cash' };
+  for (const text of [LIVE_RECEIVE, LIVE_RECEIVE.replace(/ /g, '\u00a0'), LIVE_RECEIVE.replace(/ (?=رصيدك|تاريخ العملية:|رقم العملية:|تابع)/g, '\n')]) {
+    const r = parseMessage(text, pack, o);
+    assert.strictEqual(r.status, 'parsed');
+    assert.strictEqual(r.summary.ruleId, 'vf-receive-sms-1-timefirst');
+    assert.strictEqual(r.summary.provider, 'vodafone_cash');
+    assert.strictEqual(r.summary.kind, 'receive');
+    assert.strictEqual(r.summary.direction, 'in');
+    assert.strictEqual(r.summary.amountMinor, 500);
+    assert.strictEqual(r.summary.confidenceBand, 'high');
+    assert.strictEqual(r.summary.occurredAt, '2026-12-01T08:36:00+02:00');
+    assert.strictEqual(r.summary.walletLast4, '0002');
+    assert.strictEqual(r.summary.counterpartyLast4, '0001');
+  }
+});
+test('the same SMS without the full stop (older wording) still matches the template', () => {
+  const r = parseMessage(LIVE_RECEIVE.replace('01000000002.', '01000000002'), pack, { receivedAt: '2026-12-01T07:00:00Z', orgSalt: 's', sender: 'VF-Cash' });
+  assert.strictEqual(r.summary.ruleId, 'vf-receive-sms-1-timefirst');
+});

@@ -1,13 +1,16 @@
 {
   "schema": 1,
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "apkUrl": "",
-  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-  "sizeBytes": 0,
-  "publishedAt": "2026-12-01T00:00:00Z",
+  "versionCode": 3,
+  "versionName": "1.1.1",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.1.1.apk",
+  "sha256": "e08af0491d70641daa627b768082f1ed09ca7615cadcee65bdbd51575bf443a4",
+  "sizeBytes": 2491991,
+  "publishedAt": "2026-12-01T06:10:00Z",
   "minSupportedVersionCode": 0,
   "notes": {
-    "1": { "ar": "", "en": "" }
+    "3": {
+      "ar": "زرار الإنبوكس بيفتح إنبوكس المحل\nمزامنة حقيقية بتقولك السبب لو فيه مشكلة\nتحديث تلقائي من جوه التطبيق مع بيان بالجديد",
+      "en": "The inbox button opens the shop inbox\nReal sync, with the reason when something fails\nIn-app auto-update with what's new"
+    }
   }
 }

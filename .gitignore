@@ -12,3 +12,4 @@ android/local.properties
 firestore-debug.log
 .firebase/
 firebase-debug.log
+!site/app/mohafzaty-pro-*.apk

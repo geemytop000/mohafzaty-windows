@@ -6,13 +6,13 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const validId = value => typeof value === 'string' && ID.test(value);
 const canPair = role => ['owner', 'reviewer'].includes(role);
 
+function mappingRef(db, walletUid, ledgerId) {
+  if (!validId(walletUid) || !validId(ledgerId)) throw new Denied('pairing_not_allowed');
+  return db.doc(`walletPairingScopes/${walletUid}/ledgers/${ledgerId}`);
+}
+
 // Server-only storage. The membership collection is populated from verified mappings.
 function firestorePairing(db, now = Date.now) {
-  function mappingRef(walletUid, ledgerId) {
-    if (!validId(walletUid) || !validId(ledgerId)) throw new Denied('pairing_not_allowed');
-    return db.doc(`walletPairingScopes/${walletUid}/ledgers/${ledgerId}`);
-  }
-
   async function authorizedShop(tx, scope, expectedOrgId = scope?.orgId) {
     if (!scope || scope.revoked || !validId(expectedOrgId) || scope.orgId !== expectedOrgId ||
         !canPair(scope.role) || !validId(scope.connectUid)) {
@@ -29,10 +29,10 @@ function firestorePairing(db, now = Date.now) {
 
   return {
     async findMembership(walletUid, ledgerId) {
-      return (await mappingRef(walletUid, ledgerId).get()).data();
+      return (await mappingRef(db, walletUid, ledgerId).get()).data();
     },
     async issue({ walletUid, ledgerId, orgId }) {
-      const ref = mappingRef(walletUid, ledgerId);
+      const ref = mappingRef(db, walletUid, ledgerId);
       const code = newCode();
       const codeHash = hashCode(code);
       return db.runTransaction(async tx => {
@@ -51,7 +51,7 @@ function firestorePairing(db, now = Date.now) {
       if (!validId(orgId) || !validId(deviceUid) || !/^[0-9a-f]{32}$/.test(code)) {
         throw new Denied('pairing_not_allowed');
       }
-      const ref = mappingRef(walletUid, ledgerId);
+      const ref = mappingRef(db, walletUid, ledgerId);
       const codeHash = hashCode(code);
       return db.runTransaction(async tx => {
         const scope = (await tx.get(ref)).data();
@@ -73,4 +73,4 @@ function firestorePairing(db, now = Date.now) {
   };
 }
 
-module.exports = { firestorePairing };
+module.exports = { firestorePairing, mappingRef, validId, canPair };

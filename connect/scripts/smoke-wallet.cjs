@@ -44,6 +44,37 @@ const base = url.origin;
   await p.locator('#frP1').fill('fixture-password');
   await p.locator('#frP2').fill('fixture-password');
   await p.locator('#frOk').click();
+  const nav = p.getByRole('navigation',{name:'أقسام التطبيق'});
+  const more = nav.getByRole('button',{name:'المزيد'});
+  for (const layoutWidth of (width === 390 ? [360,390,768] : [1024,1366,1920])) {
+   await p.setViewportSize({width:layoutWidth,height:900});
+   assert.equal(await p.evaluate(()=>document.querySelector('#app').dir),'rtl');
+   assert.equal(await nav.evaluate(el=>getComputedStyle(el).position),layoutWidth < 1024 ? 'fixed' : 'sticky');
+   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),layoutWidth);
+  }
+  await p.setViewportSize({width,height:900});
+  for (const dark of [false,true]) {
+   if (dark) await p.locator('[data-act="toggleDark"]').click();
+   assert.equal(await p.evaluate(()=>document.body.classList.contains('dark-mode')),dark);
+   if (process.env.WALLET_SCREENSHOT_DIR) {
+    await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/home-${width}-${dark ? 'dark' : 'light'}.png`});
+   }
+   for (const id of ['ops','cust','rep','home']) {
+    await nav.locator(`[data-tab="${id}"]`).click();
+    assert.equal(await nav.locator(`[data-tab="${id}"]`).getAttribute('aria-current'),'page');
+   }
+  }
+  await nav.getByRole('button',{name:'التقارير',exact:true}).click();
+  await p.emulateMedia({media:'print'});
+  await p.evaluate(()=>document.body.classList.add('print-rep'));
+  assert.equal(await p.locator('.rep-print').isVisible(),true);
+  assert.equal(await nav.isVisible(),false);
+  await p.evaluate(()=>document.body.classList.remove('print-rep'));
+  await p.emulateMedia({media:'screen'});
+  if (width < 1024) await more.click();
+  await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
+  await p.getByRole('button',{name:'ربط',exact:true}).waitFor();
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
   await p.getByRole('button',{name:'ربط الإشعارات للدفتر'}).click();
   await p.getByRole('button',{name:'ربط',exact:true}).waitFor();
   await p.evaluate(()=>{

@@ -14,6 +14,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="wallet-shell.css">
 
 <title>محفظتي برو</title>
 <!-- Google tag (gtag.js): track the production app only, not preview deployments. -->
@@ -206,7 +207,8 @@ window.firebaseSdkReady = (function () {
   .stats{grid-template-columns:1fr 1fr 1fr}
 }
 @media print{
-  body.print-rep .wrap>*:not(.rep-print){display:none!important}
+  body.print-rep .wallet-shell > :not(.wallet-main),
+  body.print-rep .wallet-main > :not(.rep-print){display:none!important}
   body.print-rep .noprint{display:none!important}
   body.print-rep #app{background:#fff}
 }
@@ -2641,11 +2643,14 @@ function headerHtml() {
   const userChip = '<button type="button" class="chip-user noprint" data-act="userModal" title="تبديل المستخدم">👤 ' + esc(curUser.name) + ' (' + esc(roleLabel(curUser.role)) + ') ▾</button>';
   
 
-  const acctChip = cloudUser ? '<button type="button" class="chip noprint" style="cursor:pointer" data-act="acct" title="حسابي والمزامنة">☁️ حسابي</button>' : '';
+  const acctChip = '<button type="button" class="chip noprint" style="cursor:pointer" data-act="acct" title="حسابي والمزامنة">☁️ حسابي</button>';
   const darkToggleChip = '<button type="button" class="chip noprint" style="cursor:pointer;font-size:14px;padding:2px 8px;background:var(--paper);border-color:var(--border);color:var(--ink)" data-act="toggleDark" title="تغيير المظهر">☀️/🌙</button>';
 
-  return '<div class="head"><div><h1>' + esc(S().shopName) + '</h1>' +
-    '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">' + connectBellChip() + tenantChip + userChip + acctChip + darkToggleChip + '</div></div></div>';
+  return '<header class="head wallet-head"><div class="wallet-brand"><img src="icon-192.png" width="46" height="46" alt=""><div><h1>محفظتي برو</h1>' +
+    '<p>' + esc(S().shopName) + '</p></div></div><div class="wallet-controls">' +
+    connectBellChip() + tenantChip + userChip + acctChip + darkToggleChip +
+    '<button type="button" class="chip noprint" data-act="openProfiles">الحسابات</button>' +
+    '<button type="button" class="chip noprint" data-act="openAssistant">المساعد الذكي</button></div></header>';
 }
 function currentLegacyReview() {
   if (getCurrentUser().role === 'cashier') return { items: [], unavailable: false };
@@ -2712,54 +2717,30 @@ function navIcon(name) {
 }
 
 function tabsHtml() {
-  const isCashier = getCurrentUser().role === 'cashier';
-  const mainTabs = [
-    ['home', 'الرئيسية'],
-    ['ops', 'العمليات'],
-    ['setup', 'الإذونات والاستقبال'],
-    ['cust', 'العملاء'],
-    ['rep', 'التقارير']
+  const main = [['home', 'الرئيسية'], ['ops', 'العمليات'], ['cust', 'العملاء'], ['rep', 'التقارير']];
+  const more = [
+    ['stats', 'الإحصائيات', 'تابع نشاط المحل'],
+    ['wallets', 'إدارة الخطوط', 'الأرصدة والحدود لكل خط']
   ];
-  const menuTabs = [
-    ['stats', 'الإحصائيات'],
-    ['cust', 'العملاء', 'compact-only'],
-    ['rep', 'التقارير', 'compact-only'],
-    ['wallets', 'إدارة الخطوط']
-  ];
-  if (!isCashier) menuTabs.push(['bell', 'عمليات الإشعارات'], ['connect', 'ربط الإشعارات']);
-  if (!isCashier) menuTabs.push(['set', 'الإعدادات']);
-  menuTabs.push(['support', 'تواصل ودعم']);
-  const compactNav = typeof document !== 'undefined' && document.body.classList.contains('nav-scrolled');
-  const buttons = mainTabs.map(t => {
-    const active = state.tab === t[0];
-    if (t[0] === 'setup') {
-      const inner = '<span class="tab-icon">' + navIcon('setup') + '</span><span class="tab-label">' + t[1] + '</span>';
-      if (inAppShell()) return '<a class="tab tab-setup" href="' + CAPTURE_SETUP_LINK + '">' + inner + '</a>';
-      return '<button type="button" class="tab tab-setup' + (state.tab === 'connect' ? ' on' : '') + '" data-act="tab" data-tab="connect">' + inner + '</button>';
-    }
-    return '<button type="button" class="tab' + (active ? ' on' : '') +
-      '" data-act="tab" data-tab="' + t[0] + '"' + (active ? ' aria-current="page"' : '') +
-      '><span class="tab-icon">' + navIcon(t[0]) +
-      '</span><span class="tab-label">' + t[1] + '</span></button>';
-  }).join('');
-  const extraMenu = state.mobileMenuOpen
-    ? '<div class="mobile-tabs-more" role="group" aria-label="باقي أقسام التطبيق">' + menuTabs.map(t => {
-        const active = state.tab === t[0];
-        return '<button type="button" class="mobile-more-item' + (t[2] ? ' ' + t[2] : '') + (active ? ' on' : '') +
-          '" data-act="tab" data-tab="' + t[0] + '"' + (active ? ' aria-current="page"' : '') +
-          '><span class="mobile-more-icon">' + navIcon(t[0]) +
-          '</span><span>' + t[1] + '</span></button>';
-      }).join('') + '</div>'
-    : '<div class="mobile-tabs-more" hidden></div>';
-  const moreActive = ['wallets', 'set', 'support'].includes(state.tab) ||
-    (compactNav && ['cust', 'rep', 'stats'].includes(state.tab));
-  const moreButton = '<button type="button" class="tab tab-mobile-more' +
-    ((moreActive || state.mobileMenuOpen) ? ' on' : '') +
-    '" data-act="mobileMore" aria-haspopup="true" aria-expanded="' +
-    (state.mobileMenuOpen ? 'true' : 'false') +
-    '"><span class="tab-icon">' + navIcon('more') +
-    '</span><span class="tab-label">المزيد</span></button>';
-  return '<nav class="tabs noprint" aria-label="أقسام التطبيق">' + buttons + moreButton + extraMenu + '</nav><div class="tabs-spacer" aria-hidden="true"></div>';
+  if (getCurrentUser().role !== 'cashier') {
+    more.push(['connect', 'الاستقبال التلقائي', 'ربط حساب الاستقبال وصندوق الوارد'],
+      ['set', 'الإعدادات', 'إدارة الدفتر والنسخ الاحتياطي']);
+  }
+  more.push(['support', 'تواصل ودعم', 'مساعدة في استخدام البرنامج']);
+  const button = ([id, label, description], className) => {
+    const active = state.tab === id || (id === 'connect' && state.tab === 'bell');
+    return '<button type="button" class="' + className + (active ? ' on' : '') + '" data-act="tab" data-tab="' +
+      id + '"' + (active ? ' aria-current="page"' : '') + '><span class="tab-icon">' +
+      navIcon(id === 'set' ? 'settings' : id === 'connect' ? 'setup' : id) + '</span><span>' + label +
+      (description ? '<small>' + description + '</small>' : '') + '</span></button>';
+  };
+  return '<nav class="wallet-nav noprint" aria-label="أقسام التطبيق">' +
+    '<div class="wallet-primary">' + main.map(tab => button(tab, 'wallet-tab')).join('') +
+    '<button type="button" class="wallet-tab wallet-more' + (state.mobileMenuOpen || more.some(t => t[0] === state.tab) || state.tab === 'bell' ? ' on' : '') +
+    '" data-act="mobileMore" aria-controls="wallet-more-items" aria-expanded="' + state.mobileMenuOpen +
+    '"><span class="tab-icon">' + navIcon('more') + '</span><span>المزيد</span></button></div>' +
+    '<div class="wallet-extra' + (state.mobileMenuOpen ? ' is-open' : '') + '" id="wallet-more-items">' +
+    more.map(tab => button(tab, 'wallet-tab')).join('') + '</div></nav>';
 }
 
 function limitBar(label, used, limit) {
@@ -3722,10 +3703,12 @@ function render() {
   const app = $('app');
   const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'ربط الإشعارات | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
   document.title = sectionTitles[state.tab] || 'محفظتي برو';
+  document.body.classList.toggle('wallet-shell-open', !state.loading && !state.locked);
   if (state.loading) { app.innerHTML = '<div class="boot">جارِ فتح الدفتر…</div>'; return; }
   if (state.locked) { app.innerHTML = lockHtml(); const p = $('lockPw'); if (p) p.focus(); return; }
   const views = { home: viewHome, legacyReview: viewLegacyReview, bell: viewBell, connect: viewConnectLink, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
-  app.innerHTML = '<div class="wrap">' + headerHtml() + bannersHtml() + tabsHtml() + (views[state.tab] || viewHome)() + '</div>' + detailModalHtml();
+  app.innerHTML = '<div class="wrap wallet-shell">' + headerHtml() + tabsHtml() +
+    '<main class="wallet-main">' + bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
   updatePreviews();
 }
 
@@ -3800,7 +3783,13 @@ async function handleClick(e) {
   if (act === 'closeOverlay' && e.target !== el) return;
   switch (act) {
     case 'tab': return goTab(el.dataset.tab);
-    case 'mobileMore': state.mobileMenuOpen = !state.mobileMenuOpen; return render();
+    case 'mobileMore':
+      state.mobileMenuOpen = !state.mobileMenuOpen;
+      render();
+      $('app').querySelector('[data-act="mobileMore"]').focus();
+      return;
+    case 'openProfiles': return $('walletProfilesLauncher').click();
+    case 'openAssistant': return $('fabBot').click();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
     case 'connectRestore': return connectBoot();
@@ -3912,37 +3901,7 @@ async function tryUnlock() {
     onInput(e);
   });
   app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lockPw') tryUnlock(); });
-  if (typeof window !== 'undefined' && window.addEventListener) {
-    let navFlowSpace = 0;
-    const syncCompactNavigation = function () {
-      const scrolled = (window.scrollY || document.documentElement.scrollTop || 0) > 56;
-      const nav = document.querySelector('#app .tabs');
-      const spacer = document.querySelector('#app .tabs-spacer');
-      const alreadyScrolled = document.body.classList.contains('nav-scrolled');
-      if (scrolled && nav && !alreadyScrolled) {
-        const navStyle = window.getComputedStyle(nav);
-        navFlowSpace = nav.offsetHeight +
-          (parseFloat(navStyle.marginTop) || 0) +
-          (parseFloat(navStyle.marginBottom) || 0);
-      }
-      if (alreadyScrolled !== scrolled) {
-        document.body.classList.toggle('nav-scrolled', scrolled);
-      }
-      if (scrolled && nav && spacer) spacer.style.height = Math.ceil(navFlowSpace) + 'px';
-      const moreButton = document.querySelector('#app .tab-mobile-more');
-      if (moreButton) {
-        const moreActive = ['wallets', 'set', 'support'].includes(state.tab) ||
-          (scrolled && ['cust', 'rep', 'stats'].includes(state.tab));
-        moreButton.classList.toggle('on', moreActive || !!state.mobileMenuOpen);
-      }
-      if (!scrolled && spacer) {
-        spacer.style.height = '0px';
-        navFlowSpace = 0;
-      }
-    };
-    window.addEventListener('scroll', syncCompactNavigation, { passive: true });
-    syncCompactNavigation();
-  }
+
 })();
 
 /* =========================================================
@@ -4125,7 +4084,7 @@ function showAuthForm(mode, note) {
   const o = authOverlay(
     '<div style="text-align:center;font-size:34px">💼</div>' +
     '<h2 style="text-align:center;margin:4px 0 2px">محفظتي برو</h2>' +
-    '<div style="text-align:center;font-size:13px;color:#596153;margin-bottom:14px">' + (reg ? 'أنشئ حسابك المجاني وابدأ' : 'سجّل دخولك لفتح دفترك من أي جهاز') + '</div>' +
+    '<div class="auth-hint" style="text-align:center;font-size:13px;color:#596153;margin-bottom:14px">' + (reg ? 'أنشئ حسابك المجاني وابدأ' : 'سجّل دخولك لفتح دفترك من أي جهاز') + '</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:14px"><button id="auTabIn" style="flex:1;padding:9px;border:0;border-radius:10px;cursor:pointer;font-family:inherit;font-weight:700;background:' + (reg ? '#E3DCC7' : '#2f4a39') + ';color:' + (reg ? '#202B22' : '#fff') + '">دخول</button>' +
     '<button id="auTabReg" style="flex:1;padding:9px;border:0;border-radius:10px;cursor:pointer;font-family:inherit;font-weight:700;background:' + (reg ? '#2f4a39' : '#E3DCC7') + ';color:' + (reg ? '#fff' : '#202B22') + '">حساب جديد</button></div>' +
     (reg ? '<label for="auName" style="font-size:13px">الاسم</label><input id="auName" style="' + AUTH_IN + '" autocomplete="name">' : '') +
@@ -4133,8 +4092,8 @@ function showAuthForm(mode, note) {
     '<label for="auPw" style="font-size:13px">كلمة المرور</label><input id="auPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="' + (reg ? 'new-password' : 'current-password') + '">' +
     '<div id="auMsg" style="min-height:20px;font-size:13px;color:#8C3A2E;margin-bottom:8px">' + (note || '') + '</div>' +
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
-    (reg ? '<div style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
-    (reg ? '<div style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
+    (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
+    (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
           : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>')
   );
   const q = function (s) { return o.querySelector(s); };
@@ -4502,6 +4461,7 @@ async function delSection(id) {
 }
 function addProfileBtn() {
   const b = document.createElement('button');
+  b.id = 'walletProfilesLauncher';
   b.className = 'fab noprint'; b.textContent = '🏢'; b.title = 'تبديل الحساب (أفراد / شركات)'; b.style.background = '#8C6E2F';
   b.onclick = function () {
     let ps = []; try { ps = JSON.parse(localStorage.getItem('wl:profiles') || '[]'); } catch (e) {}

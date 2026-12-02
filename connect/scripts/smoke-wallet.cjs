@@ -92,6 +92,7 @@ const base = url.origin;
    await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/customers-${width}-dark.png`});
    await p.locator('[data-act="toggleDark"]').click();
    await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/customers-${width}-light.png`});
+   await p.locator('[data-act="toggleDark"]').click();
   }
   await group.getByRole('button',{name:'عميل باء'}).press('Enter');
   assert.equal(await p.locator('#searchBox').inputValue(),'عميل باء');

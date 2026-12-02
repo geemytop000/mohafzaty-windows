@@ -1,7 +1,7 @@
 'use strict';
 
 // Both Auth instances must be configured server-side for their respective Firebase projects.
-function createLedgerPairing({ walletAuth, deviceAuth, projectId, findMembership }) {
+function createLedgerPairing({ walletAuth, deviceAuth, projectId, findMembership, redeem }) {
   async function verify(auth, authorization) {
     const match = /^Bearer ([^\s]+)$/.exec(typeof authorization === 'string' ? authorization : '');
     if (!match) return null;
@@ -18,6 +18,7 @@ function createLedgerPairing({ walletAuth, deviceAuth, projectId, findMembership
   return {
     projectId,
     findMembership,
+    redeem,
     verifyWallet: authorization => verify(walletAuth, authorization),
     verifyDevice: authorization => verify(deviceAuth, authorization)
   };

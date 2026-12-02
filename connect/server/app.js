@@ -68,7 +68,10 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
         !qr || qr.projectId !== ledgerPairing.projectId || qr.orgId !== scope.orgId) {
       return send(res, 403, { error: 'pairing_not_allowed' });
     }
-    const receipt = pairing.redeem({ code: qr.code, uid: device.uid, expectedOrgId: scope.orgId });
+    const receipt = ledgerPairing.redeem
+      ? await ledgerPairing.redeem({ walletUid: wallet.uid, ledgerId: body.ledgerId,
+        orgId: scope.orgId, code: qr.code, deviceUid: device.uid })
+      : pairing.redeem({ code: qr.code, uid: device.uid, expectedOrgId: scope.orgId });
     return send(res, 200, { paired: true, pairedAt: receipt.pairedAt });
   }
 

@@ -25,3 +25,8 @@ test('native uploads reject unknown bindings before sign-in and use the fixed sh
   assert.match(submit, /PendingStore\.remove\(c, entry\.optString\("id"\)\)/);
   assert.match(client, /if \("scope_unverified"\.equals\(failure\)\) \{[\s\S]*?continue;/);
 });
+
+test('native pairing rejects a different shop before issuing the pairing requests', () => {
+  assert.match(source('ConnectClient.java'), /if \(currentOrg != null && !currentOrg\.equals\(orgId\)\) return "wrong_shop";\s*SecureRandom/);
+  assert.match(source('CaptureState.java'), /if \(orgId != null && existing != null && !existing\.equals\(orgId\)\) \{\s*throw new IllegalStateException\("wrong_shop"\)/);
+});

@@ -223,7 +223,7 @@ public final class ConnectClient {
     public static boolean pair(Context c, String orgId, String code) { return "ok".equals(pairWithReason(c, orgId, code, null)); }
 
     /**
-     * Same pairing, with a reason for the screen: ok | bad_code | wrong_project | not_configured | code_refused | network.
+     * Same pairing, with a reason for the screen: ok | bad_code | wrong_project | wrong_shop | not_configured | code_refused | network.
      * The QR also carries the project id; a QR for another project is refused before anything is sent.
      */
     public static synchronized String pairWithReason(Context c, String orgId, String code, String project) {
@@ -232,6 +232,8 @@ public final class ConnectClient {
             if (key == null) return "not_configured";
             if (project != null && !project.equals(FirebaseConfig.projectId(c))) return "wrong_project";
             if (orgId == null || code == null || !orgId.matches("[A-Za-z0-9_-]{1,64}") || !code.matches("[0-9a-f]{32}")) return "bad_code";
+            String currentOrg = CaptureState.orgId(c);
+            if (currentOrg != null && !currentOrg.equals(orgId)) return "wrong_shop";
             SecureRandom rnd = new SecureRandom();
             byte[] pw = new byte[24], id = new byte[8];
             rnd.nextBytes(pw); rnd.nextBytes(id);

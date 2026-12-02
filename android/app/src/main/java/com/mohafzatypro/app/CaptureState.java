@@ -96,6 +96,10 @@ public final class CaptureState {
      * key, never shown and never leaves the phone except to Google's sign-in.
      */
     public static synchronized void setDevice(Context c, String orgId, String email, String password) throws Exception {
+        String existing = orgId(c);
+        if (orgId != null && existing != null && !existing.equals(orgId)) {
+            throw new IllegalStateException("wrong_shop");
+        }
         SharedPreferences.Editor ed = p(c).edit();
         if (orgId == null || orgId.isEmpty()) ed.remove(ORG); else ed.putString(ORG, orgId);
         if (email == null || email.isEmpty()) ed.remove(DEVICE_EMAIL); else ed.putString(DEVICE_EMAIL, email);

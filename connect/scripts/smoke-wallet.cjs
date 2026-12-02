@@ -64,6 +64,13 @@ const base = url.origin;
     assert.equal(await nav.locator(`[data-tab="${id}"]`).getAttribute('aria-current'),'page');
    }
   }
+  await nav.getByRole('button',{name:'التقارير',exact:true}).click();
+  await p.emulateMedia({media:'print'});
+  await p.evaluate(()=>document.body.classList.add('print-rep'));
+  assert.equal(await p.locator('.rep-print').isVisible(),true);
+  assert.equal(await nav.isVisible(),false);
+  await p.evaluate(()=>document.body.classList.remove('print-rep'));
+  await p.emulateMedia({media:'screen'});
   if (width < 1024) await more.click();
   await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
   await p.getByRole('button',{name:'ربط',exact:true}).waitFor();

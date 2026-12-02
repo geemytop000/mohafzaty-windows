@@ -186,6 +186,21 @@
     }, 50);
     setTimeout(load, 400);
   };
+  function pilotError(code) {
+    var messages = {
+      input_invalid: 'راجع إن بيانات الرمز والتوكن من غير مسافات أو علامات تنصيص زيادة.',
+      expired: 'مهلة الطلب انتهت. ابدأ طلب جديد.',
+      cleartext_blocked: 'Android منع الاتصال المحلي داخل نسخة التجربة.',
+      connection_failed: 'التطبيق مش واصل لخادم التجربة. راجع اتصال USB والخادم.',
+      timeout: 'الخادم ما ردش في الوقت المحدد.',
+      invalid_reply: 'رد الخادم ناقص أو مدة الطلب غير صالحة.',
+      http_401: 'الخادم رفض توكن الجهاز (HTTP 401). استخدم التوكن من ملف أحدث تشغيل.',
+      http_403: 'الخادم رفض بيانات الرمز أو الطلب (HTTP 403). راجع الرمز الحالي.',
+      http_410: 'مهلة الطلب انتهت (HTTP 410). ابدأ طلب جديد.'
+    };
+    return messages[code] || (/^http_[0-9]{3}$/.test(code)
+      ? 'خادم التجربة رجّع HTTP ' + code.slice(5) + '.' : 'تعذّر تشغيل تجربة الربط.');
+  }
   if (bridge && bridge.pairingPilotEnabled && bridge.pairingPilotEnabled()) {
     el('pilot-pair').hidden = false;
     el('pilot-request-start').onclick = function () {
@@ -195,14 +210,14 @@
       el('pilot-check').disabled = true;
       var result = JSON.parse(bridge.requestPilotPairing(el('pilot-qr').value.trim(), token));
       el('pilot-result').textContent = result.requestId
-        ? 'انسخ معرّف الطلب للدفتر المفتوح في المحفظة.' : 'تعذّر إرسال الطلب. راجع بيانات التجربة.';
+        ? 'انسخ معرّف الطلب للدفتر المفتوح في المحفظة.' : pilotError(result.error);
       el('pilot-request-id').value = result.requestId || '';
       el('pilot-check').disabled = !result.requestId;
     };
     el('pilot-check').onclick = function () {
       var result = JSON.parse(bridge.readPilotPairing());
       el('pilot-result').textContent = result.paired === true ? 'الخادم أكد نجاح الربط التجريبي.'
-        : result.paired === false ? 'الطلب لسه مستني تأكيد المحفظة.' : 'تعذّر التحقق. راجع الاتصال وصلاحية الطلب.';
+        : result.paired === false ? 'الطلب لسه مستني تأكيد المحفظة.' : pilotError(result.error);
       if (result.paired === true) {
         el('pilot-request-id').value = '';
         el('pilot-qr').value = '';

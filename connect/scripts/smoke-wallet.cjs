@@ -315,13 +315,18 @@ const base = url.origin;
     pairingPilotEnabled:()=>true,
     requestPilotPairing(qr, token) {
      window.pilotDeviceCall = {qr, token};
-     return JSON.stringify({requestId:'b'.repeat(32)});
+     return JSON.stringify(token === 'expired-fixture' ? {error:'http_401'} : {requestId:'b'.repeat(32)});
     },
     readPilotPairing:()=>JSON.stringify({paired:true})
    };
   });
   await device.goto(base+'/native-setup/notification-access.html');
   await device.locator('#pilot-qr').fill('synthetic-qr');
+  await device.locator('#pilot-token').fill('expired-fixture');
+  await device.locator('#pilot-request-start').click();
+  await device.getByText(/HTTP 401/).waitFor();
+  assert.equal(await device.locator('#pilot-token').inputValue(),'');
+  assert.doesNotMatch(await device.locator('#pilot-result').innerText(),/expired-fixture/);
   await device.locator('#pilot-token').fill('synthetic-device-token');
   await device.locator('#pilot-request-start').click();
   assert.equal(await device.locator('#pilot-token').inputValue(),'');

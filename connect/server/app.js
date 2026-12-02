@@ -7,7 +7,7 @@ const path = require('path');
 const { Inbox, Denied, DEFAULT_RETENTION_DAYS } = require('../src/inbox');
 const { Flags } = require('../src/flags');
 const { AutoSave } = require('../src/autoSave');
-const { Pairing, parsePayload } = require('../src/pairing');
+const { Pairing, parsePayload, payload } = require('../src/pairing');
 
 const CODES = {
   not_a_member: 403, feature_disabled: 403, role_cannot_submit: 403, role_cannot_review: 403,
@@ -104,6 +104,22 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
     if (req.method === 'GET' && url.pathname === '/api/pair/status') {
       const q = url.searchParams;
       return send(res, 200, pairing.deviceStatus({ orgId: String(q.get('org') || ''), deviceId: String(q.get('device') || '') }));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/pairing' && ledgerPairing?.issue) {
+      const wallet = await ledgerPairing.verifyWallet(req.headers.authorization);
+      if (!wallet || typeof wallet.uid !== 'string' || !wallet.uid) {
+        return send(res, 401, { error: 'unauthenticated' });
+      }
+      const body = await readBody(req, 4096);
+      if (!body || typeof body.ledgerId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.ledgerId)) {
+        return send(res, 400, { error: 'bad_pairing_request' });
+      }
+      const scope = await ledgerPairing.findMembership(wallet.uid, body.ledgerId);
+      if (!scope || !flags.connectEnabled(scope.orgId)) return send(res, 403, { error: 'pairing_not_allowed' });
+      const issued = await ledgerPairing.issue({ walletUid: wallet.uid, ledgerId: body.ledgerId, orgId: scope.orgId });
+      return send(res, 200, { ...issued, payload: payload(issued.code, {
+        orgId: scope.orgId, config: { projectId: ledgerPairing.projectId }
+      }) });
     }
     const me = user(req);
     if (!me) return send(res, 401, { error: 'unauthenticated' });

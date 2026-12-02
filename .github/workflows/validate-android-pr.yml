@@ -47,6 +47,8 @@ jobs:
 
       - name: Build Android debug package
         working-directory: android
+        env:
+          ORG_GRADLE_PROJECT_localPairingPilot: ${{ github.head_ref == 'feature/connect-pairing-pilot-clients' && 'true' || 'false' }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Upload installable preview APK

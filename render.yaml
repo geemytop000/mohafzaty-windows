@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: mohafzaty-pairing-test
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix connect ci --include=dev
+    startCommand: node connect/scripts/run-pairing-staging.cjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22

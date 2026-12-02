@@ -3712,9 +3712,10 @@ function viewCaptureSetupCard() {
 const pilotPair = { uid: null, qr: '', requestId: '', expiresAt: 0, busy: false, message: '' };
 
 function viewPilotPairing() {
-  if (document.querySelector('meta[name="connect-pairing-pilot"]').content !== 'local' ||
-      !['localhost', '127.0.0.1'].includes(location.hostname) || !cloudUser ||
-      getCurrentUser().role === 'cashier') return '';
+  const mode = document.querySelector('meta[name="connect-pairing-pilot"]').content;
+  const localPilot = mode === 'local' && ['localhost', '127.0.0.1'].includes(location.hostname);
+  const hostedPilot = mode === 'staging' && location.protocol === 'https:';
+  if ((!localPilot && !hostedPilot) || !cloudUser || getCurrentUser().role === 'cashier') return '';
   const issued = pilotPair.uid === cloudUser.uid && pilotPair.expiresAt > Date.now();
   return '<section class="card" aria-labelledby="pilot-pair-title"><h3 id="pilot-pair-title">تجربة ربط الهاتف بالدفتر</h3>' +
     '<button type="button" class="btn-save" data-act="pilotIssue"' + (pilotPair.busy ? ' disabled' : '') + '>إصدار رمز جديد</button>' +

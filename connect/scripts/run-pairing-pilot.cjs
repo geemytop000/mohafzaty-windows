@@ -76,7 +76,11 @@ async function main() {
     if (route.startsWith('/api/')) return api.emit('request', req, res);
     if (req.method === 'GET' && (route === '/' || route === '/app/' || route === '/app/index.html')) {
       res.writeHead(200, { 'content-type':mime['.html'], 'cache-control':'no-store',
-        'content-security-policy': "connect-src 'self' http://127.0.0.1:8999 http://127.0.0.1:8899" });
+        'content-security-policy': [
+          "default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data:", "connect-src 'self' http://127.0.0.1:8999 http://127.0.0.1:8899",
+          "form-action 'self'", "frame-ancestors 'none'", "base-uri 'none'"
+        ].join('; ') });
       return res.end(pilotHtml());
     }
     const name = path.posix.basename(route);

@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Debug-only transport. Synthetic device credentials stay in memory and never enable capture. */
 final class LocalPairingPilot {
-    private static final String ORIGIN = "http://127.0.0.1:8788";
+    private static final String ORIGIN = BuildConfig.PAIRING_PILOT_ORIGIN;
     private String token;
     private String requestId;
     private long deadline;
@@ -78,7 +78,7 @@ final class LocalPairingPilot {
     }
 
     private JSONObject send(String path, String bearer, JSONObject body, int expected) throws Exception {
-        if (android.os.Build.VERSION.SDK_INT >= 24 &&
+        if (ORIGIN.startsWith("http://") && android.os.Build.VERSION.SDK_INT >= 24 &&
                 !NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted("127.0.0.1")) {
             throw new PilotFailure("cleartext_blocked");
         }

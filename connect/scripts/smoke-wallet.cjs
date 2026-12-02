@@ -71,6 +71,42 @@ const base = url.origin;
   assert.equal(await nav.isVisible(),false);
   await p.evaluate(()=>document.body.classList.remove('print-rep'));
   await p.emulateMedia({media:'screen'});
+  await p.evaluate(()=>{pilotHarness.state.authUntil = 0;});
+  if (width < 1024) await more.click();
+  const settingsLink = nav.locator('[data-tab="set"]');
+  await settingsLink.click();
+  await p.locator('#pwCancel').click();
+  assert.equal(await p.locator('#wallet-settings-title').count(),0);
+  await settingsLink.click();
+  await p.locator('#pwModalInput').fill('fixture-password');
+  await p.locator('#pwOk').click();
+  await p.locator('#wallet-settings-title').waitFor();
+  const section = key => p.locator(`details[data-settings-group="${key}"]`);
+  assert.equal(await p.locator('.wallet-settings details[open]').count(),0);
+  for (const [key, action] of [
+   ['business','saveSettings'], ['balances','saveOpening'],
+   ['security','togglePwMode'], ['backup','restorePick']
+  ]) {
+   const summary = section(key).locator('summary');
+   await summary.focus();
+   await summary.press('Enter');
+   await section(key).locator(`[data-act="${action}"]`).first().waitFor();
+  }
+  await section('audit').locator('summary').click();
+  await section('audit').locator('.wallet-settings-content').waitFor();
+  await section('balances').locator('[data-act="adjflow"]').last().click();
+  assert.equal(await p.locator('.wallet-settings details[open]').count(),5);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+  for (const dark of [true,false]) {
+   if (!dark) await p.locator('[data-act="toggleDark"]').click();
+   assert.equal(await p.evaluate(()=>document.body.classList.contains('dark-mode')),dark);
+   assert.equal(await p.locator('.wallet-settings details[open]').count(),5);
+   if (process.env.WALLET_SCREENSHOT_DIR) {
+    await p.evaluate(()=>window.scrollTo(0,0));
+    await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/settings-${width}-${dark ? 'dark' : 'light'}.png`});
+   }
+  }
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
   if (width < 1024) await more.click();
   await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
   await p.getByRole('button',{name:'ربط',exact:true}).waitFor();
@@ -185,5 +221,5 @@ const base = url.origin;
   await p.close();
  }
  await browser.close();
- console.log('Real Chromium 390/1440: guide, legacy recovery, review failure, cached snapshot, sequential repost and wallet suggestions for synthetic SIM hints. Firebase responses mocked.');
+ console.log('Real Chromium 390/1440: settings access, grouped controls, report print, guide, legacy recovery, review failure, cached snapshot, sequential repost, manual match and synthetic SIM hints. Firebase responses mocked.');
 })().catch(e=>{console.error(e);process.exit(1)});

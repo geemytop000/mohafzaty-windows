@@ -186,6 +186,30 @@
     }, 50);
     setTimeout(load, 400);
   };
+  if (bridge && bridge.pairingPilotEnabled && bridge.pairingPilotEnabled()) {
+    el('pilot-pair').hidden = false;
+    el('pilot-request-start').onclick = function () {
+      var token = el('pilot-token').value.trim();
+      el('pilot-token').value = '';
+      el('pilot-request-id').value = '';
+      el('pilot-check').disabled = true;
+      var result = JSON.parse(bridge.requestPilotPairing(el('pilot-qr').value.trim(), token));
+      el('pilot-result').textContent = result.requestId
+        ? 'انسخ معرّف الطلب للدفتر المفتوح في المحفظة.' : 'تعذّر إرسال الطلب. راجع بيانات التجربة.';
+      el('pilot-request-id').value = result.requestId || '';
+      el('pilot-check').disabled = !result.requestId;
+    };
+    el('pilot-check').onclick = function () {
+      var result = JSON.parse(bridge.readPilotPairing());
+      el('pilot-result').textContent = result.paired === true ? 'الخادم أكد نجاح الربط التجريبي.'
+        : result.paired === false ? 'الطلب لسه مستني تأكيد المحفظة.' : 'تعذّر التحقق. راجع الاتصال وصلاحية الطلب.';
+      if (result.paired === true) {
+        el('pilot-request-id').value = '';
+        el('pilot-qr').value = '';
+        el('pilot-check').disabled = true;
+      }
+    };
+  }
   load();
   if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); } catch (e) {} setTimeout(load, 2500); }
   // Opening the screen again checks for a new build too (at most every 10 minutes), so the update card is already there.

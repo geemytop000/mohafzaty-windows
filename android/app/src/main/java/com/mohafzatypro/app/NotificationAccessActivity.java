@@ -22,6 +22,7 @@ import org.json.JSONObject;
  */
 public class NotificationAccessActivity extends Activity {
     private WebView web;
+    private final LocalPairingPilot pairingPilot = new LocalPairingPilot();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -70,6 +71,18 @@ public class NotificationAccessActivity extends Activity {
                 o.put("pairError", pairError);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
+        }
+
+        @JavascriptInterface public boolean pairingPilotEnabled() {
+            return BuildConfig.DEBUG && BuildConfig.PAIRING_PILOT;
+        }
+
+        @JavascriptInterface public String requestPilotPairing(String qr, String deviceToken) {
+            return pairingPilotEnabled() ? pairingPilot.request(qr, deviceToken) : "{}";
+        }
+
+        @JavascriptInterface public String readPilotPairing() {
+            return pairingPilotEnabled() ? pairingPilot.status() : "{}";
         }
 
         /** Asks Android for the SMS permissions; the system dialog does the talking, then the page reloads state. */

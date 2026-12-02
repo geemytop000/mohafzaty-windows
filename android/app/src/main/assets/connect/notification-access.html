@@ -17,6 +17,18 @@
     <div class="actions"><button class="btn primary" id="openreview">افتح صندوق الوارد</button><button class="btn ghost" id="notifperm">فعّل الإشعارات</button></div>
     <p class="hint" id="notifhint"></p>
   </div>
+  <section class="card" id="pilot-pair" hidden>
+    <h2>تجربة ربط الهاتف بالدفتر</h2>
+    <p class="hint">التجربة على الخادم المحلي وبتستخدم توكن جهاز تجريبي. الاستقبال الفعلي منفصل عن التجربة.</p>
+    <label>بيانات رمز الربط<input id="pilot-qr" dir="ltr" autocomplete="off"></label>
+    <label>توكن الجهاز التجريبي<input id="pilot-token" dir="ltr" type="password" autocomplete="off"></label>
+    <div class="actions">
+      <button type="button" class="btn primary" id="pilot-request-start">اطلب الربط</button>
+      <button type="button" class="btn ghost" id="pilot-check" disabled>تحقق من التأكيد</button>
+    </div>
+    <label>معرّف الطلب<input id="pilot-request-id" dir="ltr" readonly></label>
+    <p class="hint" id="pilot-result" role="status"></p>
+  </section>
   <div class="card" id="paircard">
     <h2>ربط التليفون بالمحل</h2>
     <p class="muted" id="pairtext">الطريقة: على كمبيوتر المحل افتح صفحة محفظتي برو على الويب واضغط «اعرض كود ربط»، وبعدين دوس «اسكن كود الربط» هنا ووجّه الكاميرا على الكود. الكود بيشتغل مرة واحدة وبيخلص بعد ١٠ دقايق. التليفون بيعمل لنفسه حساب مخفي، ومفيش باسورد بتكتبه ولا بتشوفه.</p>

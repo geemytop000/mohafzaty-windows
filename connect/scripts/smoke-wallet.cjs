@@ -26,10 +26,20 @@ const base = url.origin;
     `);
     return r.fulfill({response,body});
    }
+   if (u.origin===base && ['/api/pairing','/api/pair/confirm'].includes(u.pathname)) {
+    const data = r.request().postDataJSON();
+    assert.equal(r.request().headers().authorization,'Bearer synthetic-wallet-session');
+    assert.equal(data.ledgerId,'main');
+    const qr = JSON.stringify({v:1,org:'fixture-shop',code:'a'.repeat(32),project:'demo-mohafzaty'});
+    if (u.pathname==='/api/pairing') return r.fulfill({json:{payload:qr,expiresAt:Date.now()+60000}});
+    assert.equal(data.requestId,'b'.repeat(32));
+    assert.equal(data.qr,qr);
+    return r.fulfill({json:{paired:true}});
+   }
    if(u.origin===base) return r.continue();
    if(!u.pathname.includes('/firebasejs/')) return r.abort();
    const body=u.pathname.endsWith('/firebase-app-compat.js')?`
-    const u={uid:'legacy-owner',emailVerified:true};
+    const u={uid:'legacy-owner',emailVerified:true,getIdToken:async()=> 'synthetic-wallet-session'};
     const inner={doc:()=>({get:async()=>({exists:false})})};
     window.firebase={apps:[{}],auth:()=>({currentUser:u,onAuthStateChanged(cb){cb(u)}}),
       firestore:()=>({settings(){},collection:()=>({doc:()=>({collection:()=>inner})})})};
@@ -152,6 +162,23 @@ const base = url.origin;
   await nav.getByRole('button',{name:'الرئيسية'}).click();
   if (width < 1024) await more.click();
   await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
+  assert.equal(await p.locator('[data-act="pilotIssue"]').count(),0);
+  await p.evaluate(()=>{document.querySelector('meta[name="connect-pairing-pilot"]').content='local';});
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
+  if (width < 1024) await more.click();
+  await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
+  await p.locator('[data-act="pilotIssue"]').click();
+  await p.locator('#pilot-qr').waitFor();
+  assert.doesNotMatch(await p.locator('#pilot-qr').inputValue(),/synthetic-wallet-session/);
+  await p.locator('#pilot-request').fill('b'.repeat(32));
+  await p.locator('[data-act="pilotConfirm"]').click();
+  await p.locator('[data-ac="no"]').click();
+  await p.locator('#pilot-qr').waitFor();
+  await p.locator('[data-act="pilotConfirm"]').click();
+  await p.locator('[data-ac="yes"]').click();
+  await p.getByText('تم تأكيد الربط في الخادم التجريبي.').waitFor();
+  assert.equal(await p.locator('#pilot-qr').count(),0);
+
   await p.getByRole('button',{name:'ربط',exact:true}).waitFor();
   await nav.getByRole('button',{name:'الرئيسية'}).click();
   await p.getByRole('button',{name:'ربط الإشعارات للدفتر'}).click();
@@ -280,6 +307,32 @@ const base = url.origin;
   await p.locator('[data-act="bellConfirm"][data-id="new-notice-fixture"]').waitFor();
   assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
   await p.close();
+
+  const device = await browser.newPage({viewport:{width,height:900}});
+  await device.addInitScript(()=>{
+   window.AndroidBridge = {
+    status:()=>JSON.stringify({}),
+    pairingPilotEnabled:()=>true,
+    requestPilotPairing(qr, token) {
+     window.pilotDeviceCall = {qr, token};
+     return JSON.stringify({requestId:'b'.repeat(32)});
+    },
+    readPilotPairing:()=>JSON.stringify({paired:true})
+   };
+  });
+  await device.goto(base+'/native-setup/notification-access.html');
+  await device.locator('#pilot-qr').fill('synthetic-qr');
+  await device.locator('#pilot-token').fill('synthetic-device-token');
+  await device.locator('#pilot-request-start').click();
+  assert.equal(await device.locator('#pilot-token').inputValue(),'');
+  assert.deepEqual(await device.evaluate(()=>window.pilotDeviceCall),{
+   qr:'synthetic-qr',token:'synthetic-device-token'
+  });
+  assert.equal(await device.locator('#pilot-request-id').inputValue(),'b'.repeat(32));
+  await device.locator('#pilot-check').click();
+  await device.getByText('الخادم أكد نجاح الربط التجريبي.').waitFor();
+  assert.equal(await device.locator('#pilot-request-id').inputValue(),'');
+  await device.close();
 
   const offline = await browser.newContext({viewport:{width,height:900}});
   try {

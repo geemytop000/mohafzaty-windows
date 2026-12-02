@@ -15,6 +15,7 @@
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="wallet-shell.css">
+<meta name="connect-pairing-pilot" content="off">
 
 <title>محفظتي برو</title>
 <!-- Google tag (gtag.js): track the production app only, not preview deployments. -->
@@ -3708,6 +3709,66 @@ function viewCaptureSetupCard() {
     '<p class="hint">من إعداد الجهاز تقدر تراجع الأذونات، تربط الهاتف، أو تشوف حالة الإرسال.</p>' +
     '<a class="btn-save green capture-setup-link" href="' + CAPTURE_SETUP_LINK + '">افتح إعداد الالتقاط</a></section>';
 }
+const pilotPair = { uid: null, qr: '', requestId: '', expiresAt: 0, busy: false, message: '' };
+
+function viewPilotPairing() {
+  if (document.querySelector('meta[name="connect-pairing-pilot"]').content !== 'local' ||
+      !['localhost', '127.0.0.1'].includes(location.hostname) || !cloudUser ||
+      getCurrentUser().role === 'cashier') return '';
+  const issued = pilotPair.uid === cloudUser.uid && pilotPair.expiresAt > Date.now();
+  return '<section class="card" aria-labelledby="pilot-pair-title"><h3 id="pilot-pair-title">تجربة ربط الهاتف بالدفتر</h3>' +
+    '<button type="button" class="btn-save" data-act="pilotIssue"' + (pilotPair.busy ? ' disabled' : '') + '>إصدار رمز جديد</button>' +
+    (issued ? '<div class="field"><label for="pilot-qr">بيانات رمز الربط التجريبي</label>' +
+      '<textarea id="pilot-qr" dir="ltr" readonly>' + esc(pilotPair.qr) + '</textarea></div>' +
+      '<div class="field"><label for="pilot-request">معرّف الطلب من الهاتف</label>' +
+      '<input id="pilot-request" data-bind="pilotPair.requestId" dir="ltr" maxlength="32" autocomplete="off" value="' +
+      esc(pilotPair.requestId) + '"></div><button type="button" class="btn-save green" data-act="pilotConfirm"' +
+      (pilotPair.busy ? ' disabled' : '') + '>تأكيد ربط الهاتف</button>' : '') +
+    '<p role="status">' + esc(pilotPair.uid === cloudUser.uid ? pilotPair.message : '') + '</p></section>';
+}
+
+async function runPilotPairing(confirm) {
+  if (!viewPilotPairing() || pilotPair.busy) return;
+  const user = cloudUser;
+  if (pilotPair.uid !== user.uid) {
+    Object.assign(pilotPair, { uid: user.uid, qr: '', requestId: '', expiresAt: 0, message: '' });
+  }
+  const requestId = pilotPair.requestId.trim();
+  if (confirm && (!/^[0-9a-f]{32}$/.test(requestId) || pilotPair.expiresAt <= Date.now())) {
+    pilotPair.message = 'راجع معرّف الطلب وصلاحية الرمز.';
+    render();
+    return;
+  }
+  pilotPair.busy = true;
+  pilotPair.message = '';
+  render();
+  try {
+    if (confirm && !(await askConfirm('تأكد من معرّف الطلب على الهاتف. تربط الجهاز بالدفتر المفتوح؟'))) return;
+    const token = await user.getIdToken();
+    if (cloudUser !== user) return;
+    const body = confirm ? { ledgerId: PROFILE, qr: pilotPair.qr, requestId } : { ledgerId: PROFILE };
+    const response = await fetch(confirm ? '/api/pair/confirm' : '/api/pairing', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify(body), redirect: 'error', credentials: 'same-origin', cache: 'no-store'
+    });
+    if (!response.ok) throw new Error('pairing_refused');
+    const data = await response.json();
+    if (cloudUser !== user) return;
+    if (confirm && data.paired === true) {
+      Object.assign(pilotPair, { qr: '', requestId: '', expiresAt: 0, message: 'تم تأكيد الربط في الخادم التجريبي.' });
+    } else if (!confirm && typeof data.payload === 'string' && data.expiresAt > Date.now()) {
+      Object.assign(pilotPair, { qr: data.payload, requestId: '', expiresAt: data.expiresAt,
+        message: 'انسخ بيانات الرمز إلى شاشة التجربة على الهاتف.' });
+    } else throw new Error('pairing_reply');
+  } catch (e) {
+    if (cloudUser === user) pilotPair.message = 'تعذّر إكمال الربط التجريبي. راجع الدفتر والرمز والاتصال.';
+  } finally {
+    pilotPair.busy = false;
+    render();
+  }
+}
+state.pilotPair = pilotPair;
+
 function viewConnectLink() {
   const f = state.connectForm;
   const linked = Boolean(state.connect.source);
@@ -3724,7 +3785,7 @@ function viewConnectLink() {
     '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
-  const devices = viewCaptureSetupCard();
+  const devices = viewCaptureSetupCard() + viewPilotPairing();
   if (linked) return head + devices + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
@@ -3841,6 +3902,8 @@ async function handleClick(e) {
     case 'openAssistant': return $('fabBot').click();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
+    case 'pilotIssue': return runPilotPairing(false);
+    case 'pilotConfirm': return runPilotPairing(true);
     case 'connectRestore': return connectBoot();
     case 'connectRetry': if (state.connect.source) connectAttach(state.connect.source); return;
     case 'connectLink': return connectLink();

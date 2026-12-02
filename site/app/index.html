@@ -207,7 +207,8 @@ window.firebaseSdkReady = (function () {
   .stats{grid-template-columns:1fr 1fr 1fr}
 }
 @media print{
-  body.print-rep .wrap>*:not(.rep-print){display:none!important}
+  body.print-rep .wallet-shell > :not(.wallet-main),
+  body.print-rep .wallet-main > :not(.rep-print){display:none!important}
   body.print-rep .noprint{display:none!important}
   body.print-rep #app{background:#fff}
 }

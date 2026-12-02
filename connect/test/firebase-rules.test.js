@@ -228,6 +228,24 @@ test('isolation: another org, devices, and non-members see and write nothing', a
   await assertFails(setDoc(doc(as('u-dev'), `orgs/${ORG}/audit/zzz`), { uid: 'u-dev', action: 'decide' }));
 });
 
+test('isolation: one owner can access two shops through explicit membership; each reviewer stays in their shop', async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'orgs/other'), { name: 'second fixture shop', flags: { connect: true }, retentionDays: 30 });
+    await setDoc(doc(db, 'orgs/other/members/u-owner'), { role: 'owner' });
+    await setDoc(doc(db, 'orgs/other/members/u-other-reviewer'), { role: 'reviewer' });
+  });
+
+  for (const shop of [ORG, 'other']) {
+    assert.equal((await assertSucceeds(getDoc(doc(as('u-owner'), `orgs/${shop}`)))).exists(), true);
+  }
+  assert.equal((await assertSucceeds(getDoc(doc(as('u-other'), 'orgs/other')))).exists(), true);
+  await assertFails(getDoc(doc(as('u-other'), `orgs/${ORG}`)));
+  await assertFails(getDoc(doc(as('u-rev'), 'orgs/other')));
+  await assertFails(getDoc(doc(as('u-other-reviewer'), `orgs/${ORG}`)));
+});
+
 test('pairing: reviewer makes a short-lived single-use code; a new phone redeems it once; owner can revoke', async () => {
   await seed();
   const pid = hex(70), pid2 = hex(71);
@@ -242,6 +260,20 @@ test('pairing: reviewer makes a short-lived single-use code; a new phone redeems
   await assertSucceeds(redeem('u-new1', pid));
   await assertFails(redeem('u-new2', pid));               // single use
   await assertSucceeds(mk('u-owner', pid2));
+  const contenders = await Promise.allSettled([
+    redeem('u-race-a', pid2),
+    redeem('u-race-b', pid2)
+  ]);
+  assert.strictEqual(contenders.filter(result => result.status === 'fulfilled').length, 1);
+  const loser = contenders.find(result => result.status === 'rejected');
+  assert.strictEqual(loser.reason.code, 'permission-denied');
+  const receipt = await assertSucceeds(getDoc(doc(as('u-owner'), `orgs/${ORG}/pairings/${pid2}`)));
+  const winner = contenders[0].status === 'fulfilled' ? 'u-race-a' : 'u-race-b';
+  assert.strictEqual(receipt.data().usedBy, winner);
+  const losingUid = winner === 'u-race-a' ? 'u-race-b' : 'u-race-a';
+  const losingMembership = await assertSucceeds(getDoc(doc(as(losingUid), `orgs/${ORG}/members/${losingUid}`)));
+  assert.strictEqual(losingMembership.exists(), false);
+
   await assertSucceeds(setDoc(doc(as('u-rev'), `orgs/${ORG}/pairings/${hex(72)}`), { createdBy: 'u-rev', createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 60000), usedBy: null }));
   // the new device can submit; after revoke it cannot
   await assertSucceeds((await submit('u-new1', hex(73))).run());
@@ -350,7 +382,7 @@ test('phone code: retries look up the canonical document ID and the phone expose
   assert.match(J, /static String docId\(String key\)/);
   assert.match(J, /key = docId\(entry\.optString\("key"\)\)/);
   assert.match(J, /String id = docId\(localKey\);/);
-  assert.match(J, /alreadyStored\(c, entry\.optString\("key"\)\)\) code = 200/);
+  assert.match(J, /alreadyStored\(c, org, entry\.optString\("key"\)\)\) code = 200/);
   assert.doesNotMatch(J, /if \(code == 200 \|\| code == 409\)/);
   assert.doesNotMatch(J, /confirmOnServer\s*\(/);
   assert.doesNotMatch(J, /matches\("\[0-9a-f\]\{64\}"\)\) return new JSONObject\(\)\.put\("status", 400\)/);

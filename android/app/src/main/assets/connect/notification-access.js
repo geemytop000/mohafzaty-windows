@@ -88,6 +88,7 @@
   }
   var PAIR_ERR = {
     bad_code: 'الكود مش صالح. اطلب من المحل كود جديد.',
+    wrong_shop: 'التليفون مربوط بمحل تاني. راجع المالك وافصل الربط القديم قبل اختيار محل جديد.',
     wrong_project: 'الكود ده لمشروع تاني، مش لنسخة التطبيق دي.',
     not_configured: 'النسخة دي لسه مش متظبطة على المشروع.',
     code_refused: 'الكود اتستخدم قبل كده أو انتهى. اطلب من المحل كود جديد.',
@@ -122,6 +123,7 @@
     signin: 'تسجيل دخول التليفون فشل. افصل الربط واربط تاني',
     denied: 'السيرفر رفض حفظ بعض المعاملات. المعاملات المعلقة ما زالت على التليفون.',
     membership_unavailable: 'تعذّر التحقق من صلاحية التليفون لهذا المحل. خلي مالك المحل يراجع حالة الربط.',
+    scope_unverified: 'في معاملات محفوظة من ربط سابق أو غير معروف. اتوقّف إرسالها عشان ما تروحش لمحل تاني.',
     connect_disabled: 'خدمة ربط المعاملات متوقفة لهذا المحل. المعاملات المعلقة ما زالت على التليفون.',
     conflict_retry: 'حصل تعارض أثناء الحفظ. المعاملة ما زالت معلقة للمحاولة التالية.',
     rejected: 'السيرفر رفض شكل السجل',
@@ -159,15 +161,22 @@
   el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
     if (!bridge) { el('cfgstate').textContent = 'المعاينة بدون جهاز: الربط بيتحفظ على التليفون فقط.'; return; }
+    var org = el('org').value.trim();
+    if (!bridge.matchesBoundShop(org)) {
+      el('devpass').value = '';
+      el('code').value = '';
+      el('cfgstate').textContent = PAIR_ERR.wrong_shop;
+      return;
+    }
     var de = el('devemail').value.trim(), dp = el('devpass').value;
     if (de && dp) {
-      var ok2 = bridge.saveDevice(el('org').value.trim(), de, dp);
+      var ok2 = bridge.saveDevice(org, de, dp);
       el('devpass').value = '';
       el('cfgstate').textContent = ok2 ? 'تم حفظ حساب الجهاز.' : 'تعذر الحفظ.';
       setTimeout(load, 400);
       return;
     }
-    var org = el('org').value.trim(), code = el('code').value.trim().toLowerCase();
+    var code = el('code').value.trim().toLowerCase();
     el('code').value = '';
     el('cfgstate').textContent = 'بيتم الربط...';
     setTimeout(function () {
@@ -177,6 +186,45 @@
     }, 50);
     setTimeout(load, 400);
   };
+  function pilotError(code) {
+    var messages = {
+      input_invalid: 'راجع إن بيانات الرمز والتوكن من غير مسافات أو علامات تنصيص زيادة.',
+      expired: 'مهلة الطلب انتهت. ابدأ طلب جديد.',
+      cleartext_blocked: 'Android منع الاتصال المحلي داخل نسخة التجربة.',
+      connection_failed: 'التطبيق مش واصل لخادم التجربة. راجع اتصال USB والخادم.',
+      timeout: 'الخادم ما ردش في الوقت المحدد.',
+      invalid_reply: 'رد الخادم ناقص أو مدة الطلب غير صالحة.',
+      http_401: 'الخادم رفض توكن الجهاز (HTTP 401). استخدم التوكن من ملف أحدث تشغيل.',
+      http_403: 'الخادم رفض بيانات الرمز أو الطلب (HTTP 403). راجع الرمز الحالي.',
+      http_410: 'مهلة الطلب انتهت (HTTP 410). ابدأ طلب جديد.'
+    };
+    return messages[code] || (/^http_[0-9]{3}$/.test(code)
+      ? 'خادم التجربة رجّع HTTP ' + code.slice(5) + '.' : 'تعذّر تشغيل تجربة الربط.');
+  }
+  if (bridge && bridge.pairingPilotEnabled && bridge.pairingPilotEnabled()) {
+    el('pilot-pair').hidden = false;
+    el('pilot-request-start').onclick = function () {
+      var token = el('pilot-token').value.trim();
+      el('pilot-token').value = '';
+      el('pilot-request-id').value = '';
+      el('pilot-check').disabled = true;
+      var result = JSON.parse(bridge.requestPilotPairing(el('pilot-qr').value.trim(), token));
+      el('pilot-result').textContent = result.requestId
+        ? 'انسخ معرّف الطلب للدفتر المفتوح في المحفظة.' : pilotError(result.error);
+      el('pilot-request-id').value = result.requestId || '';
+      el('pilot-check').disabled = !result.requestId;
+    };
+    el('pilot-check').onclick = function () {
+      var result = JSON.parse(bridge.readPilotPairing());
+      el('pilot-result').textContent = result.paired === true ? 'الخادم أكد نجاح الربط التجريبي.'
+        : result.paired === false ? 'الطلب لسه مستني تأكيد المحفظة.' : pilotError(result.error);
+      if (result.paired === true) {
+        el('pilot-request-id').value = '';
+        el('pilot-qr').value = '';
+        el('pilot-check').disabled = true;
+      }
+    };
+  }
   load();
   if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); } catch (e) {} setTimeout(load, 2500); }
   // Opening the screen again checks for a new build too (at most every 10 minutes), so the update card is already there.

@@ -14,6 +14,8 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="wallet-shell.css">
+<meta name="connect-pairing-pilot" content="off">
 
 <title>محفظتي برو</title>
 <!-- Google tag (gtag.js): track the production app only, not preview deployments. -->
@@ -206,7 +208,8 @@ window.firebaseSdkReady = (function () {
   .stats{grid-template-columns:1fr 1fr 1fr}
 }
 @media print{
-  body.print-rep .wrap>*:not(.rep-print){display:none!important}
+  body.print-rep .wallet-shell > :not(.wallet-main),
+  body.print-rep .wallet-main > :not(.rep-print){display:none!important}
   body.print-rep .noprint{display:none!important}
   body.print-rep #app{background:#fff}
 }
@@ -631,6 +634,7 @@ const state = {
   license: { deviceId: '', first: 0, lastSeen: 0, key: '' },
   authUntil: 0, failCount: 0, lockoutUntil: 0,
   panel: null, err: '', detailId: null, mobileMenuOpen: false,
+  customerSearch: '',
   filters: { type: '', search: '', from: '', to: '', showVoided: false, limit: 50, walletId: '' },
   repMonth: '',
   folder: { status: supportsFS ? 'checking' : 'unsupported', name: '' },
@@ -2641,11 +2645,14 @@ function headerHtml() {
   const userChip = '<button type="button" class="chip-user noprint" data-act="userModal" title="تبديل المستخدم">👤 ' + esc(curUser.name) + ' (' + esc(roleLabel(curUser.role)) + ') ▾</button>';
   
 
-  const acctChip = cloudUser ? '<button type="button" class="chip noprint" style="cursor:pointer" data-act="acct" title="حسابي والمزامنة">☁️ حسابي</button>' : '';
+  const acctChip = '<button type="button" class="chip noprint" style="cursor:pointer" data-act="acct" title="حسابي والمزامنة">☁️ حسابي</button>';
   const darkToggleChip = '<button type="button" class="chip noprint" style="cursor:pointer;font-size:14px;padding:2px 8px;background:var(--paper);border-color:var(--border);color:var(--ink)" data-act="toggleDark" title="تغيير المظهر">☀️/🌙</button>';
 
-  return '<div class="head"><div><h1>' + esc(S().shopName) + '</h1>' +
-    '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">' + connectBellChip() + tenantChip + userChip + acctChip + darkToggleChip + '</div></div></div>';
+  return '<header class="head wallet-head"><div class="wallet-brand"><img src="icon-192.png" width="46" height="46" alt=""><div><h1>محفظتي برو</h1>' +
+    '<p>' + esc(S().shopName) + '</p></div></div><div class="wallet-controls">' +
+    connectBellChip() + tenantChip + userChip + acctChip + darkToggleChip +
+    '<button type="button" class="chip noprint" data-act="openProfiles">الحسابات</button>' +
+    '<button type="button" class="chip noprint" data-act="openAssistant">المساعد الذكي</button></div></header>';
 }
 function currentLegacyReview() {
   if (getCurrentUser().role === 'cashier') return { items: [], unavailable: false };
@@ -2712,54 +2719,30 @@ function navIcon(name) {
 }
 
 function tabsHtml() {
-  const isCashier = getCurrentUser().role === 'cashier';
-  const mainTabs = [
-    ['home', 'الرئيسية'],
-    ['ops', 'العمليات'],
-    ['setup', 'الإذونات والاستقبال'],
-    ['cust', 'العملاء'],
-    ['rep', 'التقارير']
+  const main = [['home', 'الرئيسية'], ['ops', 'العمليات'], ['cust', 'العملاء'], ['rep', 'التقارير']];
+  const more = [
+    ['stats', 'الإحصائيات', 'تابع نشاط المحل'],
+    ['wallets', 'إدارة الخطوط', 'الأرصدة والحدود لكل خط']
   ];
-  const menuTabs = [
-    ['stats', 'الإحصائيات'],
-    ['cust', 'العملاء', 'compact-only'],
-    ['rep', 'التقارير', 'compact-only'],
-    ['wallets', 'إدارة الخطوط']
-  ];
-  if (!isCashier) menuTabs.push(['bell', 'عمليات الإشعارات'], ['connect', 'ربط الإشعارات']);
-  if (!isCashier) menuTabs.push(['set', 'الإعدادات']);
-  menuTabs.push(['support', 'تواصل ودعم']);
-  const compactNav = typeof document !== 'undefined' && document.body.classList.contains('nav-scrolled');
-  const buttons = mainTabs.map(t => {
-    const active = state.tab === t[0];
-    if (t[0] === 'setup') {
-      const inner = '<span class="tab-icon">' + navIcon('setup') + '</span><span class="tab-label">' + t[1] + '</span>';
-      if (inAppShell()) return '<a class="tab tab-setup" href="' + CAPTURE_SETUP_LINK + '">' + inner + '</a>';
-      return '<button type="button" class="tab tab-setup' + (state.tab === 'connect' ? ' on' : '') + '" data-act="tab" data-tab="connect">' + inner + '</button>';
-    }
-    return '<button type="button" class="tab' + (active ? ' on' : '') +
-      '" data-act="tab" data-tab="' + t[0] + '"' + (active ? ' aria-current="page"' : '') +
-      '><span class="tab-icon">' + navIcon(t[0]) +
-      '</span><span class="tab-label">' + t[1] + '</span></button>';
-  }).join('');
-  const extraMenu = state.mobileMenuOpen
-    ? '<div class="mobile-tabs-more" role="group" aria-label="باقي أقسام التطبيق">' + menuTabs.map(t => {
-        const active = state.tab === t[0];
-        return '<button type="button" class="mobile-more-item' + (t[2] ? ' ' + t[2] : '') + (active ? ' on' : '') +
-          '" data-act="tab" data-tab="' + t[0] + '"' + (active ? ' aria-current="page"' : '') +
-          '><span class="mobile-more-icon">' + navIcon(t[0]) +
-          '</span><span>' + t[1] + '</span></button>';
-      }).join('') + '</div>'
-    : '<div class="mobile-tabs-more" hidden></div>';
-  const moreActive = ['wallets', 'set', 'support'].includes(state.tab) ||
-    (compactNav && ['cust', 'rep', 'stats'].includes(state.tab));
-  const moreButton = '<button type="button" class="tab tab-mobile-more' +
-    ((moreActive || state.mobileMenuOpen) ? ' on' : '') +
-    '" data-act="mobileMore" aria-haspopup="true" aria-expanded="' +
-    (state.mobileMenuOpen ? 'true' : 'false') +
-    '"><span class="tab-icon">' + navIcon('more') +
-    '</span><span class="tab-label">المزيد</span></button>';
-  return '<nav class="tabs noprint" aria-label="أقسام التطبيق">' + buttons + moreButton + extraMenu + '</nav><div class="tabs-spacer" aria-hidden="true"></div>';
+  if (getCurrentUser().role !== 'cashier') {
+    more.push(['connect', 'الاستقبال التلقائي', 'ربط حساب الاستقبال وصندوق الوارد'],
+      ['set', 'الإعدادات', 'إدارة الدفتر والنسخ الاحتياطي']);
+  }
+  more.push(['support', 'تواصل ودعم', 'مساعدة في استخدام البرنامج']);
+  const button = ([id, label, description], className) => {
+    const active = state.tab === id || (id === 'connect' && state.tab === 'bell');
+    return '<button type="button" class="' + className + (active ? ' on' : '') + '" data-act="tab" data-tab="' +
+      id + '"' + (active ? ' aria-current="page"' : '') + '><span class="tab-icon">' +
+      navIcon(id === 'set' ? 'settings' : id === 'connect' ? 'setup' : id) + '</span><span>' + label +
+      (description ? '<small>' + description + '</small>' : '') + '</span></button>';
+  };
+  return '<nav class="wallet-nav noprint" aria-label="أقسام التطبيق">' +
+    '<div class="wallet-primary">' + main.map(tab => button(tab, 'wallet-tab')).join('') +
+    '<button type="button" class="wallet-tab wallet-more' + (state.mobileMenuOpen || more.some(t => t[0] === state.tab) || state.tab === 'bell' ? ' on' : '') +
+    '" data-act="mobileMore" aria-controls="wallet-more-items" aria-expanded="' + state.mobileMenuOpen +
+    '"><span class="tab-icon">' + navIcon('more') + '</span><span>المزيد</span></button></div>' +
+    '<div class="wallet-extra' + (state.mobileMenuOpen ? ' is-open' : '') + '" id="wallet-more-items">' +
+    more.map(tab => button(tab, 'wallet-tab')).join('') + '</div></nav>';
 }
 
 function limitBar(label, used, limit) {
@@ -2789,20 +2772,7 @@ async function postConnectItem(item, overrides) {
   return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
 
-function viewHome() {
-  const T = totals();
-  const list = active();
-  const today = todayStr();
-  const tdMain = list.filter(t => t.date === today && (t.type === 'سحب' || t.type === 'ايداع'));
-  const tdCom = list.filter(t => t.date === today && t.type === 'عمولة').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const tdVol = tdMain.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const mk = currentMonthKey();
-  const monIn = list.filter(t => t.type === 'سحب' && monthKeyOf(t.date) === mk).reduce((s, t) => s + t.amount, 0);
-  const monOut = list.filter(t => t.type === 'ايداع' && monthKeyOf(t.date) === mk).reduce((s, t) => s + t.amount, 0);
-  const cash = T.drawerBalance + T.commissionAccumulated;
-  const low = S().lowCash > 0 && cash < S().lowCash;
-  const td = mainTypeDef(state.draftMain.type) || mainTypes()[0];
-
+function viewOperationTools() {
   const mainForm = state.panel !== 'main' ? '' :
     '<div class="form-panel"><h3>عملية إيداع / سحب</h3>' +
     '<div class="field-row"><div class="field"><label>التاريخ</label><input type="date" data-bind="draftMain.date" value="' + esc(state.draftMain.date) + '"></div>' +
@@ -2853,14 +2823,26 @@ function viewHome() {
     '<button class="btn-add alt' + (state.panel === 'sec' ? ' active' : '') + '" data-act="panel" data-v="sec">' + (state.panel === 'sec' ? 'إغلاق' : '🔁 تحويل بين الأقسام') + '</button>' +
     '<button class="btn-add alt' + (state.panel === 'adjust' ? ' active' : '') + '" data-act="panel" data-v="adjust">' + (state.panel === 'adjust' ? 'إغلاق' : '⚖️ تعديل رصيد') + '</button>' +
     '<button class="btn-add alt" data-act="addSection">➕ قسم</button></div>' +
-    mainForm + ledgerForm + transferForm() + adjustForm() +
-    (low ? '<div class="alert">⚠️ الكاش في الدرج (' + fmt(cash) + ') أقل من حد التنبيه (' + fmt(S().lowCash) + ') — جهّز كاش.</div>' : '') +
-    '<div class="hero"><div class="label">إجمالي رأس المال (الدرج + العمولة + التلفون + الأقسام)</div>' +
+    mainForm + ledgerForm + transferForm() + adjustForm();
+}
+
+function viewHome() {
+  const T = totals();
+  const list = active();
+  const today = todayStr();
+  const tdMain = list.filter(t => t.date === today && (t.type === 'سحب' || t.type === 'ايداع'));
+  const tdCom = list.filter(t => t.date === today && t.type === 'عمولة').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const tdVol = tdMain.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const cash = T.drawerBalance + T.commissionAccumulated;
+  const low = S().lowCash > 0 && cash < S().lowCash;
+
+  return (low ? '<div class="alert">⚠️ الكاش في الدرج (' + fmt(cash) + ') أقل من حد التنبيه (' + fmt(S().lowCash) + ') — جهّز كاش.</div>' : '') +
+    '<div class="hero wallet-capital"><div class="label">إجمالي رأس المال (الدرج + العمولة + التلفون + الأقسام)</div>' +
     (canViewCapital()
       ? '<div class="amount ' + (T.totalCapital < 0 ? 'neg' : '') + '"><span class="cur">' + CUR + '</span><span class="num">' + fmt(T.totalCapital) + '</span></div>'
       : '<div class="amount"><span class="cur">' + CUR + '</span><span class="num">••••••••</span></div><div class="hint" style="color:#d9cfae;font-size:11.5px;margin-top:3px">(معروض للمدير فقط)</div>'
     ) + '</div>' +
-    '<hr class="rule">' +
+    '<div class="wallet-home-grid"><div class="wallet-home-balances">' +
     '<div class="split">' + lblBox('drawer', T.drawerBalance) + '' +
     '' + lblBox('commission', T.commissionAccumulated) + '</div>' +
     '<div style="text-align:center;font-size:12px;color:var(--ink-soft);margin:-2px 0 10px">إجمالي الكاش (الدرج + العمولة) = <span class="num" style="color:var(--ink);font-weight:700">' + fmt(cash) + '</span> ' + CUR + '</div>' +
@@ -2871,10 +2853,11 @@ function viewHome() {
     '<div class="stats"><div class="stat"><div class="l">عمولة الشهر</div><div class="v num">' + fmt(T.commissionMonth) + '</div></div>' +
     '<div class="stat credit"><div class="l">الدائن المتبقي</div><div class="v num">' + fmt(T.credit) + '</div></div>' +
     '<div class="stat debit"><div class="l">المدين المتبقي</div><div class="v num">' + fmt(T.debit) + '</div></div></div>' +
-    '<div class="card"><h4>ملخص النهارده</h4><div class="stats" style="margin:0"><div class="stat"><div class="l">عدد العمليات</div><div class="v num">' + tdMain.length + '</div></div>' +
+    '</div><div class="wallet-home-today"><div class="card"><h4>ملخص النهارده</h4><div class="stats" style="margin:0"><div class="stat"><div class="l">عدد العمليات</div><div class="v num">' + tdMain.length + '</div></div>' +
     '<div class="stat"><div class="l">حجم التعامل</div><div class="v num">' + fmt(tdVol) + '</div></div>' +
     '<div class="stat credit"><div class="l">عمولة النهارده</div><div class="v num">' + fmt(tdCom) + '</div></div></div></div>' +
     
+    '</div></div>' + viewOperationTools() +
     '<div class="sec-title">آخر العمليات</div>' + listHtml(state.txns.filter(t => !isVoided(t)).slice().sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id)), 8) +
     '<div style="text-align:center;margin-top:12px"><button class="link" data-act="tab" data-tab="ops">كل العمليات ←</button></div>';
 }
@@ -2932,7 +2915,7 @@ function viewOps() {
   const ws = getWallets();
   const walletOpts = ws.map(w => '<option value="' + esc(w.id) + '"' + (f.walletId === w.id ? ' selected' : '') + '>📱 ' + esc(w.phone) + ' (' + esc(w.label) + ')</option>').join('');
   const opTypes = Object.keys(ALL_TYPE_LABELS).filter(id => id !== 'فوري');
-  return '<div class="filters noprint">' +
+  return viewOperationTools() + '<div class="filters noprint">' +
     '<input class="wide" type="text" id="searchBox" data-bind="filters.search" data-live value="' + esc(f.search) + '" placeholder="بحث بالاسم، الملاحظات، كود المرجع، أو الوقت (مثال 02:30)">' +
     '<select data-bind="filters.type" data-render><option value="">كل الأنواع</option>' + opTypes.map(id => '<option value="' + id + '"' + (f.type === id ? ' selected' : '') + '>' + typeLabel(id) + '</option>').join('') + '</select>' +
     '<select data-bind="filters.walletId" data-render><option value="">كل الخطوط والمحافظ</option>' + walletOpts + '</select>' +
@@ -2953,14 +2936,23 @@ function viewCust() {
   if (!list.length) return '<div class="empty"><b>مفيش ديون مفتوحة</b>القيود الدائنة والمدينة المتبقية هتظهر هنا مجمّعة بالعميل</div>';
   const owedToMe = list.reduce((s, c) => s + c.lent, 0);
   const iOwe = list.reduce((s, c) => s + c.borrowed, 0);
-  return '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat credit"><div class="l">ليك عند الناس</div><div class="v num">' + fmt(owedToMe) + '</div></div>' +
+  const query = state.customerSearch.trim().toLocaleLowerCase('ar');
+  const phone = /^[+() .٠-٩۰-۹0-9-]+$/.test(query) ? ConnectLedger.digits(query) : '';
+  const matches = list.filter(c => c.name.toLocaleLowerCase('ar').includes(query) ||
+    (phone && ConnectLedger.digits(c.phone).includes(phone)));
+  return '<section class="wallet-customers" aria-labelledby="wallet-customers-title"><h2 id="wallet-customers-title">العملاء والمديونيات</h2>' +
+    '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat credit"><div class="l">ليك عند الناس</div><div class="v num">' + fmt(owedToMe) + '</div></div>' +
     '<div class="stat debit"><div class="l">عليك للناس</div><div class="v num">' + fmt(iOwe) + '</div></div></div>' +
-    '<div class="sec-title">حسابات العملاء (' + list.length + ')</div>' +
-    list.map(c => '<div class="cust"><div><div class="nm" data-act="custOpen" data-name="' + esc(c.name) + '">' + esc(c.name) + '</div>' +
+    '<div class="field customer-search"><label for="customerSearch">بحث بالاسم أو رقم الهاتف</label>' +
+    '<input type="search" id="customerSearch" data-bind="customerSearch" data-live value="' + esc(state.customerSearch) + '"></div>' +
+    '<h3 class="sec-title" role="status">حسابات العملاء (' + matches.length + ')</h3>' +
+    (matches.length ? matches.map(c => '<div class="cust card"><div><button type="button" class="nm" data-act="custOpen" data-name="' +
+      esc(c.name) + '">' + esc(c.name) + '</button>' +
       '<div class="sub">آخر حركة ' + fmtDate(c.last) + (c.phone ? ' · <span class="num">' + esc(c.phone) + '</span>' : '') + '</div>' +
       (c.lent > 0.004 ? '<a class="link" target="_blank" rel="noopener" href="' + esc(whatsappLink(c)) + '">📲 تذكير واتساب</a>' : '') + '</div>' +
       '<div>' + (c.lent > 0.004 ? '<div class="bal credit"><span class="num">' + fmt(c.lent) + '</span><div class="sub" style="font-weight:400">ليك عنده</div></div>' : '') +
-      (c.borrowed > 0.004 ? '<div class="bal debit"' + (c.lent > 0.004 ? ' style="margin-top:6px"' : '') + '><span class="num">' + fmt(c.borrowed) + '</span><div class="sub" style="font-weight:400">عليك له</div></div>' : '') + '</div></div>').join('');
+      (c.borrowed > 0.004 ? '<div class="bal debit"' + (c.lent > 0.004 ? ' style="margin-top:6px"' : '') + '><span class="num">' + fmt(c.borrowed) + '</span><div class="sub" style="font-weight:400">عليك له</div></div>' : '') + '</div></div>').join('') :
+      '<div class="empty">مفيش عملاء مطابقين للبحث.</div>') + '</section>';
 }
 
 function chartSvg(mk, list) {
@@ -3127,12 +3119,20 @@ async function resetCatPw(catKey) {
   }
 }
 
+let openSettingsGroups = new Set();
+
+function settingsGroup(id, title, description, body) {
+  return '<details class="card wallet-settings-group" data-settings-group="' + id + '"' +
+    (openSettingsGroups.has(id) ? ' open' : '') + '><summary><span><strong>' + title +
+    '</strong><small>' + description + '</small></span></summary><div class="wallet-settings-content">' +
+    body + '</div></details>';
+}
+
 function viewSettings() {
   const d = state.draftSet, s = S();
-  const lic = isLicensed();
   const f = state.folder;
   const monthsRows = getAvailableMonths().map(m => '<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line-soft);font-size:13px"><span>' + monthLabel(m) + '</span><button class="link" data-act="exportMonth" data-month="' + m + '">تنزيل</button></div>').join('');
-  return '<div class="card"><h3>بيانات المحل والموظفين</h3>' +
+  const business =
     '<div class="field"><label>اسم المحل</label><input type="text" data-bind="draftSet.shopName" value="' + esc(d.shopName) + '"></div>' +
     '<div class="field"><label>أسماء الموظفين (افصل بينهم بفاصلة)</label><input type="text" data-bind="draftSet.people" value="' + esc(d.people) + '"></div>' +
     '<div class="field"><label>تسمية الإيداع والسحب</label><select data-bind="draftSet.transactionLabelStyle"><option value="merchant"' + (d.transactionLabelStyle === 'merchant' ? ' selected' : '') + '>واضحة للتاجر: سحب كاش / إيداع كاش</option><option value="classic"' + (d.transactionLabelStyle === 'classic' ? ' selected' : '') + '>التسميات المعتادة: سحب / إيداع (تحويل)</option><option value="custom"' + (d.transactionLabelStyle === 'custom' ? ' selected' : '') + '>تسميات أكتبها بنفسي</option></select><div class="field-row"><div class="field"><label>اسم عملية السحب</label><input type="text" data-bind="draftSet.withdrawDisplayName" value="' + esc(d.withdrawDisplayName) + '" placeholder="مثال: صرف نقدي"></div><div class="field"><label>اسم عملية الإيداع</label><input type="text" data-bind="draftSet.depositDisplayName" value="' + esc(d.depositDisplayName) + '" placeholder="مثال: شحن محفظة"></div></div><div class="hint">الأسماء المخصصة تظهر عند اختيار «تسميات أكتبها بنفسي». تتطبق في الرئيسية والمراجعة وسجل العمليات.</div></div>' +
@@ -3144,9 +3144,9 @@ function viewSettings() {
 
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.showCapitalToCashier"' + (d.showCapitalToCashier ? ' checked' : '') + '> إظهار إجمالي رأس المال والأرصدة في الصفحة الرئيسية للكاشير (للمراجعة وتقفيل الحسابات)</label></div>' +
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.lockOnOpen"' + (d.lockOnOpen ? ' checked' : '') + '> اطلب كلمة السر عند فتح البرنامج</label></div>' +
-    '<div class="form-actions"><button class="btn-save" data-act="saveSettings">حفظ الإعدادات</button></div></div>' +
+    '<div class="form-actions"><button class="btn-save" data-act="saveSettings">حفظ الإعدادات</button></div>';
 
-    '<div class="card"><h3>الرصيد الافتتاحي</h3><p class="hint">نقطة البداية قبل أي عمليات. أي تغيير بيتسجل في سجل التدقيق.</p>' +
+  const balances = '<p class="hint">نقطة البداية قبل أي عمليات. أي تغيير بيتسجل في سجل التدقيق.</p>' +
     '<div class="field-row"><div class="field"><label>رصيد الدرج</label><input type="number" step="0.01" data-bind="draftOpening.drawer" value="' + esc(state.draftOpening.drawer) + '"></div>' +
     '<div class="field"><label>رصيد التلفون</label><input type="number" step="0.01" data-bind="draftOpening.phone" value="' + esc(state.draftOpening.phone) + '"></div></div>' +
     '<div class="form-actions"><button class="btn-save" data-act="saveOpening">حفظ الرصيد الافتتاحي</button></div>' +
@@ -3159,12 +3159,9 @@ function viewSettings() {
     '<div class="field-row"><div class="field"><label>التاريخ</label><input type="date" data-bind="draftAdjust.date" value="' + esc(state.draftAdjust.date) + '"></div>' +
     '<div class="field"><label>المبلغ</label><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" data-bind="draftAdjust.amount" value="' + esc(state.draftAdjust.amount) + '"></div></div>' +
     '<div class="field"><label>ملاحظات</label><input type="text" data-bind="draftAdjust.notes" value="' + esc(state.draftAdjust.notes) + '" placeholder="مثلاً: رأس مال إضافي، سحب شخصي"></div>' +
-    '<div class="form-actions"><button class="btn-save" data-act="adjSave">تسجيل العملية</button></div></div>' +
+    '<div class="form-actions"><button class="btn-save" data-act="adjSave">تسجيل العملية</button></div>';
 
-securitySettingsHtml() +
-
-
-    '<div class="card"><h3>النسخ الاحتياطي والتصدير</h3>' +
+  const backup =
     '<p class="hint">آخر نسخة احتياطية: ' + (s.lastBackup ? new Date(s.lastBackup).toLocaleString('ar-EG') : 'لسه ما اتعملتش') + '</p>' +
     '<div class="form-actions" style="margin-top:0"><button class="btn-save" data-act="backup">⬇️ نسخة احتياطية (JSON)</button>' +
     '<button class="btn-save dark" data-act="restorePick">⬆️ استرجاع نسخة</button></div>' +
@@ -3174,14 +3171,21 @@ securitySettingsHtml() +
       f.status === 'granted' ? '<p class="hint" style="color:var(--credit)">✅ متصل بالمجلد "' + esc(f.name) + '" — بيتحدّث بعد كل عملية (ملفات الشهور + backup-latest.json).</p><button class="link" data-act="chooseFolder">تغيير المجلد</button>' :
       f.status === 'prompt' ? '<p class="hint">المجلد "' + esc(f.name) + '" محتاج إذن تاني.</p><button class="btn-save" data-act="reconnect" style="width:auto;padding:8px 16px">إعادة الاتصال</button>' :
       '<p class="hint">مش متصل بمجلد. اختار مجلد (يفضّل على فلاشة أو Google Drive) عشان النسخ الاحتياطية تتحدّث لوحدها.</p><button class="btn-save" data-act="chooseFolder" style="width:auto;padding:8px 16px">اختيار مجلد</button>') +
-    '<hr class="rule"><h4>ملفات الشهور (Excel عند الطلب؛ CSV احتياطيًا)</h4>' + monthsRows + '</div>' +
+    '<hr class="rule"><h4>ملفات الشهور (Excel عند الطلب؛ CSV احتياطيًا)</h4>' + monthsRows;
 
-    '<div class="card"><h3>سجل التدقيق (آخر 40 إجراء حساس)</h3>' +
+  const auditHistory =
     (state.audit.length ? '<table class="tbl"><tr><th>الوقت</th><th>الإجراء</th><th>التفاصيل</th></tr>' +
-      state.audit.slice(-40).reverse().map(a => '<tr><td style="white-space:nowrap;font-size:11.5px">' + esc(new Date(a.at).toLocaleString('ar-EG')) + '</td><td>' + esc(a.action) + '</td><td style="font-size:12px">' + esc(a.info) + '</td></tr>').join('') + '</table>' : '<div class="hint">لسه مفيش إجراءات.</div>') + '</div>' +
+      state.audit.slice(-40).reverse().map(a => '<tr><td style="white-space:nowrap;font-size:11.5px">' + esc(new Date(a.at).toLocaleString('ar-EG')) + '</td><td>' + esc(a.action) + '</td><td style="font-size:12px">' + esc(a.info) + '</td></tr>').join('') + '</table>' : '<div class="hint">لسه مفيش إجراءات.</div>');
+
+  return '<section class="wallet-settings" aria-labelledby="wallet-settings-title"><h2 id="wallet-settings-title">الإعدادات</h2>' +
+    settingsGroup('business', 'المحل والموظفين والعمولات', 'بيانات المحل، أسماء العمليات والعمولات والتنبيهات', business) +
+    settingsGroup('balances', 'الأرصدة', 'الرصيد الافتتاحي وتسجيل تعديل الرصيد', balances) +
+    settingsGroup('security', 'كلمات السر والأمان', 'كلمة سر موحدة أو كلمات سر لكل إجراء', securitySettingsHtml()) +
+    settingsGroup('backup', 'النسخ الاحتياطي والتصدير', 'حفظ نسخة، استرجاعها أو تنزيل ملفات الشهور', backup) +
+    settingsGroup('audit', 'سجل التدقيق', 'آخر 40 إجراء حساس', auditHistory) +
 
     '<div style="text-align:center;margin-top:24px">' +
-    '<div style="font-size:11px;color:var(--ink-soft);margin-top:10px">محفظتي برو (mohafzaty-pro) · الإصدار ' + APP_VERSION + '</div></div>';
+    '<div style="font-size:11px;color:var(--ink-soft);margin-top:10px">محفظتي برو (mohafzaty-pro) · الإصدار ' + APP_VERSION + '</div></div></section>';
 }
 
 
@@ -3701,31 +3705,117 @@ function inAppShell() {
 }
 function viewCaptureSetupCard() {
   if (!inAppShell()) return '';
-  return '<div class="card"><h3 style="margin:0 0 4px">📲 إذونات الجهاز والالتقاط</h3><p style="margin:0 0 10px;color:var(--ink-soft);font-size:13px;">فعّل قراءة الإشعارات والرسايل من الموبايل، وشوف حالة الالتقاط.</p>' +
-    '<a class="btn-save green" style="display:inline-block;text-decoration:none;text-align:center" href="' + CAPTURE_SETUP_LINK + '">افتح إعداد الالتقاط</a></div>';
+  return '<section class="card"><h3>إعداد الاستقبال على Android</h3>' +
+    '<p class="hint">من إعداد الجهاز تقدر تراجع الأذونات، تربط الهاتف، أو تشوف حالة الإرسال.</p>' +
+    '<a class="btn-save green capture-setup-link" href="' + CAPTURE_SETUP_LINK + '">افتح إعداد الالتقاط</a></section>';
 }
+const pilotPair = { uid: null, qr: '', requestId: '', expiresAt: 0, busy: false, message: '' };
+
+function viewPilotPairing() {
+  if (document.querySelector('meta[name="connect-pairing-pilot"]').content !== 'local' ||
+      !['localhost', '127.0.0.1'].includes(location.hostname) || !cloudUser ||
+      getCurrentUser().role === 'cashier') return '';
+  const issued = pilotPair.uid === cloudUser.uid && pilotPair.expiresAt > Date.now();
+  return '<section class="card" aria-labelledby="pilot-pair-title"><h3 id="pilot-pair-title">تجربة ربط الهاتف بالدفتر</h3>' +
+    '<button type="button" class="btn-save" data-act="pilotIssue"' + (pilotPair.busy ? ' disabled' : '') + '>إصدار رمز جديد</button>' +
+    (issued ? '<div class="field"><label for="pilot-qr">بيانات رمز الربط التجريبي</label>' +
+      '<textarea id="pilot-qr" dir="ltr" readonly>' + esc(pilotPair.qr) + '</textarea></div>' +
+      '<div class="field"><label for="pilot-request">معرّف الطلب من الهاتف</label>' +
+      '<input id="pilot-request" data-bind="pilotPair.requestId" dir="ltr" maxlength="32" autocomplete="off" value="' +
+      esc(pilotPair.requestId) + '"></div><button type="button" class="btn-save green" data-act="pilotConfirm"' +
+      (pilotPair.busy ? ' disabled' : '') + '>تأكيد ربط الهاتف</button>' : '') +
+    '<p role="status">' + esc(pilotPair.uid === cloudUser.uid ? pilotPair.message : '') + '</p></section>';
+}
+
+async function runPilotPairing(confirm) {
+  if (!viewPilotPairing() || pilotPair.busy) return;
+  const user = cloudUser;
+  if (pilotPair.uid !== user.uid) {
+    Object.assign(pilotPair, { uid: user.uid, qr: '', requestId: '', expiresAt: 0, message: '' });
+  }
+  const requestId = pilotPair.requestId.trim();
+  if (confirm && (!/^[0-9a-f]{32}$/.test(requestId) || pilotPair.expiresAt <= Date.now())) {
+    pilotPair.message = 'راجع معرّف الطلب وصلاحية الرمز.';
+    render();
+    return;
+  }
+  pilotPair.busy = true;
+  pilotPair.message = '';
+  render();
+  try {
+    if (confirm && !(await askConfirm('تأكد من معرّف الطلب على الهاتف. تربط الجهاز بالدفتر المفتوح؟'))) return;
+    const token = await user.getIdToken();
+    if (cloudUser !== user) return;
+    const body = confirm ? { ledgerId: PROFILE, qr: pilotPair.qr, requestId } : { ledgerId: PROFILE };
+    const response = await fetch(confirm ? '/api/pair/confirm' : '/api/pairing', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify(body), redirect: 'error', credentials: 'same-origin', cache: 'no-store'
+    });
+    if (!response.ok) throw new Error('pairing_refused');
+    const data = await response.json();
+    if (cloudUser !== user) return;
+    if (confirm && data.paired === true) {
+      Object.assign(pilotPair, { qr: '', requestId: '', expiresAt: 0, message: 'تم تأكيد الربط في الخادم التجريبي.' });
+    } else if (!confirm && typeof data.payload === 'string' && data.expiresAt > Date.now()) {
+      Object.assign(pilotPair, { qr: data.payload, requestId: '', expiresAt: data.expiresAt,
+        message: 'انسخ بيانات الرمز إلى شاشة التجربة على الهاتف.' });
+    } else throw new Error('pairing_reply');
+  } catch (e) {
+    if (cloudUser === user) pilotPair.message = 'تعذّر إكمال الربط التجريبي. راجع الدفتر والرمز والاتصال.';
+  } finally {
+    pilotPair.busy = false;
+    render();
+  }
+}
+state.pilotPair = pilotPair;
+
 function viewConnectLink() {
-  const f = state.connectForm, linked = !!state.connect.source;
-  const head = '<div class="card"><h3 style="margin:0 0 4px">🔔 ربط الإشعارات</h3><p style="margin:0;color:var(--ink-soft);font-size:13px;">الربط مرة واحدة على الجهاز. بعد كده تابع العمليات من الجرس في الدفتر.</p></div>';
-  if (linked) return head + viewCaptureSetupCard() + '<div class="card"><div class="kv"><div class="row"><span>الحالة</span><b style="color:var(--credit)">مربوط ✅</b></div><div class="row"><span>الحساب</span><b dir="ltr">' + esc(state.connect.account) + '</b></div></div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-save green" data-act="tab" data-tab="bell">افتح الجرس</button><button class="btn-save danger" data-act="connectUnlink">فصل الربط</button></div></div>';
-  return head + viewCaptureSetupCard() + '<div class="card"><div class="field"><label>إيميل حساب الاستقبال</label><input type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
-    '<div class="field"><label>كلمة السر</label><input type="password" dir="ltr" autocomplete="off" data-bind="connectForm.pw" value=""></div>' +
-    (f.err ? '<div style="color:var(--debit);font-size:13px;margin:6px 0">' + esc(f.err) + '</div>' : '') +
+  const f = state.connectForm;
+  const linked = Boolean(state.connect.source);
+  const feedLabels = {
+    loading: 'جارِ تحميل صندوق الوارد',
+    offline: 'في انتظار الاتصال بصندوق الوارد',
+    denied: 'صلاحية قراءة صندوق الوارد مرفوضة',
+    unavailable: 'تعذّر تحميل صندوق الوارد',
+    ready: 'صندوق الوارد متاح'
+  };
+  const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : 'حساب الاستقبال غير مربوط';
+  const head = '<section class="card connect-overview"><h2>الاستقبال التلقائي</h2>' +
+    '<p>راجع المعاملات الواردة من الجرس قبل تسجيلها في الدفتر.</p>' +
+    '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
+    '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
+    '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
+  const devices = viewCaptureSetupCard() + viewPilotPairing();
+  if (linked) return head + devices + '<section class="card"><h3>حساب الاستقبال</h3>' +
+    '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
+    '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
+    '<button class="btn-save danger" data-act="connectUnlink">فصل حساب الاستقبال</button></section>';
+  return head + devices + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
+    '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
+    '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
+    '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off" data-bind="connectForm.pw" value=""></div>' +
+    (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
     '<button class="btn-save green" data-act="connectLink"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'جارِ الربط…' : 'ربط') + '</button>' +
     (cloudUser && lsGet(connectBindingKey(cloudUser.uid)) ? '<button class="btn-save" data-act="connectRestore"' + (f.busy ? ' disabled' : '') + '>استعادة الربط</button>' : '') +
-    '<p style="font-size:12px;color:var(--ink-soft);margin:10px 0 0">كلمة السر مش بتتخزن في الدفتر ولا بتتبعت لأي مكان غير تسجيل الدخول.</p></div>';
+    '<p class="hint">كلمة السر بتستخدم لتسجيل الدخول لحساب الاستقبال.</p></section>';
 }
 // ===== end Connect bell =====
 
 function render() {
   const app = $('app');
-  const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'ربط الإشعارات | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
+  const settings = app.querySelector('.wallet-settings');
+  if (settings) {
+    openSettingsGroups = new Set(Array.from(settings.querySelectorAll('details[open][data-settings-group]'),
+      group => group.dataset.settingsGroup));
+  }
+  const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'الاستقبال التلقائي | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
   document.title = sectionTitles[state.tab] || 'محفظتي برو';
+  document.body.classList.toggle('wallet-shell-open', !state.loading && !state.locked);
   if (state.loading) { app.innerHTML = '<div class="boot">جارِ فتح الدفتر…</div>'; return; }
   if (state.locked) { app.innerHTML = lockHtml(); const p = $('lockPw'); if (p) p.focus(); return; }
   const views = { home: viewHome, legacyReview: viewLegacyReview, bell: viewBell, connect: viewConnectLink, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
-  app.innerHTML = '<div class="wrap">' + headerHtml() + bannersHtml() + tabsHtml() + (views[state.tab] || viewHome)() + '</div>' + detailModalHtml();
+  app.innerHTML = '<div class="wrap wallet-shell">' + headerHtml() + tabsHtml() +
+    '<main class="wallet-main">' + bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
   updatePreviews();
 }
 
@@ -3777,7 +3867,10 @@ function onInput(e) {
   const el = e.target, b = el.dataset && el.dataset.bind;
   if (!b) return;
   setPath(b, el.type === 'checkbox' ? el.checked : el.value);
-  if (el.dataset.live !== undefined && e.type === 'input') { state.filters.limit = 50; render(); restoreFocus(el.id); return; }
+  if (el.dataset.live !== undefined && e.type === 'input') {
+    if (b.startsWith('filters.')) state.filters.limit = 50;
+    render(); restoreFocus(el.id); return;
+  }
   if (el.dataset.render !== undefined && e.type === 'change') { if (b.startsWith('filters.')) state.filters.limit = 50; render(); return; }
   updatePreviews();
 }
@@ -3800,9 +3893,17 @@ async function handleClick(e) {
   if (act === 'closeOverlay' && e.target !== el) return;
   switch (act) {
     case 'tab': return goTab(el.dataset.tab);
-    case 'mobileMore': state.mobileMenuOpen = !state.mobileMenuOpen; return render();
+    case 'mobileMore':
+      state.mobileMenuOpen = !state.mobileMenuOpen;
+      render();
+      $('app').querySelector('[data-act="mobileMore"]').focus();
+      return;
+    case 'openProfiles': return $('walletProfilesLauncher').click();
+    case 'openAssistant': return $('fabBot').click();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
+    case 'pilotIssue': return runPilotPairing(false);
+    case 'pilotConfirm': return runPilotPairing(true);
     case 'connectRestore': return connectBoot();
     case 'connectRetry': if (state.connect.source) connectAttach(state.connect.source); return;
     case 'connectLink': return connectLink();
@@ -3912,37 +4013,7 @@ async function tryUnlock() {
     onInput(e);
   });
   app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lockPw') tryUnlock(); });
-  if (typeof window !== 'undefined' && window.addEventListener) {
-    let navFlowSpace = 0;
-    const syncCompactNavigation = function () {
-      const scrolled = (window.scrollY || document.documentElement.scrollTop || 0) > 56;
-      const nav = document.querySelector('#app .tabs');
-      const spacer = document.querySelector('#app .tabs-spacer');
-      const alreadyScrolled = document.body.classList.contains('nav-scrolled');
-      if (scrolled && nav && !alreadyScrolled) {
-        const navStyle = window.getComputedStyle(nav);
-        navFlowSpace = nav.offsetHeight +
-          (parseFloat(navStyle.marginTop) || 0) +
-          (parseFloat(navStyle.marginBottom) || 0);
-      }
-      if (alreadyScrolled !== scrolled) {
-        document.body.classList.toggle('nav-scrolled', scrolled);
-      }
-      if (scrolled && nav && spacer) spacer.style.height = Math.ceil(navFlowSpace) + 'px';
-      const moreButton = document.querySelector('#app .tab-mobile-more');
-      if (moreButton) {
-        const moreActive = ['wallets', 'set', 'support'].includes(state.tab) ||
-          (scrolled && ['cust', 'rep', 'stats'].includes(state.tab));
-        moreButton.classList.toggle('on', moreActive || !!state.mobileMenuOpen);
-      }
-      if (!scrolled && spacer) {
-        spacer.style.height = '0px';
-        navFlowSpace = 0;
-      }
-    };
-    window.addEventListener('scroll', syncCompactNavigation, { passive: true });
-    syncCompactNavigation();
-  }
+
 })();
 
 /* =========================================================
@@ -4125,7 +4196,7 @@ function showAuthForm(mode, note) {
   const o = authOverlay(
     '<div style="text-align:center;font-size:34px">💼</div>' +
     '<h2 style="text-align:center;margin:4px 0 2px">محفظتي برو</h2>' +
-    '<div style="text-align:center;font-size:13px;color:#596153;margin-bottom:14px">' + (reg ? 'أنشئ حسابك المجاني وابدأ' : 'سجّل دخولك لفتح دفترك من أي جهاز') + '</div>' +
+    '<div class="auth-hint" style="text-align:center;font-size:13px;color:#596153;margin-bottom:14px">' + (reg ? 'أنشئ حسابك المجاني وابدأ' : 'سجّل دخولك لفتح دفترك من أي جهاز') + '</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:14px"><button id="auTabIn" style="flex:1;padding:9px;border:0;border-radius:10px;cursor:pointer;font-family:inherit;font-weight:700;background:' + (reg ? '#E3DCC7' : '#2f4a39') + ';color:' + (reg ? '#202B22' : '#fff') + '">دخول</button>' +
     '<button id="auTabReg" style="flex:1;padding:9px;border:0;border-radius:10px;cursor:pointer;font-family:inherit;font-weight:700;background:' + (reg ? '#2f4a39' : '#E3DCC7') + ';color:' + (reg ? '#fff' : '#202B22') + '">حساب جديد</button></div>' +
     (reg ? '<label for="auName" style="font-size:13px">الاسم</label><input id="auName" style="' + AUTH_IN + '" autocomplete="name">' : '') +
@@ -4133,8 +4204,8 @@ function showAuthForm(mode, note) {
     '<label for="auPw" style="font-size:13px">كلمة المرور</label><input id="auPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="' + (reg ? 'new-password' : 'current-password') + '">' +
     '<div id="auMsg" style="min-height:20px;font-size:13px;color:#8C3A2E;margin-bottom:8px">' + (note || '') + '</div>' +
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
-    (reg ? '<div style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
-    (reg ? '<div style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
+    (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
+    (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
           : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>')
   );
   const q = function (s) { return o.querySelector(s); };
@@ -4502,6 +4573,7 @@ async function delSection(id) {
 }
 function addProfileBtn() {
   const b = document.createElement('button');
+  b.id = 'walletProfilesLauncher';
   b.className = 'fab noprint'; b.textContent = '🏢'; b.title = 'تبديل الحساب (أفراد / شركات)'; b.style.background = '#8C6E2F';
   b.onclick = function () {
     let ps = []; try { ps = JSON.parse(localStorage.getItem('wl:profiles') || '[]'); } catch (e) {}

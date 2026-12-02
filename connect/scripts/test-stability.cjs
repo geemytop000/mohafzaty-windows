@@ -4,6 +4,7 @@ const { createServer } = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const site = path.resolve(__dirname, '../../site');
+const native = path.resolve(__dirname, '../../android/app/src/main/assets/connect');
 const contentTypes = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png'};
 
 function command(args, env = process.env) {
@@ -17,6 +18,12 @@ function command(args, env = process.env) {
 async function test() {
   const server = createServer((req, res) => {
     const raw = new URL(req.url, 'http://localhost').pathname;
+    const nativeAsset = /^\/native-setup\/(notification-access\.(?:html|js|css)|theme\.css)$/.exec(raw);
+    if (nativeAsset) {
+      res.setHeader('Content-Type', contentTypes[path.extname(nativeAsset[1])]);
+      fs.createReadStream(path.join(native, nativeAsset[1])).pipe(res);
+      return;
+    }
     const route = raw === '/connect' ? '/connect.html' : raw.endsWith('/') ? raw + 'index.html' : raw;
     const file = path.resolve(site, '.' + route);
     if (!file.startsWith(site + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();

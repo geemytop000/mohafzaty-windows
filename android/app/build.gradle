@@ -2,6 +2,17 @@ plugins {
     id "com.android.application"
 }
 
+def pilotOrigin = providers.gradleProperty("pairingPilotHttpsOrigin").orNull
+if (pilotOrigin != null) {
+    def origin = new URI(pilotOrigin)
+    if (origin.scheme != "https" || !origin.host || !origin.host.contains(".") ||
+            origin.host.toLowerCase() == "mohafzatypro.com" || origin.host.toLowerCase().endsWith(".mohafzatypro.com") ||
+            origin.rawUserInfo != null || origin.rawQuery != null || origin.rawFragment != null ||
+            (origin.rawPath != null && !origin.rawPath.isEmpty())) {
+        throw new GradleException("pairingPilotHttpsOrigin must be a separate HTTPS origin without a path")
+    }
+}
+
 android {
     namespace "com.mohafzatypro.app"
     compileSdk 36
@@ -21,6 +32,8 @@ android {
 
     defaultConfig {
         applicationId "com.mohafzatypro.app"
+        buildConfigField "boolean", "PAIRING_PILOT", "false"
+        buildConfigField "String", "PAIRING_PILOT_ORIGIN", '"http://127.0.0.1:8788"'
         minSdk 23
         targetSdk 36
         manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/"]
@@ -42,6 +55,10 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField "boolean", "PAIRING_PILOT", (pilotOrigin != null || project.findProperty("localPairingPilot") == "true").toString()
+            if (pilotOrigin != null) {
+                buildConfigField "String", "PAIRING_PILOT_ORIGIN", '"' + pilotOrigin + '"'
+            }
             applicationIdSuffix ".preview"
             manifestPlaceholders = [webLaunchUrl: "https://codex-transfer-notification.mohafzaty-pro.pages.dev/app/?notificationCapture=manual"]
             buildConfigField "String", "WEB_BASE_URL", "\"https://codex-transfer-notification.mohafzaty-pro.pages.dev\""

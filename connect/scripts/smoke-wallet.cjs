@@ -26,10 +26,20 @@ const base = url.origin;
     `);
     return r.fulfill({response,body});
    }
+   if (u.origin===base && ['/api/pairing','/api/pair/confirm'].includes(u.pathname)) {
+    const data = r.request().postDataJSON();
+    assert.equal(r.request().headers().authorization,'Bearer synthetic-wallet-session');
+    assert.equal(data.ledgerId,'main');
+    const qr = JSON.stringify({v:1,org:'fixture-shop',code:'a'.repeat(32),project:'demo-mohafzaty'});
+    if (u.pathname==='/api/pairing') return r.fulfill({json:{payload:qr,expiresAt:Date.now()+60000}});
+    assert.equal(data.requestId,'b'.repeat(32));
+    assert.equal(data.qr,qr);
+    return r.fulfill({json:{paired:true}});
+   }
    if(u.origin===base) return r.continue();
    if(!u.pathname.includes('/firebasejs/')) return r.abort();
    const body=u.pathname.endsWith('/firebase-app-compat.js')?`
-    const u={uid:'legacy-owner',emailVerified:true};
+    const u={uid:'legacy-owner',emailVerified:true,getIdToken:async()=> 'synthetic-wallet-session'};
     const inner={doc:()=>({get:async()=>({exists:false})})};
     window.firebase={apps:[{}],auth:()=>({currentUser:u,onAuthStateChanged(cb){cb(u)}}),
       firestore:()=>({settings(){},collection:()=>({doc:()=>({collection:()=>inner})})})};
@@ -44,6 +54,136 @@ const base = url.origin;
   await p.locator('#frP1').fill('fixture-password');
   await p.locator('#frP2').fill('fixture-password');
   await p.locator('#frOk').click();
+  const nav = p.getByRole('navigation',{name:'أقسام التطبيق'});
+  const more = nav.getByRole('button',{name:'المزيد'});
+  for (const layoutWidth of (width === 390 ? [360,390,768] : [1024,1366,1920])) {
+   await p.setViewportSize({width:layoutWidth,height:900});
+   assert.equal(await p.evaluate(()=>document.querySelector('#app').dir),'rtl');
+   await p.waitForFunction(expected=>{
+    const liveNav = document.querySelector('.wallet-nav');
+    return liveNav && getComputedStyle(liveNav).position === expected;
+   },layoutWidth < 1024 ? 'fixed' : 'sticky');
+   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),layoutWidth);
+  }
+  await p.setViewportSize({width,height:900});
+  for (const dark of [false,true]) {
+   if (dark) await p.locator('[data-act="toggleDark"]').click();
+   assert.equal(await p.evaluate(()=>document.body.classList.contains('dark-mode')),dark);
+   if (process.env.WALLET_SCREENSHOT_DIR) {
+    await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/home-${width}-${dark ? 'dark' : 'light'}.png`});
+   }
+   for (const id of ['ops','cust','rep','home']) {
+    await nav.locator(`[data-tab="${id}"]`).click();
+    assert.equal(await nav.locator(`[data-tab="${id}"]`).getAttribute('aria-current'),'page');
+   }
+  }
+  await p.evaluate(()=>{
+   const state = pilotHarness.state;
+   state.txns.push(
+    {id:'customer-receivable', type:'دائن', name:'عميل ألف', amount:500, date:'2026-12-01', phone:'01000000001'},
+    {id:'customer-payable', type:'مدين', name:'عميل باء', amount:100, date:'2026-12-01'}
+   );
+  });
+  await nav.locator('[data-tab="cust"]').click();
+  const group = p.locator('.wallet-customers');
+  const search = group.getByRole('searchbox',{name:'بحث بالاسم أو رقم الهاتف'});
+  const totals = await group.locator('.stats').innerText();
+  assert.match(totals,/500/);
+  assert.match(totals,/100/);
+  assert.equal(await group.locator('.cust').count(),2);
+  assert.match(await group.getByRole('link',{name:/تذكير واتساب/}).getAttribute('href'),/^https:\/\/wa\.me\//);
+  await search.fill('٠١٠٠٠٠٠٠٠٠١');
+  assert.equal(await group.locator('.cust').count(),1);
+  assert.equal(await group.getByRole('button',{name:'عميل ألف'}).count(),1);
+  assert.equal(await group.locator('.stats').innerText(),totals);
+  await search.fill('باء');
+  assert.equal(await group.getByRole('button',{name:'عميل باء'}).count(),1);
+  await search.fill('نتيجة غير موجودة');
+  await group.getByText('مفيش عملاء مطابقين للبحث.').waitFor();
+  await search.fill('');
+  if (process.env.WALLET_SCREENSHOT_DIR) {
+   await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/customers-${width}-dark.png`});
+   await p.locator('[data-act="toggleDark"]').click();
+   await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/customers-${width}-light.png`});
+   await p.locator('[data-act="toggleDark"]').click();
+  }
+  await group.getByRole('button',{name:'عميل باء'}).press('Enter');
+  assert.equal(await p.locator('#searchBox').inputValue(),'عميل باء');
+  await p.evaluate(()=>{
+   pilotHarness.state.txns = pilotHarness.state.txns.filter(t=>!t.id.startsWith('customer-'));
+  });
+  await p.locator('[data-act="resetFilters"]').click();
+  await nav.getByRole('button',{name:'العمليات',exact:true}).click();
+  await p.getByRole('button',{name:'+ عملية إيداع / سحب',exact:true}).click();
+  await p.locator('select[data-bind="draftMain.type"]').waitFor();
+  assert.equal(await p.locator('#searchBox').count(),1);
+  await p.getByRole('button',{name:'إغلاق',exact:true}).click();
+  assert.equal(await p.locator('select[data-bind="draftMain.type"]').count(),0);
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
+  await nav.getByRole('button',{name:'التقارير',exact:true}).click();
+  await p.emulateMedia({media:'print'});
+  await p.evaluate(()=>document.body.classList.add('print-rep'));
+  assert.equal(await p.locator('.rep-print').isVisible(),true);
+  assert.equal(await nav.isVisible(),false);
+  await p.evaluate(()=>document.body.classList.remove('print-rep'));
+  await p.emulateMedia({media:'screen'});
+  await p.evaluate(()=>{pilotHarness.state.authUntil = 0;});
+  if (width < 1024) await more.click();
+  const settingsLink = nav.locator('[data-tab="set"]');
+  await settingsLink.click();
+  await p.locator('#pwCancel').click();
+  assert.equal(await p.locator('#wallet-settings-title').count(),0);
+  await settingsLink.click();
+  await p.locator('#pwModalInput').fill('fixture-password');
+  await p.locator('#pwOk').click();
+  await p.locator('#wallet-settings-title').waitFor();
+  const section = key => p.locator(`details[data-settings-group="${key}"]`);
+  assert.equal(await p.locator('.wallet-settings details[open]').count(),0);
+  for (const [key, action] of [
+   ['business','saveSettings'], ['balances','saveOpening'],
+   ['security','togglePwMode'], ['backup','restorePick']
+  ]) {
+   const summary = section(key).locator('summary');
+   await summary.focus();
+   await summary.press('Enter');
+   await section(key).locator(`[data-act="${action}"]`).first().waitFor();
+  }
+  await section('audit').locator('summary').click();
+  await section('audit').locator('.wallet-settings-content').waitFor();
+  await section('balances').locator('[data-act="adjflow"]').last().click();
+  assert.equal(await p.locator('.wallet-settings details[open]').count(),5);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+  for (const dark of [true,false]) {
+   if (!dark) await p.locator('[data-act="toggleDark"]').click();
+   assert.equal(await p.evaluate(()=>document.body.classList.contains('dark-mode')),dark);
+   assert.equal(await p.locator('.wallet-settings details[open]').count(),5);
+   if (process.env.WALLET_SCREENSHOT_DIR) {
+    await p.evaluate(()=>window.scrollTo(0,0));
+    await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/settings-${width}-${dark ? 'dark' : 'light'}.png`});
+   }
+  }
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
+  if (width < 1024) await more.click();
+  await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
+  assert.equal(await p.locator('[data-act="pilotIssue"]').count(),0);
+  await p.evaluate(()=>{document.querySelector('meta[name="connect-pairing-pilot"]').content='local';});
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
+  if (width < 1024) await more.click();
+  await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
+  await p.locator('[data-act="pilotIssue"]').click();
+  await p.locator('#pilot-qr').waitFor();
+  assert.doesNotMatch(await p.locator('#pilot-qr').inputValue(),/synthetic-wallet-session/);
+  await p.locator('#pilot-request').fill('b'.repeat(32));
+  await p.locator('[data-act="pilotConfirm"]').click();
+  await p.locator('[data-ac="no"]').click();
+  await p.locator('#pilot-qr').waitFor();
+  await p.locator('[data-act="pilotConfirm"]').click();
+  await p.locator('[data-ac="yes"]').click();
+  await p.getByText('تم تأكيد الربط في الخادم التجريبي.').waitFor();
+  assert.equal(await p.locator('#pilot-qr').count(),0);
+
+  await p.getByRole('button',{name:'ربط',exact:true}).waitFor();
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
   await p.getByRole('button',{name:'ربط الإشعارات للدفتر'}).click();
   await p.getByRole('button',{name:'ربط',exact:true}).waitFor();
   await p.evaluate(()=>{
@@ -53,7 +193,12 @@ const base = url.origin;
     return ()=>{};
    }});
   });
-  await p.getByRole('button',{name:'افتح الجرس'}).click();
+  assert.equal(await p.getByRole('link',{name:'افتح إعداد الالتقاط'}).count(),0);
+  await p.getByRole('status').filter({hasText:'جارِ تحميل صندوق الوارد'}).waitFor();
+  if (process.env.WALLET_SCREENSHOT_DIR) {
+   await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/connect-${width}-dark.png`});
+  }
+  await p.getByRole('button',{name:'افتح صندوق الوارد'}).click();
   await p.getByText('جارِ تحميل صندوق الوارد…').waitFor();
   await p.evaluate(()=>denyInbox());
   await p.getByText(/السيرفر رفض قراءة صندوق الوارد/).waitFor();
@@ -149,10 +294,77 @@ const base = url.origin;
   await p.getByRole('button',{name:'اربط بتحويل يدوي متسجّل'}).click();
   await p.locator('#mf0').selectOption(manual[0].id);
   await p.getByRole('button',{name:'ربط',exact:true}).click();
+  await p.waitForFunction(() => Array.isArray(window.matches));
   assert.deepEqual(await p.evaluate(()=>window.matches),['match-fixture','Matched',manual[0].id]);
   assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
+  await p.evaluate(async () => {
+   const {state,connectApply} = pilotHarness;
+   await connectApply([...state.connect.items, {
+    id:'new-notice-fixture',status:'Pending Review',
+    summary:{direction:'in',walletLast4:'2222',amountMinor:5750,occurredAt:'2026-12-01T11:00:00Z'}
+   }], {fromCache:false});
+  });
+  const notice = p.locator('#connBanner');
+  await notice.getByText('محتاجة تأكيدك، دوس هنا').waitFor();
+  await notice.click();
+  await p.locator('[data-act="bellConfirm"][data-id="new-notice-fixture"]').waitFor();
+  assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
   await p.close();
+
+  const device = await browser.newPage({viewport:{width,height:900}});
+  await device.addInitScript(()=>{
+   window.AndroidBridge = {
+    status:()=>JSON.stringify({}),
+    pairingPilotEnabled:()=>true,
+    requestPilotPairing(qr, token) {
+     window.pilotDeviceCall = {qr, token};
+     return JSON.stringify(token === 'expired-fixture' ? {error:'http_401'} : {requestId:'b'.repeat(32)});
+    },
+    readPilotPairing:()=>JSON.stringify({paired:true})
+   };
+  });
+  await device.goto(base+'/native-setup/notification-access.html');
+  await device.locator('#pilot-qr').fill('synthetic-qr');
+  await device.locator('#pilot-token').fill('expired-fixture');
+  await device.locator('#pilot-request-start').click();
+  await device.getByText(/HTTP 401/).waitFor();
+  assert.equal(await device.locator('#pilot-token').inputValue(),'');
+  assert.doesNotMatch(await device.locator('#pilot-result').innerText(),/expired-fixture/);
+  await device.locator('#pilot-token').fill('synthetic-device-token');
+  await device.locator('#pilot-request-start').click();
+  assert.equal(await device.locator('#pilot-token').inputValue(),'');
+  assert.deepEqual(await device.evaluate(()=>window.pilotDeviceCall),{
+   qr:'synthetic-qr',token:'synthetic-device-token'
+  });
+  assert.equal(await device.locator('#pilot-request-id').inputValue(),'b'.repeat(32));
+  await device.locator('#pilot-check').click();
+  await device.getByText('الخادم أكد نجاح الربط التجريبي.').waitFor();
+  assert.equal(await device.locator('#pilot-request-id').inputValue(),'');
+  await device.close();
+
+  const offline = await browser.newContext({viewport:{width,height:900}});
+  try {
+   await offline.route('**/*', route => {
+    if (new URL(route.request().url()).origin === base) return route.continue();
+    return route.abort();
+   });
+   const page = await offline.newPage();
+   await page.goto(base+'/app/',{waitUntil:'domcontentloaded'});
+   await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/app/sw.js');
+    await navigator.serviceWorker.ready;
+   });
+   await page.waitForFunction(async () => !!navigator.serviceWorker.controller &&
+    Boolean(await caches.match('/app/wallet-shell.css')) &&
+    Boolean(await caches.match('/app/connect-bell-view.js')));
+   await offline.setOffline(true);
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.waitForFunction(() => typeof window.ConnectBellView?.viewBell === 'function' &&
+    getComputedStyle(document.documentElement).getPropertyValue('--wallet-accent').trim().length > 0);
+  } finally {
+   await offline.close();
+  }
  }
  await browser.close();
- console.log('Real Chromium 390/1440: guide, legacy recovery, review failure, cached snapshot, sequential repost and wallet suggestions for synthetic SIM hints. Firebase responses mocked.');
+ console.log('Real Chromium 390/1440: settings access, grouped controls, report print, RTL navigation, light/dark, guide, legacy recovery, same inbox, review failure, cached snapshot, sequential repost, SIM hints, manual match and new arrival notice. Firebase responses mocked.');
 })().catch(e=>{console.error(e);process.exit(1)});

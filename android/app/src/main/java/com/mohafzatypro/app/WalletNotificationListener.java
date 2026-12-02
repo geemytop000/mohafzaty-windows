@@ -71,7 +71,8 @@ public class WalletNotificationListener extends NotificationListenerService {
         }
         if (text == null || text.length() == 0 || text.length() > MAX_TEXT) return;
         // The notification title usually carries the sender name, which helps identify the provider.
-        ParseBridge.get().parse(this, text.toString(), "", sender, json -> CaptureSink.handle(this, json, sender));
+        String binding = CaptureState.binding(this);
+        ParseBridge.get().parse(this, text.toString(), "", sender, json -> CaptureSink.handle(this, binding, json, sender, null));
     }
 
     private boolean rateOk() {

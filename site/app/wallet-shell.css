@@ -1,4 +1,4 @@
-#app {
+:root {
   --wallet-bg: #f8f5ec;
   --wallet-surface: #fffdf8;
   --wallet-border: #d9ded5;
@@ -11,7 +11,7 @@
   --wallet-nav-height: 72px;
 }
 
-body.dark-mode #app {
+body.dark-mode {
   --wallet-bg: #0d1b19;
   --wallet-surface: #142723;
   --wallet-border: #405d55;
@@ -144,3 +144,30 @@ body.wallet-shell-open > :is(.fab,.fab-bot) { display: none; }
   #app .wallet-shell { display: block; padding: 0; background: white; }
   #app .wallet-nav { display: none !important; }
 }
+
+#app .wallet-shell .stat { background: var(--wallet-surface) !important; border-color: var(--wallet-border) !important; }
+#app .wallet-shell .field :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+  min-height: 44px;
+  border-radius: 10px;
+}
+#app .wallet-shell .btn-save.green, #app .wallet-shell .btn-add:not(.alt):not(.active) {
+  background: #086741;
+  color: #fff;
+}
+#authOv {
+  background: var(--wallet-bg) !important;
+  color: var(--wallet-text);
+}
+#authOv > div {
+  max-block-size: calc(100% - 8px);
+  overflow: auto;
+  background: var(--wallet-surface) !important;
+  color: var(--wallet-text) !important;
+  border: 1px solid var(--wallet-border);
+  box-shadow: var(--wallet-shadow) !important;
+}
+#authOv .auth-hint { color: var(--wallet-muted) !important; }
+#authOv a { color: var(--wallet-accent) !important; }
+#authOv :is(input,button) { min-height: 44px; }
+#authOv :is(input,button,a):focus-visible { outline: 3px solid var(--wallet-accent); outline-offset: 2px; }
+body.dark-mode #auMsg { color: #ffa39a !important; }

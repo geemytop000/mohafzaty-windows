@@ -4083,7 +4083,7 @@ function showAuthForm(mode, note) {
   const o = authOverlay(
     '<div style="text-align:center;font-size:34px">💼</div>' +
     '<h2 style="text-align:center;margin:4px 0 2px">محفظتي برو</h2>' +
-    '<div style="text-align:center;font-size:13px;color:#596153;margin-bottom:14px">' + (reg ? 'أنشئ حسابك المجاني وابدأ' : 'سجّل دخولك لفتح دفترك من أي جهاز') + '</div>' +
+    '<div class="auth-hint" style="text-align:center;font-size:13px;color:#596153;margin-bottom:14px">' + (reg ? 'أنشئ حسابك المجاني وابدأ' : 'سجّل دخولك لفتح دفترك من أي جهاز') + '</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:14px"><button id="auTabIn" style="flex:1;padding:9px;border:0;border-radius:10px;cursor:pointer;font-family:inherit;font-weight:700;background:' + (reg ? '#E3DCC7' : '#2f4a39') + ';color:' + (reg ? '#202B22' : '#fff') + '">دخول</button>' +
     '<button id="auTabReg" style="flex:1;padding:9px;border:0;border-radius:10px;cursor:pointer;font-family:inherit;font-weight:700;background:' + (reg ? '#2f4a39' : '#E3DCC7') + ';color:' + (reg ? '#fff' : '#202B22') + '">حساب جديد</button></div>' +
     (reg ? '<label for="auName" style="font-size:13px">الاسم</label><input id="auName" style="' + AUTH_IN + '" autocomplete="name">' : '') +
@@ -4091,8 +4091,8 @@ function showAuthForm(mode, note) {
     '<label for="auPw" style="font-size:13px">كلمة المرور</label><input id="auPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="' + (reg ? 'new-password' : 'current-password') + '">' +
     '<div id="auMsg" style="min-height:20px;font-size:13px;color:#8C3A2E;margin-bottom:8px">' + (note || '') + '</div>' +
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
-    (reg ? '<div style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
-    (reg ? '<div style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
+    (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
+    (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
           : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>')
   );
   const q = function (s) { return o.querySelector(s); };

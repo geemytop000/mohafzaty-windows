@@ -29,6 +29,23 @@ function pairingMembership({ walletDb, connectDb }) {
       });
     },
 
+    async revokeDevice({ orgId, deviceUid, connectUid }) {
+      if (![orgId, deviceUid, connectUid].every(validId)) throw new Denied('pairing_not_allowed');
+      const org = connectDb.doc(`orgs/${orgId}`);
+      const actor = org.collection('members').doc(connectUid);
+      const member = org.collection('members').doc(deviceUid);
+      const binding = connectDb.doc(`walletPairingDevices/${deviceUid}`);
+      return connectDb.runTransaction(async tx => {
+        const [actorDoc, memberDoc, bindingDoc] = await tx.getAll(actor, member, binding);
+        if (actorDoc.data()?.role !== 'owner' || actorDoc.data().revoked ||
+            memberDoc.data()?.role !== 'device' || bindingDoc.data()?.orgId !== orgId) {
+          throw new Denied('pairing_not_allowed');
+        }
+        tx.update(binding, { revoked: true });
+        tx.update(member, { revoked: true });
+      });
+    },
+
     async revoke({ walletUid, ledgerId }) {
       const scope = mappingRef(connectDb, walletUid, ledgerId);
       return connectDb.runTransaction(async tx => {

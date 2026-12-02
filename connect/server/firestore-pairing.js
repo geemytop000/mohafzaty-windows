@@ -59,14 +59,21 @@ function firestorePairing(db, now = Date.now) {
         if (scope.activePairingHash !== codeHash) throw new Denied('pairing_not_allowed');
         const pairing = shop.collection('scopedPairings').doc(codeHash);
         const member = shop.collection('members').doc(deviceUid);
-        const [codeDoc, existing] = await tx.getAll(pairing, member);
+        const binding = db.doc(`walletPairingDevices/${deviceUid}`);
+        const [codeDoc, existing, bound] = await tx.getAll(pairing, member, binding);
         const record = codeDoc.data();
         if (!record || record.revokedAt) throw new Denied('pairing_not_allowed');
-        if (record.usedBy != null || existing.exists) throw new Denied('code_used');
+        if (record.usedBy != null) throw new Denied('code_used');
+        const linked = bound.data();
+        if (linked && (linked.orgId !== orgId || linked.revoked !== true)) throw new Denied('device_already_bound');
+        if (existing.exists && (existing.data().role !== 'device' || existing.data().revoked !== true)) {
+          throw new Denied('device_already_bound');
+        }
         const pairedAt = now();
         if (!(record.expiresAt?.toMillis() > pairedAt)) throw new Denied('code_expired');
         tx.update(pairing, { usedBy: deviceUid });
-        tx.create(member, { role: 'device', pairingId: codeHash, joinedAt: new Date(pairedAt), label: 'هاتف' });
+        tx.set(member, { role: 'device', pairingId: codeHash, joinedAt: new Date(pairedAt), label: 'هاتف' });
+        tx.set(binding, { orgId, revoked: false });
         return { pairedAt };
       });
     }

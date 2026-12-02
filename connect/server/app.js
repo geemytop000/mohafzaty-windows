@@ -17,7 +17,7 @@ const CODES = {
   phase_not_approved: 403, role_cannot_configure: 403, acceptance_required: 400,
   policy_version_mismatch: 400, bad_setting: 400, bad_reason_code: 400,
   role_cannot_pair: 403, unknown_code: 404, code_expired: 410, code_used: 409, code_revoked: 410,
-  too_many_attempts: 429, unauthenticated: 401, pairing_not_allowed: 403,
+  too_many_attempts: 429, unauthenticated: 401, pairing_not_allowed: 403, device_already_bound: 409,
 };
 
 function send(res, code, payload, type) {

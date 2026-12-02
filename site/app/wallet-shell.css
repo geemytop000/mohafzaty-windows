@@ -225,3 +225,23 @@ body.dark-mode #auMsg { color: #ffa39a !important; }
   border-block-start: 1px solid var(--wallet-border);
   overflow-x: auto;
 }
+
+#app .wallet-customers h2 { margin-block: 0 12px; }
+#app .wallet-customers .customer-search { max-inline-size: 32rem; }
+#app .wallet-customers .cust {
+  min-width: 0;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+}
+#app .wallet-customers .cust > div { min-width: 0; overflow-wrap: anywhere; }
+#app .wallet-customers .nm {
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--wallet-accent);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+}
+#app .wallet-customers .cust a.link { display: inline-flex; min-height: 44px; align-items: center; }

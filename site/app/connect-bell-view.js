@@ -11,7 +11,7 @@ function connectBellChip({state, getCurrentUser, connectBellCount}) {
 
 function viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectWho, connectDraftFor, getCurrentUser, active}) {
   const manual = getCurrentUser().role === 'cashier' ? '' : '<div class="card"><button type="button" class="btn-save" data-act="bellManual">إضافة تحويل يدويًا</button></div>';
-  if (!state.connect.source) return manual + '<div class="card"><h3>عمليات من الإشعارات</h3><p>اربط حساب الاستقبال بالدفتر ده عشان تظهر العمليات هنا.</p><button class="btn-save" data-act="tab" data-tab="connect">ربط الإشعارات</button></div>';
+  if (!state.connect.source) return manual + '<div class="card"><h3>عمليات من الإشعارات</h3><p>اربط حساب الاستقبال عشان تظهر المعاملات الواردة هنا.</p><button class="btn-save" data-act="tab" data-tab="connect">إعداد الاستقبال</button></div>';
   const feed = state.connect.feed;
   if (feed === 'denied' || feed === 'unavailable') {
     const reason = feed === 'denied' ? 'السيرفر رفض قراءة صندوق الوارد. تأكد إن حساب الاستقبال تابع للمحل وله دور مالك أو مراجع.' : 'تعذّر تحميل صندوق الوارد. تأكد من الاتصال وحاول مرة أخرى.';

@@ -171,3 +171,16 @@ body.wallet-shell-open > :is(.fab,.fab-bot) { display: none; }
 #authOv :is(input,button) { min-height: 44px; }
 #authOv :is(input,button,a):focus-visible { outline: 3px solid var(--wallet-accent); outline-offset: 2px; }
 body.dark-mode #auMsg { color: #ffa39a !important; }
+
+.connect-overview h2 { margin-block: 0 6px; }
+.connect-overview dl { margin-block: 12px; }
+.connect-overview dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  border-block-end: 1px solid var(--wallet-border);
+  padding-block: 8px;
+}
+.connect-overview dd { margin: 0; color: var(--wallet-muted); overflow-wrap: anywhere; }
+.capture-setup-link { display: inline-flex; align-items: center; text-decoration: none; }

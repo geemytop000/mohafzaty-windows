@@ -64,6 +64,42 @@ const base = url.origin;
     assert.equal(await nav.locator(`[data-tab="${id}"]`).getAttribute('aria-current'),'page');
    }
   }
+  await p.evaluate(()=>{
+   const state = pilotHarness.state;
+   state.txns.push(
+    {id:'customer-receivable', type:'دائن', name:'عميل ألف', amount:500, date:'2026-12-01', phone:'01000000001'},
+    {id:'customer-payable', type:'مدين', name:'عميل باء', amount:100, date:'2026-12-01'}
+   );
+  });
+  await nav.locator('[data-tab="cust"]').click();
+  const group = p.locator('.wallet-customers');
+  const search = group.getByRole('searchbox',{name:'بحث بالاسم أو رقم الهاتف'});
+  const totals = await group.locator('.stats').innerText();
+  assert.match(totals,/500/);
+  assert.match(totals,/100/);
+  assert.equal(await group.locator('.cust').count(),2);
+  assert.match(await group.getByRole('link',{name:/تذكير واتساب/}).getAttribute('href'),/^https:\/\/wa\.me\//);
+  await search.fill('٠١٠٠٠٠٠٠٠٠١');
+  assert.equal(await group.locator('.cust').count(),1);
+  assert.equal(await group.getByRole('button',{name:'عميل ألف'}).count(),1);
+  assert.equal(await group.locator('.stats').innerText(),totals);
+  await search.fill('باء');
+  assert.equal(await group.getByRole('button',{name:'عميل باء'}).count(),1);
+  await search.fill('نتيجة غير موجودة');
+  await group.getByText('مفيش عملاء مطابقين للبحث.').waitFor();
+  await search.fill('');
+  if (process.env.WALLET_SCREENSHOT_DIR) {
+   await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/customers-${width}-dark.png`});
+   await p.locator('[data-act="toggleDark"]').click();
+   await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/customers-${width}-light.png`});
+   await p.locator('[data-act="toggleDark"]').click();
+  }
+  await group.getByRole('button',{name:'عميل باء'}).press('Enter');
+  assert.equal(await p.locator('#searchBox').inputValue(),'عميل باء');
+  await p.evaluate(()=>{
+   pilotHarness.state.txns = pilotHarness.state.txns.filter(t=>!t.id.startsWith('customer-'));
+  });
+  await p.locator('[data-act="resetFilters"]').click();
   await nav.getByRole('button',{name:'التقارير',exact:true}).click();
   await p.emulateMedia({media:'print'});
   await p.evaluate(()=>document.body.classList.add('print-rep'));

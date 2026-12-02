@@ -3108,12 +3108,20 @@ async function resetCatPw(catKey) {
   }
 }
 
+let openSettingsGroups = new Set();
+
+function settingsGroup(id, title, description, body) {
+  return '<details class="card wallet-settings-group" data-settings-group="' + id + '"' +
+    (openSettingsGroups.has(id) ? ' open' : '') + '><summary><span><strong>' + title +
+    '</strong><small>' + description + '</small></span></summary><div class="wallet-settings-content">' +
+    body + '</div></details>';
+}
+
 function viewSettings() {
   const d = state.draftSet, s = S();
-  const lic = isLicensed();
   const f = state.folder;
   const monthsRows = getAvailableMonths().map(m => '<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line-soft);font-size:13px"><span>' + monthLabel(m) + '</span><button class="link" data-act="exportMonth" data-month="' + m + '">تنزيل</button></div>').join('');
-  return '<div class="card"><h3>بيانات المحل والموظفين</h3>' +
+  const business =
     '<div class="field"><label>اسم المحل</label><input type="text" data-bind="draftSet.shopName" value="' + esc(d.shopName) + '"></div>' +
     '<div class="field"><label>أسماء الموظفين (افصل بينهم بفاصلة)</label><input type="text" data-bind="draftSet.people" value="' + esc(d.people) + '"></div>' +
     '<div class="field"><label>تسمية الإيداع والسحب</label><select data-bind="draftSet.transactionLabelStyle"><option value="merchant"' + (d.transactionLabelStyle === 'merchant' ? ' selected' : '') + '>واضحة للتاجر: سحب كاش / إيداع كاش</option><option value="classic"' + (d.transactionLabelStyle === 'classic' ? ' selected' : '') + '>التسميات المعتادة: سحب / إيداع (تحويل)</option><option value="custom"' + (d.transactionLabelStyle === 'custom' ? ' selected' : '') + '>تسميات أكتبها بنفسي</option></select><div class="field-row"><div class="field"><label>اسم عملية السحب</label><input type="text" data-bind="draftSet.withdrawDisplayName" value="' + esc(d.withdrawDisplayName) + '" placeholder="مثال: صرف نقدي"></div><div class="field"><label>اسم عملية الإيداع</label><input type="text" data-bind="draftSet.depositDisplayName" value="' + esc(d.depositDisplayName) + '" placeholder="مثال: شحن محفظة"></div></div><div class="hint">الأسماء المخصصة تظهر عند اختيار «تسميات أكتبها بنفسي». تتطبق في الرئيسية والمراجعة وسجل العمليات.</div></div>' +
@@ -3125,9 +3133,9 @@ function viewSettings() {
 
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.showCapitalToCashier"' + (d.showCapitalToCashier ? ' checked' : '') + '> إظهار إجمالي رأس المال والأرصدة في الصفحة الرئيسية للكاشير (للمراجعة وتقفيل الحسابات)</label></div>' +
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.lockOnOpen"' + (d.lockOnOpen ? ' checked' : '') + '> اطلب كلمة السر عند فتح البرنامج</label></div>' +
-    '<div class="form-actions"><button class="btn-save" data-act="saveSettings">حفظ الإعدادات</button></div></div>' +
+    '<div class="form-actions"><button class="btn-save" data-act="saveSettings">حفظ الإعدادات</button></div>';
 
-    '<div class="card"><h3>الرصيد الافتتاحي</h3><p class="hint">نقطة البداية قبل أي عمليات. أي تغيير بيتسجل في سجل التدقيق.</p>' +
+  const balances = '<p class="hint">نقطة البداية قبل أي عمليات. أي تغيير بيتسجل في سجل التدقيق.</p>' +
     '<div class="field-row"><div class="field"><label>رصيد الدرج</label><input type="number" step="0.01" data-bind="draftOpening.drawer" value="' + esc(state.draftOpening.drawer) + '"></div>' +
     '<div class="field"><label>رصيد التلفون</label><input type="number" step="0.01" data-bind="draftOpening.phone" value="' + esc(state.draftOpening.phone) + '"></div></div>' +
     '<div class="form-actions"><button class="btn-save" data-act="saveOpening">حفظ الرصيد الافتتاحي</button></div>' +
@@ -3140,12 +3148,9 @@ function viewSettings() {
     '<div class="field-row"><div class="field"><label>التاريخ</label><input type="date" data-bind="draftAdjust.date" value="' + esc(state.draftAdjust.date) + '"></div>' +
     '<div class="field"><label>المبلغ</label><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" data-bind="draftAdjust.amount" value="' + esc(state.draftAdjust.amount) + '"></div></div>' +
     '<div class="field"><label>ملاحظات</label><input type="text" data-bind="draftAdjust.notes" value="' + esc(state.draftAdjust.notes) + '" placeholder="مثلاً: رأس مال إضافي، سحب شخصي"></div>' +
-    '<div class="form-actions"><button class="btn-save" data-act="adjSave">تسجيل العملية</button></div></div>' +
+    '<div class="form-actions"><button class="btn-save" data-act="adjSave">تسجيل العملية</button></div>';
 
-securitySettingsHtml() +
-
-
-    '<div class="card"><h3>النسخ الاحتياطي والتصدير</h3>' +
+  const backup =
     '<p class="hint">آخر نسخة احتياطية: ' + (s.lastBackup ? new Date(s.lastBackup).toLocaleString('ar-EG') : 'لسه ما اتعملتش') + '</p>' +
     '<div class="form-actions" style="margin-top:0"><button class="btn-save" data-act="backup">⬇️ نسخة احتياطية (JSON)</button>' +
     '<button class="btn-save dark" data-act="restorePick">⬆️ استرجاع نسخة</button></div>' +
@@ -3155,14 +3160,21 @@ securitySettingsHtml() +
       f.status === 'granted' ? '<p class="hint" style="color:var(--credit)">✅ متصل بالمجلد "' + esc(f.name) + '" — بيتحدّث بعد كل عملية (ملفات الشهور + backup-latest.json).</p><button class="link" data-act="chooseFolder">تغيير المجلد</button>' :
       f.status === 'prompt' ? '<p class="hint">المجلد "' + esc(f.name) + '" محتاج إذن تاني.</p><button class="btn-save" data-act="reconnect" style="width:auto;padding:8px 16px">إعادة الاتصال</button>' :
       '<p class="hint">مش متصل بمجلد. اختار مجلد (يفضّل على فلاشة أو Google Drive) عشان النسخ الاحتياطية تتحدّث لوحدها.</p><button class="btn-save" data-act="chooseFolder" style="width:auto;padding:8px 16px">اختيار مجلد</button>') +
-    '<hr class="rule"><h4>ملفات الشهور (Excel عند الطلب؛ CSV احتياطيًا)</h4>' + monthsRows + '</div>' +
+    '<hr class="rule"><h4>ملفات الشهور (Excel عند الطلب؛ CSV احتياطيًا)</h4>' + monthsRows;
 
-    '<div class="card"><h3>سجل التدقيق (آخر 40 إجراء حساس)</h3>' +
+  const auditHistory =
     (state.audit.length ? '<table class="tbl"><tr><th>الوقت</th><th>الإجراء</th><th>التفاصيل</th></tr>' +
-      state.audit.slice(-40).reverse().map(a => '<tr><td style="white-space:nowrap;font-size:11.5px">' + esc(new Date(a.at).toLocaleString('ar-EG')) + '</td><td>' + esc(a.action) + '</td><td style="font-size:12px">' + esc(a.info) + '</td></tr>').join('') + '</table>' : '<div class="hint">لسه مفيش إجراءات.</div>') + '</div>' +
+      state.audit.slice(-40).reverse().map(a => '<tr><td style="white-space:nowrap;font-size:11.5px">' + esc(new Date(a.at).toLocaleString('ar-EG')) + '</td><td>' + esc(a.action) + '</td><td style="font-size:12px">' + esc(a.info) + '</td></tr>').join('') + '</table>' : '<div class="hint">لسه مفيش إجراءات.</div>');
+
+  return '<section class="wallet-settings" aria-labelledby="wallet-settings-title"><h2 id="wallet-settings-title">الإعدادات</h2>' +
+    settingsGroup('business', 'المحل والموظفين والعمولات', 'بيانات المحل، أسماء العمليات والعمولات والتنبيهات', business) +
+    settingsGroup('balances', 'الأرصدة', 'الرصيد الافتتاحي وتسجيل تعديل الرصيد', balances) +
+    settingsGroup('security', 'كلمات السر والأمان', 'كلمة سر موحدة أو كلمات سر لكل إجراء', securitySettingsHtml()) +
+    settingsGroup('backup', 'النسخ الاحتياطي والتصدير', 'حفظ نسخة، استرجاعها أو تنزيل ملفات الشهور', backup) +
+    settingsGroup('audit', 'سجل التدقيق', 'آخر 40 إجراء حساس', auditHistory) +
 
     '<div style="text-align:center;margin-top:24px">' +
-    '<div style="font-size:11px;color:var(--ink-soft);margin-top:10px">محفظتي برو (mohafzaty-pro) · الإصدار ' + APP_VERSION + '</div></div>';
+    '<div style="font-size:11px;color:var(--ink-soft);margin-top:10px">محفظتي برو (mohafzaty-pro) · الإصدار ' + APP_VERSION + '</div></div></section>';
 }
 
 
@@ -3701,6 +3713,11 @@ function viewConnectLink() {
 
 function render() {
   const app = $('app');
+  const settings = app.querySelector('.wallet-settings');
+  if (settings) {
+    openSettingsGroups = new Set(Array.from(settings.querySelectorAll('details[open][data-settings-group]'),
+      group => group.dataset.settingsGroup));
+  }
   const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'ربط الإشعارات | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
   document.title = sectionTitles[state.tab] || 'محفظتي برو';
   document.body.classList.toggle('wallet-shell-open', !state.loading && !state.locked);

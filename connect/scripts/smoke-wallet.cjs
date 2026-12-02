@@ -64,6 +64,13 @@ const base = url.origin;
     assert.equal(await nav.locator(`[data-tab="${id}"]`).getAttribute('aria-current'),'page');
    }
   }
+  await nav.getByRole('button',{name:'العمليات',exact:true}).click();
+  await p.getByRole('button',{name:'+ عملية إيداع / سحب',exact:true}).click();
+  await p.locator('select[data-bind="draftMain.type"]').waitFor();
+  assert.equal(await p.locator('#searchBox').count(),1);
+  await p.getByRole('button',{name:'إغلاق',exact:true}).click();
+  assert.equal(await p.locator('select[data-bind="draftMain.type"]').count(),0);
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
   if (width < 1024) await more.click();
   await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
   await p.getByRole('button',{name:'ربط',exact:true}).waitFor();

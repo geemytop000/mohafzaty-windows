@@ -3682,26 +3682,45 @@ function inAppShell() {
 }
 function viewCaptureSetupCard() {
   if (!inAppShell()) return '';
-  return '<div class="card"><h3 style="margin:0 0 4px">📲 إذونات الجهاز والالتقاط</h3><p style="margin:0 0 10px;color:var(--ink-soft);font-size:13px;">فعّل قراءة الإشعارات والرسايل من الموبايل، وشوف حالة الالتقاط.</p>' +
-    '<a class="btn-save green" style="display:inline-block;text-decoration:none;text-align:center" href="' + CAPTURE_SETUP_LINK + '">افتح إعداد الالتقاط</a></div>';
+  return '<section class="card"><h3>إعداد الاستقبال على Android</h3>' +
+    '<p class="hint">من إعداد الجهاز تقدر تراجع الأذونات، تربط الهاتف، أو تشوف حالة الإرسال.</p>' +
+    '<a class="btn-save green capture-setup-link" href="' + CAPTURE_SETUP_LINK + '">افتح إعداد الالتقاط</a></section>';
 }
 function viewConnectLink() {
-  const f = state.connectForm, linked = !!state.connect.source;
-  const head = '<div class="card"><h3 style="margin:0 0 4px">🔔 ربط الإشعارات</h3><p style="margin:0;color:var(--ink-soft);font-size:13px;">الربط مرة واحدة على الجهاز. بعد كده تابع العمليات من الجرس في الدفتر.</p></div>';
-  if (linked) return head + viewCaptureSetupCard() + '<div class="card"><div class="kv"><div class="row"><span>الحالة</span><b style="color:var(--credit)">مربوط ✅</b></div><div class="row"><span>الحساب</span><b dir="ltr">' + esc(state.connect.account) + '</b></div></div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-save green" data-act="tab" data-tab="bell">افتح الجرس</button><button class="btn-save danger" data-act="connectUnlink">فصل الربط</button></div></div>';
-  return head + viewCaptureSetupCard() + '<div class="card"><div class="field"><label>إيميل حساب الاستقبال</label><input type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
-    '<div class="field"><label>كلمة السر</label><input type="password" dir="ltr" autocomplete="off" data-bind="connectForm.pw" value=""></div>' +
-    (f.err ? '<div style="color:var(--debit);font-size:13px;margin:6px 0">' + esc(f.err) + '</div>' : '') +
+  const f = state.connectForm;
+  const linked = Boolean(state.connect.source);
+  const feedLabels = {
+    loading: 'جارِ تحميل صندوق الوارد',
+    offline: 'في انتظار الاتصال بصندوق الوارد',
+    denied: 'صلاحية قراءة صندوق الوارد مرفوضة',
+    unavailable: 'تعذّر تحميل صندوق الوارد',
+    ready: 'صندوق الوارد متاح'
+  };
+  const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : 'حساب الاستقبال غير مربوط';
+  const head = '<section class="card connect-overview"><h2>الاستقبال التلقائي</h2>' +
+    '<p>راجع المعاملات الواردة من الجرس قبل تسجيلها في الدفتر.</p>' +
+    '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
+    '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
+    '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
+  const devices = viewCaptureSetupCard();
+  if (linked) return head + devices + '<section class="card"><h3>حساب الاستقبال</h3>' +
+    '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
+    '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
+    '<button class="btn-save danger" data-act="connectUnlink">فصل حساب الاستقبال</button></section>';
+  return head + devices + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
+    '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
+    '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
+    '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off" data-bind="connectForm.pw" value=""></div>' +
+    (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
     '<button class="btn-save green" data-act="connectLink"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'جارِ الربط…' : 'ربط') + '</button>' +
     (cloudUser && lsGet(connectBindingKey(cloudUser.uid)) ? '<button class="btn-save" data-act="connectRestore"' + (f.busy ? ' disabled' : '') + '>استعادة الربط</button>' : '') +
-    '<p style="font-size:12px;color:var(--ink-soft);margin:10px 0 0">كلمة السر مش بتتخزن في الدفتر ولا بتتبعت لأي مكان غير تسجيل الدخول.</p></div>';
+    '<p class="hint">كلمة السر بتستخدم لتسجيل الدخول لحساب الاستقبال.</p></section>';
 }
 // ===== end Connect bell =====
 
 function render() {
   const app = $('app');
-  const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'ربط الإشعارات | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
+  const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'الاستقبال التلقائي | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
   document.title = sectionTitles[state.tab] || 'محفظتي برو';
   document.body.classList.toggle('wallet-shell-open', !state.loading && !state.locked);
   if (state.loading) { app.innerHTML = '<div class="boot">جارِ فتح الدفتر…</div>'; return; }

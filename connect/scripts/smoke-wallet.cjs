@@ -84,7 +84,12 @@ const base = url.origin;
     return ()=>{};
    }});
   });
-  await p.getByRole('button',{name:'افتح الجرس'}).click();
+  assert.equal(await p.getByRole('link',{name:'افتح إعداد الالتقاط'}).count(),0);
+  await p.getByRole('status').filter({hasText:'جارِ تحميل صندوق الوارد'}).waitFor();
+  if (process.env.WALLET_SCREENSHOT_DIR) {
+   await p.screenshot({path:`${process.env.WALLET_SCREENSHOT_DIR}/connect-${width}-dark.png`});
+  }
+  await p.getByRole('button',{name:'افتح صندوق الوارد'}).click();
   await p.getByText('جارِ تحميل صندوق الوارد…').waitFor();
   await p.evaluate(()=>denyInbox());
   await p.getByText(/السيرفر رفض قراءة صندوق الوارد/).waitFor();
@@ -180,10 +185,23 @@ const base = url.origin;
   await p.getByRole('button',{name:'اربط بتحويل يدوي متسجّل'}).click();
   await p.locator('#mf0').selectOption(manual[0].id);
   await p.getByRole('button',{name:'ربط',exact:true}).click();
+  await p.waitForFunction(() => Array.isArray(window.matches));
   assert.deepEqual(await p.evaluate(()=>window.matches),['match-fixture','Matched',manual[0].id]);
+  assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
+  await p.evaluate(async () => {
+   const {state,connectApply} = pilotHarness;
+   await connectApply([...state.connect.items, {
+    id:'new-notice-fixture',status:'Pending Review',
+    summary:{direction:'in',walletLast4:'2222',amountMinor:5750,occurredAt:'2026-12-01T11:00:00Z'}
+   }], {fromCache:false});
+  });
+  const notice = p.locator('#connBanner');
+  await notice.getByText('محتاجة تأكيدك، دوس هنا').waitFor();
+  await notice.click();
+  await p.locator('[data-act="bellConfirm"][data-id="new-notice-fixture"]').waitFor();
   assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
   await p.close();
  }
  await browser.close();
- console.log('Real Chromium 390/1440: guide, legacy recovery, review failure, cached snapshot, sequential repost and wallet suggestions for synthetic SIM hints. Firebase responses mocked.');
+ console.log('Real Chromium 390/1440: RTL navigation, light/dark, guide, legacy recovery, same inbox, review failure, cached snapshot, sequential repost, SIM hints, manual match and new arrival notice. Firebase responses mocked.');
 })().catch(e=>{console.error(e);process.exit(1)});

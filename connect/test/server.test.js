@@ -12,8 +12,8 @@ const MSG = 'تم استلام مبلغ 1850 جنيه من رقم 01000000001 ا
 const MEMBERS = { owner1: { orgId: 'A', role: 'owner' }, rev1: { orgId: 'A', role: 'reviewer' }, staff1: { orgId: 'A', role: 'staff' }, ownerB: { orgId: 'B', role: 'owner' } };
 const TOKENS = new Map([['t-owner', 'owner1'], ['t-rev', 'rev1'], ['t-staff', 'staff1'], ['t-b', 'ownerB']]);
 
-async function start({ orgs = ['A'], privateExportOrgs = [], logs = [] } = {}) {
-  const app = createApp({ members: MEMBERS, tokens: TOKENS, orgs, privateExportOrgs, log: l => logs.push(l) });
+async function start({ orgs = ['A'], privateExportOrgs = [], logs = [], ledgerPairing } = {}) {
+  const app = createApp({ members: MEMBERS, tokens: TOKENS, orgs, privateExportOrgs, ledgerPairing, log: l => logs.push(l) });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + app.server.address().port;
   const call = async (who, method, p, body) => {
@@ -168,5 +168,25 @@ test('ledger pairing scopes a shared owner to the selected ledger and trusts onl
   } finally {
     app.server.closeAllConnections();
     await new Promise(resolve=>app.server.close(resolve));
+  }
+});
+
+test('configured issuance routes through the wallet membership and emits the scoped QR', async () => {
+  const issued = [];
+  const s = await start({ledgerPairing:{
+    projectId:'demo-connect',
+    verifyWallet:async authorization=>authorization === 'Bearer wallet-fixture' ? {uid:'verified-owner'} : null,
+    findMembership:async (uid, ledgerId)=>uid === 'verified-owner' && ledgerId === 'ledger-a' ? {orgId:'A'} : null,
+    issue:async request=>{issued.push(request);return {code:'a'.repeat(32),expiresAt:600000};}
+  }});
+  try {
+    assert.equal((await s.call('t-owner','POST','/api/pairing',{ledgerId:'ledger-a'})).status,401);
+    assert.equal((await s.call('wallet-fixture','POST','/api/pairing',{ledgerId:'unknown'})).status,403);
+    const result = await s.call('wallet-fixture','POST','/api/pairing',{ledgerId:'ledger-a',orgId:'B'});
+    assert.equal(result.status,200);
+    assert.deepEqual(issued,[{walletUid:'verified-owner',ledgerId:'ledger-a',orgId:'A'}]);
+    assert.deepEqual(JSON.parse(result.body.payload),{v:1,org:'A',code:'a'.repeat(32),project:'demo-connect'});
+  } finally {
+    s.close();
   }
 });

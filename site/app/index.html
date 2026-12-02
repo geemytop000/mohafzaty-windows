@@ -633,6 +633,7 @@ const state = {
   license: { deviceId: '', first: 0, lastSeen: 0, key: '' },
   authUntil: 0, failCount: 0, lockoutUntil: 0,
   panel: null, err: '', detailId: null, mobileMenuOpen: false,
+  customerSearch: '',
   filters: { type: '', search: '', from: '', to: '', showVoided: false, limit: 50, walletId: '' },
   repMonth: '',
   folder: { status: supportsFS ? 'checking' : 'unsupported', name: '' },
@@ -2934,14 +2935,23 @@ function viewCust() {
   if (!list.length) return '<div class="empty"><b>مفيش ديون مفتوحة</b>القيود الدائنة والمدينة المتبقية هتظهر هنا مجمّعة بالعميل</div>';
   const owedToMe = list.reduce((s, c) => s + c.lent, 0);
   const iOwe = list.reduce((s, c) => s + c.borrowed, 0);
-  return '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat credit"><div class="l">ليك عند الناس</div><div class="v num">' + fmt(owedToMe) + '</div></div>' +
+  const query = state.customerSearch.trim().toLocaleLowerCase('ar');
+  const phone = /^[+() .٠-٩۰-۹0-9-]+$/.test(query) ? ConnectLedger.digits(query) : '';
+  const matches = list.filter(c => c.name.toLocaleLowerCase('ar').includes(query) ||
+    (phone && ConnectLedger.digits(c.phone).includes(phone)));
+  return '<section class="wallet-customers" aria-labelledby="wallet-customers-title"><h2 id="wallet-customers-title">العملاء والمديونيات</h2>' +
+    '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat credit"><div class="l">ليك عند الناس</div><div class="v num">' + fmt(owedToMe) + '</div></div>' +
     '<div class="stat debit"><div class="l">عليك للناس</div><div class="v num">' + fmt(iOwe) + '</div></div></div>' +
-    '<div class="sec-title">حسابات العملاء (' + list.length + ')</div>' +
-    list.map(c => '<div class="cust"><div><div class="nm" data-act="custOpen" data-name="' + esc(c.name) + '">' + esc(c.name) + '</div>' +
+    '<div class="field customer-search"><label for="customerSearch">بحث بالاسم أو رقم الهاتف</label>' +
+    '<input type="search" id="customerSearch" data-bind="customerSearch" data-live value="' + esc(state.customerSearch) + '"></div>' +
+    '<h3 class="sec-title" role="status">حسابات العملاء (' + matches.length + ')</h3>' +
+    (matches.length ? matches.map(c => '<div class="cust card"><div><button type="button" class="nm" data-act="custOpen" data-name="' +
+      esc(c.name) + '">' + esc(c.name) + '</button>' +
       '<div class="sub">آخر حركة ' + fmtDate(c.last) + (c.phone ? ' · <span class="num">' + esc(c.phone) + '</span>' : '') + '</div>' +
       (c.lent > 0.004 ? '<a class="link" target="_blank" rel="noopener" href="' + esc(whatsappLink(c)) + '">📲 تذكير واتساب</a>' : '') + '</div>' +
       '<div>' + (c.lent > 0.004 ? '<div class="bal credit"><span class="num">' + fmt(c.lent) + '</span><div class="sub" style="font-weight:400">ليك عنده</div></div>' : '') +
-      (c.borrowed > 0.004 ? '<div class="bal debit"' + (c.lent > 0.004 ? ' style="margin-top:6px"' : '') + '><span class="num">' + fmt(c.borrowed) + '</span><div class="sub" style="font-weight:400">عليك له</div></div>' : '') + '</div></div>').join('');
+      (c.borrowed > 0.004 ? '<div class="bal debit"' + (c.lent > 0.004 ? ' style="margin-top:6px"' : '') + '><span class="num">' + fmt(c.borrowed) + '</span><div class="sub" style="font-weight:400">عليك له</div></div>' : '') + '</div></div>').join('') :
+      '<div class="empty">مفيش عملاء مطابقين للبحث.</div>') + '</section>';
 }
 
 function chartSvg(mk, list) {
@@ -3760,7 +3770,10 @@ function onInput(e) {
   const el = e.target, b = el.dataset && el.dataset.bind;
   if (!b) return;
   setPath(b, el.type === 'checkbox' ? el.checked : el.value);
-  if (el.dataset.live !== undefined && e.type === 'input') { state.filters.limit = 50; render(); restoreFocus(el.id); return; }
+  if (el.dataset.live !== undefined && e.type === 'input') {
+    if (b.startsWith('filters.')) state.filters.limit = 50;
+    render(); restoreFocus(el.id); return;
+  }
   if (el.dataset.render !== undefined && e.type === 'change') { if (b.startsWith('filters.')) state.filters.limit = 50; render(); return; }
   updatePreviews();
 }

@@ -184,3 +184,11 @@ body.dark-mode #auMsg { color: #ffa39a !important; }
 }
 .connect-overview dd { margin: 0; color: var(--wallet-muted); overflow-wrap: anywhere; }
 .capture-setup-link { display: inline-flex; align-items: center; text-decoration: none; }
+
+#app .wallet-capital { margin-block-end: 14px; }
+#app .wallet-home-grid { display: grid; gap: 12px; align-items: start; }
+#app .wallet-home-grid > div { min-inline-size: 0; }
+#app .wallet-home-today > .card { margin-block-start: 0; }
+@media (min-width: 1024px) {
+  #app .wallet-home-grid { grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); }
+}

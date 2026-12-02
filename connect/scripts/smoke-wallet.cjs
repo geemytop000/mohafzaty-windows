@@ -64,6 +64,13 @@ const base = url.origin;
     assert.equal(await nav.locator(`[data-tab="${id}"]`).getAttribute('aria-current'),'page');
    }
   }
+  await nav.getByRole('button',{name:'العمليات',exact:true}).click();
+  await p.getByRole('button',{name:'+ عملية إيداع / سحب',exact:true}).click();
+  await p.locator('select[data-bind="draftMain.type"]').waitFor();
+  assert.equal(await p.locator('#searchBox').count(),1);
+  await p.getByRole('button',{name:'إغلاق',exact:true}).click();
+  assert.equal(await p.locator('select[data-bind="draftMain.type"]').count(),0);
+  await nav.getByRole('button',{name:'الرئيسية'}).click();
   if (width < 1024) await more.click();
   await nav.getByRole('button',{name:/الاستقبال التلقائي/}).click();
   await p.getByRole('button',{name:'ربط',exact:true}).waitFor();
@@ -194,6 +201,29 @@ const base = url.origin;
   await p.locator('[data-act="bellConfirm"][data-id="new-notice-fixture"]').waitFor();
   assert.equal(await p.evaluate(()=>pilotHarness.state.txns.length),before);
   await p.close();
+
+  const offline = await browser.newContext({viewport:{width,height:900}});
+  try {
+   await offline.route('**/*', route => {
+    if (new URL(route.request().url()).origin === base) return route.continue();
+    return route.abort();
+   });
+   const page = await offline.newPage();
+   await page.goto(base+'/app/',{waitUntil:'domcontentloaded'});
+   await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/app/sw.js');
+    await navigator.serviceWorker.ready;
+   });
+   await page.waitForFunction(async () => !!navigator.serviceWorker.controller &&
+    Boolean(await caches.match('/app/wallet-shell.css')) &&
+    Boolean(await caches.match('/app/connect-bell-view.js')));
+   await offline.setOffline(true);
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.waitForFunction(() => typeof window.ConnectBellView?.viewBell === 'function' &&
+    getComputedStyle(document.documentElement).getPropertyValue('--wallet-accent').trim().length > 0);
+  } finally {
+   await offline.close();
+  }
  }
  await browser.close();
  console.log('Real Chromium 390/1440: RTL navigation, light/dark, guide, legacy recovery, same inbox, review failure, cached snapshot, sequential repost, SIM hints, manual match and new arrival notice. Firebase responses mocked.');

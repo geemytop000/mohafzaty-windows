@@ -2769,20 +2769,7 @@ async function postConnectItem(item, overrides) {
   return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
 
-function viewHome() {
-  const T = totals();
-  const list = active();
-  const today = todayStr();
-  const tdMain = list.filter(t => t.date === today && (t.type === 'سحب' || t.type === 'ايداع'));
-  const tdCom = list.filter(t => t.date === today && t.type === 'عمولة').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const tdVol = tdMain.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const mk = currentMonthKey();
-  const monIn = list.filter(t => t.type === 'سحب' && monthKeyOf(t.date) === mk).reduce((s, t) => s + t.amount, 0);
-  const monOut = list.filter(t => t.type === 'ايداع' && monthKeyOf(t.date) === mk).reduce((s, t) => s + t.amount, 0);
-  const cash = T.drawerBalance + T.commissionAccumulated;
-  const low = S().lowCash > 0 && cash < S().lowCash;
-  const td = mainTypeDef(state.draftMain.type) || mainTypes()[0];
-
+function viewOperationTools() {
   const mainForm = state.panel !== 'main' ? '' :
     '<div class="form-panel"><h3>عملية إيداع / سحب</h3>' +
     '<div class="field-row"><div class="field"><label>التاريخ</label><input type="date" data-bind="draftMain.date" value="' + esc(state.draftMain.date) + '"></div>' +
@@ -2833,14 +2820,26 @@ function viewHome() {
     '<button class="btn-add alt' + (state.panel === 'sec' ? ' active' : '') + '" data-act="panel" data-v="sec">' + (state.panel === 'sec' ? 'إغلاق' : '🔁 تحويل بين الأقسام') + '</button>' +
     '<button class="btn-add alt' + (state.panel === 'adjust' ? ' active' : '') + '" data-act="panel" data-v="adjust">' + (state.panel === 'adjust' ? 'إغلاق' : '⚖️ تعديل رصيد') + '</button>' +
     '<button class="btn-add alt" data-act="addSection">➕ قسم</button></div>' +
-    mainForm + ledgerForm + transferForm() + adjustForm() +
-    (low ? '<div class="alert">⚠️ الكاش في الدرج (' + fmt(cash) + ') أقل من حد التنبيه (' + fmt(S().lowCash) + ') — جهّز كاش.</div>' : '') +
-    '<div class="hero"><div class="label">إجمالي رأس المال (الدرج + العمولة + التلفون + الأقسام)</div>' +
+    mainForm + ledgerForm + transferForm() + adjustForm();
+}
+
+function viewHome() {
+  const T = totals();
+  const list = active();
+  const today = todayStr();
+  const tdMain = list.filter(t => t.date === today && (t.type === 'سحب' || t.type === 'ايداع'));
+  const tdCom = list.filter(t => t.date === today && t.type === 'عمولة').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const tdVol = tdMain.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const cash = T.drawerBalance + T.commissionAccumulated;
+  const low = S().lowCash > 0 && cash < S().lowCash;
+
+  return (low ? '<div class="alert">⚠️ الكاش في الدرج (' + fmt(cash) + ') أقل من حد التنبيه (' + fmt(S().lowCash) + ') — جهّز كاش.</div>' : '') +
+    '<div class="hero wallet-capital"><div class="label">إجمالي رأس المال (الدرج + العمولة + التلفون + الأقسام)</div>' +
     (canViewCapital()
       ? '<div class="amount ' + (T.totalCapital < 0 ? 'neg' : '') + '"><span class="cur">' + CUR + '</span><span class="num">' + fmt(T.totalCapital) + '</span></div>'
       : '<div class="amount"><span class="cur">' + CUR + '</span><span class="num">••••••••</span></div><div class="hint" style="color:#d9cfae;font-size:11.5px;margin-top:3px">(معروض للمدير فقط)</div>'
     ) + '</div>' +
-    '<hr class="rule">' +
+    '<div class="wallet-home-grid"><div class="wallet-home-balances">' +
     '<div class="split">' + lblBox('drawer', T.drawerBalance) + '' +
     '' + lblBox('commission', T.commissionAccumulated) + '</div>' +
     '<div style="text-align:center;font-size:12px;color:var(--ink-soft);margin:-2px 0 10px">إجمالي الكاش (الدرج + العمولة) = <span class="num" style="color:var(--ink);font-weight:700">' + fmt(cash) + '</span> ' + CUR + '</div>' +
@@ -2851,10 +2850,11 @@ function viewHome() {
     '<div class="stats"><div class="stat"><div class="l">عمولة الشهر</div><div class="v num">' + fmt(T.commissionMonth) + '</div></div>' +
     '<div class="stat credit"><div class="l">الدائن المتبقي</div><div class="v num">' + fmt(T.credit) + '</div></div>' +
     '<div class="stat debit"><div class="l">المدين المتبقي</div><div class="v num">' + fmt(T.debit) + '</div></div></div>' +
-    '<div class="card"><h4>ملخص النهارده</h4><div class="stats" style="margin:0"><div class="stat"><div class="l">عدد العمليات</div><div class="v num">' + tdMain.length + '</div></div>' +
+    '</div><div class="wallet-home-today"><div class="card"><h4>ملخص النهارده</h4><div class="stats" style="margin:0"><div class="stat"><div class="l">عدد العمليات</div><div class="v num">' + tdMain.length + '</div></div>' +
     '<div class="stat"><div class="l">حجم التعامل</div><div class="v num">' + fmt(tdVol) + '</div></div>' +
     '<div class="stat credit"><div class="l">عمولة النهارده</div><div class="v num">' + fmt(tdCom) + '</div></div></div></div>' +
     
+    '</div></div>' + viewOperationTools() +
     '<div class="sec-title">آخر العمليات</div>' + listHtml(state.txns.filter(t => !isVoided(t)).slice().sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id)), 8) +
     '<div style="text-align:center;margin-top:12px"><button class="link" data-act="tab" data-tab="ops">كل العمليات ←</button></div>';
 }
@@ -2912,7 +2912,7 @@ function viewOps() {
   const ws = getWallets();
   const walletOpts = ws.map(w => '<option value="' + esc(w.id) + '"' + (f.walletId === w.id ? ' selected' : '') + '>📱 ' + esc(w.phone) + ' (' + esc(w.label) + ')</option>').join('');
   const opTypes = Object.keys(ALL_TYPE_LABELS).filter(id => id !== 'فوري');
-  return '<div class="filters noprint">' +
+  return viewOperationTools() + '<div class="filters noprint">' +
     '<input class="wide" type="text" id="searchBox" data-bind="filters.search" data-live value="' + esc(f.search) + '" placeholder="بحث بالاسم، الملاحظات، كود المرجع، أو الوقت (مثال 02:30)">' +
     '<select data-bind="filters.type" data-render><option value="">كل الأنواع</option>' + opTypes.map(id => '<option value="' + id + '"' + (f.type === id ? ' selected' : '') + '>' + typeLabel(id) + '</option>').join('') + '</select>' +
     '<select data-bind="filters.walletId" data-render><option value="">كل الخطوط والمحافظ</option>' + walletOpts + '</select>' +

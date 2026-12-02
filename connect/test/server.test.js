@@ -12,8 +12,8 @@ const MSG = 'تم استلام مبلغ 1850 جنيه من رقم 01000000001 ا
 const MEMBERS = { owner1: { orgId: 'A', role: 'owner' }, rev1: { orgId: 'A', role: 'reviewer' }, staff1: { orgId: 'A', role: 'staff' }, ownerB: { orgId: 'B', role: 'owner' } };
 const TOKENS = new Map([['t-owner', 'owner1'], ['t-rev', 'rev1'], ['t-staff', 'staff1'], ['t-b', 'ownerB']]);
 
-async function start({ orgs = ['A'], privateExportOrgs = [], logs = [] } = {}) {
-  const app = createApp({ members: MEMBERS, tokens: TOKENS, orgs, privateExportOrgs, log: l => logs.push(l) });
+async function start({ orgs = ['A'], privateExportOrgs = [], logs = [], ledgerPairing } = {}) {
+  const app = createApp({ members: MEMBERS, tokens: TOKENS, orgs, privateExportOrgs, ledgerPairing, log: l => logs.push(l) });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + app.server.address().port;
   const call = async (who, method, p, body) => {
@@ -102,4 +102,91 @@ test('server: retention purges after 30 days and keeps the audit free of persona
   const audit = JSON.stringify(s.app.inbox.audit);
   assert.ok(!audit.includes('01000000001'));
   s.close();
+});
+
+test('ledger pairing scopes a shared owner to the selected ledger and trusts only verified device identity', async () => {
+  const { createLedgerPairing } = require('../server/ledger-pairing');
+  const verified = [];
+  const logs = [];
+  const authFor = (tokens, kind) => ({
+    async verifyIdToken(token, checkRevoked) {
+      verified.push({kind, checkRevoked});
+      if (tokens.has(token)) return {uid: tokens.get(token)};
+      throw Object.assign(new Error('invalid fixture token'), {code:'auth/invalid-id-token'});
+    }
+  });
+  const scopes = new Map([
+    ['wallet-owner:ledger-a', {orgId:'A', role:'owner'}],
+    ['wallet-owner:ledger-b', {orgId:'B', role:'owner'}],
+    ['wallet-owner:ledger-revoked', {orgId:'B', role:'owner', revoked:true}],
+    ['wallet-owner:ledger-staff', {orgId:'B', role:'staff'}],
+    ['different-owner:ledger-b', {orgId:'B', role:'owner'}]
+  ]);
+  const projectId = require('../src/firebaseConfig').load().projectId;
+  const app = createApp({ members:MEMBERS, tokens:TOKENS, orgs:['A','B'], log:entry=>logs.push(entry),
+    ledgerPairing:createLedgerPairing({
+      projectId,
+      walletAuth:authFor(new Map([['wallet-token','wallet-owner'],['other-wallet-token','different-owner']]),'wallet'),
+      deviceAuth:authFor(new Map([['device-token','verified-phone'],['second-device-token','second-phone']]),'device'),
+      findMembership:async (uid, ledgerId) => scopes.get(uid + ':' + ledgerId)
+    })
+  });
+  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+  try {
+    const base = 'http://127.0.0.1:' + app.server.address().port;
+    const post = (url, headers, body) => fetch(base + url, {
+      method:'POST', headers:{'content-type':'application/json',...headers}, body:JSON.stringify(body)
+    });
+    const issued = await post('/api/pairing',{authorization:'Bearer t-b'},{});
+    assert.equal(issued.status,200);
+    const qr = (await issued.json()).payload;
+
+    const redeem = (ledgerId, value, wallet='wallet-token', device='device-token') => post('/api/pair/redeem', {
+      authorization:'Bearer '+wallet, 'x-connect-device-authorization':'Bearer '+device
+    }, {ledgerId, qr:value, orgId:'B', deviceId:'caller-supplied-phone'});
+
+    assert.equal((await redeem('ledger-a',qr)).status,403);
+    assert.equal((await redeem('ledger-a',JSON.stringify({...JSON.parse(qr),org:'A'}))).status,403);
+    assert.equal((await redeem('ledger-b',JSON.stringify({...JSON.parse(qr),project:'other-project'}))).status,403);
+    assert.equal((await redeem('ledger-revoked',qr)).status,403);
+    assert.equal((await redeem('ledger-staff',qr)).status,403);
+    assert.equal((await redeem('ledger-a',qr,'other-wallet-token')).status,403);
+    assert.equal((await redeem('ledger-b',qr,'t-b')).status,401);
+    assert.equal((await redeem('ledger-b',qr,'wallet-token','fake-device')).status,401);
+    assert.equal((await post('/api/pair/redeem',{}, {code:JSON.parse(qr).code,deviceId:'old-client'})).status,400);
+    const results = await Promise.all([redeem('ledger-b',qr), redeem('ledger-b',qr,'wallet-token','second-device-token')]);
+    assert.deepEqual(results.map(res=>res.status).sort(),[200,409]);
+    const receipt = await results.find(res=>res.status===200).json();
+    assert.deepEqual(Object.keys(receipt).sort(),['paired','pairedAt']);
+    const devices = await fetch(base+'/api/devices', {headers:{authorization:'Bearer t-b'}});
+    const list = (await devices.json()).devices;
+    assert.deepEqual(list.map(device=>device.deviceId),[results[0].status===200 ? 'verified-phone' : 'second-phone']);
+    assert.ok(verified.some(entry=>entry.kind==='wallet'));
+    assert.ok(verified.some(entry=>entry.kind==='device'));
+    assert.ok(verified.every(entry=>entry.checkRevoked));
+    assert.doesNotMatch(JSON.stringify(logs), /wallet-token|device-token|ledger-b|caller-supplied-phone/);
+  } finally {
+    app.server.closeAllConnections();
+    await new Promise(resolve=>app.server.close(resolve));
+  }
+});
+
+test('configured issuance routes through the wallet membership and emits the scoped QR', async () => {
+  const issued = [];
+  const s = await start({ledgerPairing:{
+    projectId:'demo-connect',
+    verifyWallet:async authorization=>authorization === 'Bearer wallet-fixture' ? {uid:'verified-owner'} : null,
+    findMembership:async (uid, ledgerId)=>uid === 'verified-owner' && ledgerId === 'ledger-a' ? {orgId:'A'} : null,
+    issue:async request=>{issued.push(request);return {code:'a'.repeat(32),expiresAt:600000};}
+  }});
+  try {
+    assert.equal((await s.call('t-owner','POST','/api/pairing',{ledgerId:'ledger-a'})).status,401);
+    assert.equal((await s.call('wallet-fixture','POST','/api/pairing',{ledgerId:'unknown'})).status,403);
+    const result = await s.call('wallet-fixture','POST','/api/pairing',{ledgerId:'ledger-a',orgId:'B'});
+    assert.equal(result.status,200);
+    assert.deepEqual(issued,[{walletUid:'verified-owner',ledgerId:'ledger-a',orgId:'A'}]);
+    assert.deepEqual(JSON.parse(result.body.payload),{v:1,org:'A',code:'a'.repeat(32),project:'demo-connect'});
+  } finally {
+    s.close();
+  }
 });

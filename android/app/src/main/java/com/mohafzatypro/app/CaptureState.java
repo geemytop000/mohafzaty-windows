@@ -16,6 +16,7 @@ import org.json.JSONObject;
  */
 public final class CaptureState {
     private static final String PREFS = "connect-capture";
+    private static final String BINDING = "capture_binding";
     private static final String ORG = "org_id";
     private static final String DEVICE_EMAIL = "device_email";
     private static final String DEVICE_PASS = "device_password_sealed";
@@ -71,19 +72,40 @@ public final class CaptureState {
     /** none | paired | revoked, as last confirmed with the server (the phone cannot know a revoke while offline). */
     public static String pairState(Context c) { return p(c).getString("pair_state", configured(c) ? "paired" : "none"); }
     public static void setPairState(Context c, String s) { p(c).edit().putString("pair_state", s).putLong("pair_checked_at", System.currentTimeMillis()).apply(); }
+    static synchronized void setPairState(Context c, String expectedBinding, String state) {
+        if (expectedBinding.equals(binding(c))) setPairState(c, state);
+    }
     public static long pairedAt(Context c) { return p(c).getLong("paired_at", 0); }
     public static void markPaired(Context c) { p(c).edit().putString("pair_state", "paired").putLong("paired_at", System.currentTimeMillis()).apply(); }
     public static boolean configured(Context c) { return orgId(c) != null && deviceEmail(c) != null && devicePassword(c) != null; }
+
+    /** Local binding identifier. The encrypted queue never contains credentials. */
+    public static synchronized String binding(Context c) {
+        SharedPreferences prefs = p(c);
+        if (orgId(c) == null || deviceEmail(c) == null || !prefs.contains(DEVICE_PASS)) return "";
+        String value = prefs.getString(BINDING, "");
+        if (value.isEmpty()) {
+            value = java.util.UUID.randomUUID().toString();
+            prefs.edit().putString(BINDING, value).apply();
+        }
+        return value;
+    }
 
     /**
      * The phone's own Firebase login, made when it paired. The password is random, sealed with the Keystore
      * key, never shown and never leaves the phone except to Google's sign-in.
      */
-    public static void setDevice(Context c, String orgId, String email, String password) throws Exception {
+    public static synchronized void setDevice(Context c, String orgId, String email, String password) throws Exception {
+        String existing = orgId(c);
+        if (orgId != null && existing != null && !existing.equals(orgId)) {
+            throw new IllegalStateException("wrong_shop");
+        }
         SharedPreferences.Editor ed = p(c).edit();
         if (orgId == null || orgId.isEmpty()) ed.remove(ORG); else ed.putString(ORG, orgId);
         if (email == null || email.isEmpty()) ed.remove(DEVICE_EMAIL); else ed.putString(DEVICE_EMAIL, email);
         if (password == null || password.isEmpty()) ed.remove(DEVICE_PASS); else ed.putString(DEVICE_PASS, SecretBox.seal(c, password));
+        if (orgId == null || email == null || password == null) ed.remove(BINDING);
+        else ed.putString(BINDING, java.util.UUID.randomUUID().toString());
         ed.apply();
     }
 

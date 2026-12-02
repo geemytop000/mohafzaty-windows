@@ -143,6 +143,11 @@ public class NotificationAccessActivity extends Activity {
             return ConnectClient.pair(NotificationAccessActivity.this, orgId, code);
         }
 
+        @JavascriptInterface public boolean matchesBoundShop(String target) {
+            String bound = CaptureState.orgId(NotificationAccessActivity.this);
+            return bound == null || bound.equals(target);
+        }
+
         /** Manual route: a device account made by the seed script (email and password). */
         @JavascriptInterface public boolean saveDevice(String orgId, String email, String password) {
             try {

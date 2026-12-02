@@ -53,7 +53,8 @@ test(useAuthEmulator
   const authorized = shop.collection('members').doc('connect-owner');
   const otherLedger = db.doc('walletPairingScopes/owner-fixture/ledgers/ledger-two');
   const device = uid => shop.collection('members').doc(uid);
-  const now = Date.now();
+  let now = Date.now();
+  const pairingRequests = [];
   const store = firestorePairing(db, () => now);
   const { server } = createApp({
     members: {},
@@ -161,12 +162,35 @@ test(useAuthEmulator
     const replacement = await issue();
     assert.equal(replacement.status, 200);
     const replacementQr = (await replacement.json()).payload;
-    assert.equal((await redeem(winner, 'ledger-one', replacementQr)).status, 200);
+    const [winningToken, losingToken] = winner === 'phone-one'
+      ? [firstPhoneToken, secondPhoneToken] : [secondPhoneToken, firstPhoneToken];
+    const request = async () => {
+      const response = await post('/api/pair/request', { qr: replacementQr }, null, winningToken);
+      assert.equal(response.status, 201);
+      const data = await response.json();
+      pairingRequests.push(db.doc('walletPairingRequests/' + hashCode(data.requestId)));
+      return data;
+    };
+    const stale = await request();
+    now += 120001;
+    const pending = await request();
+    const confirmation = requestId => ({ ledgerId: 'ledger-one', qr: replacementQr, requestId });
+    assert.equal((await post('/api/pair/confirm', confirmation(stale.requestId))).status, 410);
+    const status = token => post('/api/pair/request-status', { requestId: pending.requestId }, null, token);
+    assert.equal((await status(losingToken)).status, 403);
+    const before = await status(winningToken);
+    assert.deepEqual(await before.json(), { paired: false });
+    assert.equal((await post('/api/pair/confirm', { ...confirmation(pending.requestId), ledgerId: 'ledger-two' })).status, 403);
+    assert.equal((await post('/api/pair/confirm', confirmation(pending.requestId))).status, 200);
+    assert.equal((await post('/api/pair/confirm', confirmation(pending.requestId))).status, 409);
+    const after = await status(winningToken);
+    assert.deepEqual(await after.json(), { paired: true, pairedAt: now });
     assert.equal((await device(winner).get()).data().revoked, undefined);
 
   } finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
+    await Promise.all(pairingRequests.map(ref => ref.delete()));
     await db.recursiveDelete(shop);
     await db.recursiveDelete(otherShop);
     await db.doc('walletPairingDevices/phone-one').delete();

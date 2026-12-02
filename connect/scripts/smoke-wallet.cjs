@@ -59,7 +59,10 @@ const base = url.origin;
   for (const layoutWidth of (width === 390 ? [360,390,768] : [1024,1366,1920])) {
    await p.setViewportSize({width:layoutWidth,height:900});
    assert.equal(await p.evaluate(()=>document.querySelector('#app').dir),'rtl');
-   assert.equal(await nav.evaluate(el=>getComputedStyle(el).position),layoutWidth < 1024 ? 'fixed' : 'sticky');
+   await p.waitForFunction(expected=>{
+    const liveNav = document.querySelector('.wallet-nav');
+    return liveNav && getComputedStyle(liveNav).position === expected;
+   },layoutWidth < 1024 ? 'fixed' : 'sticky');
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),layoutWidth);
   }
   await p.setViewportSize({width,height:900});

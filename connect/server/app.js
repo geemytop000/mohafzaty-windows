@@ -50,15 +50,18 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
     return member ? { uid, orgId: member.orgId, role: member.role } : null;
   }
 
-  async function redeemForLedger(req, res) {
+  async function redeemForLedger(req, res, confirmation = false) {
     const body = await readBody(req, 4096);
     if (!body || typeof body.ledgerId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.ledgerId) ||
-        typeof body.qr !== 'string') return send(res, 400, { error: 'bad_pairing_request' });
+        typeof body.qr !== 'string' || (confirmation &&
+          (typeof body.requestId !== 'string' || !/^[0-9a-f]{32}$/.test(body.requestId)))) return send(res, 400, { error: 'bad_pairing_request' });
 
     const wallet = await ledgerPairing.verifyWallet(req.headers.authorization);
-    const device = await ledgerPairing.verifyDevice(req.headers['x-connect-device-authorization']);
-    if (!wallet || typeof wallet.uid !== 'string' || !wallet.uid || !device ||
-        typeof device.uid !== 'string' || !device.uid) return send(res, 401, { error: 'unauthenticated' });
+    if (!wallet || typeof wallet.uid !== 'string' || !wallet.uid) return send(res, 401, { error: 'unauthenticated' });
+    const device = confirmation ? null : await ledgerPairing.verifyDevice(req.headers['x-connect-device-authorization']);
+    if (!confirmation && (!device || typeof device.uid !== 'string' || !device.uid)) {
+      return send(res, 401, { error: 'unauthenticated' });
+    }
 
     // Resolve the requested ledger in the verified user's scope. Only the trusted mapping picks the shop.
     const scope = await ledgerPairing.findMembership(wallet.uid, body.ledgerId);
@@ -70,7 +73,7 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
     }
     const receipt = ledgerPairing.redeem
       ? await ledgerPairing.redeem({ walletUid: wallet.uid, ledgerId: body.ledgerId,
-        orgId: scope.orgId, code: qr.code, deviceUid: device.uid })
+        orgId: scope.orgId, code: qr.code, deviceUid: device?.uid, requestId: confirmation ? body.requestId : undefined })
       : pairing.redeem({ code: qr.code, uid: device.uid, expectedOrgId: scope.orgId });
     return send(res, 200, { paired: true, pairedAt: receipt.pairedAt });
   }
@@ -89,6 +92,22 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
       const [file, type] = STATIC[url.pathname];
       try { return send(res, 200, fs.readFileSync(path.join(UI, file)), type); }
       catch (e) { return send(res, 404, 'missing', 'text/plain'); }
+    }
+    if (req.method === 'POST' && ledgerPairing?.request && ledgerPairing?.status && ledgerPairing?.redeem) {
+      if (url.pathname === '/api/pair/confirm') return redeemForLedger(req, res, true);
+      if (url.pathname === '/api/pair/request' || url.pathname === '/api/pair/request-status') {
+        const device = await ledgerPairing.verifyDevice(req.headers.authorization);
+        if (!device || typeof device.uid !== 'string' || !device.uid) {
+          return send(res, 401, { error: 'unauthenticated' });
+        }
+        const body = await readBody(req, 4096);
+        if (url.pathname === '/api/pair/request-status') {
+          return send(res, 200, await ledgerPairing.status({ deviceUid: device.uid, requestId: body?.requestId }));
+        }
+        const qr = typeof body?.qr === 'string' ? parsePayload(body.qr) : null;
+        if (!qr || qr.projectId !== ledgerPairing.projectId) return send(res, 403, { error: 'pairing_not_allowed' });
+        return send(res, 201, await ledgerPairing.request({ deviceUid: device.uid, orgId: qr.orgId, code: qr.code }));
+      }
     }
     // Device side of pairing, pilot only: the phone is not a shop member, so it redeems a code without a
     // shop session and asks for its own binding status afterwards. In the Firebase backend the same two

@@ -4,6 +4,8 @@ const { hashCode, newCode, TTL_MS } = require('../src/pairing');
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const validId = value => typeof value === 'string' && ID.test(value);
+const CODE = /^[0-9a-f]{32}$/;
+const REQUEST_TTL_MS = 120000;
 const canPair = role => ['owner', 'reviewer'].includes(role);
 
 function mappingRef(db, walletUid, ledgerId) {
@@ -47,8 +49,33 @@ function firestorePairing(db, now = Date.now) {
         return { code, expiresAt };
       });
     },
-    async redeem({ walletUid, ledgerId, orgId, code, deviceUid }) {
-      if (!validId(orgId) || !validId(deviceUid) || !/^[0-9a-f]{32}$/.test(code)) {
+    async request({ deviceUid, orgId, code }) {
+      if (!validId(deviceUid) || !validId(orgId) || !CODE.test(code)) throw new Denied('pairing_not_allowed');
+      const requestId = newCode();
+      const codeHash = hashCode(code);
+      return db.runTransaction(async tx => {
+        const pairing = db.doc(`orgs/${orgId}/scopedPairings/${codeHash}`);
+        const record = (await tx.get(pairing)).data();
+        const at = now();
+        if (!record || record.revokedAt || record.usedBy != null || !(record.expiresAt?.toMillis() > at)) {
+          throw new Denied('pairing_not_allowed');
+        }
+        const expiresAt = Math.min(at + REQUEST_TTL_MS, record.expiresAt.toMillis());
+        tx.create(db.doc(`walletPairingRequests/${hashCode(requestId)}`), {
+          deviceUid, orgId, codeHash, expiresAt: new Date(expiresAt)
+        });
+        return { requestId, expiresAt };
+      });
+    },
+    async status({ deviceUid, requestId }) {
+      if (!validId(deviceUid) || !CODE.test(requestId)) throw new Denied('pairing_not_allowed');
+      const data = (await db.doc(`walletPairingRequests/${hashCode(requestId)}`).get()).data();
+      if (!data || data.deviceUid !== deviceUid) throw new Denied('pairing_not_allowed');
+      if (data.expiresAt.toMillis() <= now()) throw new Denied('code_expired');
+      return data.pairedAt ? { paired: true, pairedAt: data.pairedAt.toMillis() } : { paired: false };
+    },
+    async redeem({ walletUid, ledgerId, orgId, code, deviceUid, requestId }) {
+      if (!validId(orgId) || !CODE.test(code) || (requestId === undefined ? !validId(deviceUid) : !CODE.test(requestId))) {
         throw new Denied('pairing_not_allowed');
       }
       const ref = mappingRef(db, walletUid, ledgerId);
@@ -57,9 +84,21 @@ function firestorePairing(db, now = Date.now) {
         const scope = (await tx.get(ref)).data();
         const shop = await authorizedShop(tx, scope, orgId);
         if (scope.activePairingHash !== codeHash) throw new Denied('pairing_not_allowed');
+        const request = requestId === undefined ? null : db.doc(`walletPairingRequests/${hashCode(requestId)}`);
+        let uid = deviceUid;
+        let requestExpiresAt = Infinity;
+        if (request) {
+          const pending = (await tx.get(request)).data();
+          if (!pending || pending.orgId !== orgId || pending.codeHash !== codeHash || !validId(pending.deviceUid)) {
+            throw new Denied('pairing_not_allowed');
+          }
+          if (pending.pairedAt) throw new Denied('code_used');
+          requestExpiresAt = pending.expiresAt?.toMillis();
+          uid = pending.deviceUid;
+        }
         const pairing = shop.collection('scopedPairings').doc(codeHash);
-        const member = shop.collection('members').doc(deviceUid);
-        const binding = db.doc(`walletPairingDevices/${deviceUid}`);
+        const member = shop.collection('members').doc(uid);
+        const binding = db.doc(`walletPairingDevices/${uid}`);
         const [codeDoc, existing, bound] = await tx.getAll(pairing, member, binding);
         const record = codeDoc.data();
         if (!record || record.revokedAt) throw new Denied('pairing_not_allowed');
@@ -70,8 +109,9 @@ function firestorePairing(db, now = Date.now) {
           throw new Denied('device_already_bound');
         }
         const pairedAt = now();
-        if (!(record.expiresAt?.toMillis() > pairedAt)) throw new Denied('code_expired');
-        tx.update(pairing, { usedBy: deviceUid });
+        if (!(record.expiresAt?.toMillis() > pairedAt && requestExpiresAt > pairedAt)) throw new Denied('code_expired');
+        tx.update(pairing, { usedBy: uid });
+        if (request) tx.update(request, { pairedAt: new Date(pairedAt) });
         tx.set(member, { role: 'device', pairingId: codeHash, joinedAt: new Date(pairedAt), label: 'هاتف' });
         tx.set(binding, { orgId, revoked: false });
         return { pairedAt };

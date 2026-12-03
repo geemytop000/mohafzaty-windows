@@ -426,6 +426,13 @@ public final class ConnectClient {
             for (String f : new String[]{"counterpartyName", "counterpartyPhone", "walletPhone", "reference"}) {
                 Object v = priv.opt(f); b.put(f, v == null ? JSONObject.NULL : v);
             }
+            Object balance = priv.opt("balanceAfterMinor");
+            if (balance instanceof Number) {
+                long minor = ((Number) balance).longValue();
+                if (minor >= 0 && minor <= 9007199254740991L && ((Number) balance).doubleValue() == minor) {
+                    b.put("balanceAfterMinor", minor);
+                }
+            }
             w.add(write(c, base + "/items/" + key + "/private/block", b, false));
         }
         JSONObject ex = new JSONObject().put("expiresAt", exp).put("hasPrivate", hasPrivate)

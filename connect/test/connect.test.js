@@ -229,9 +229,13 @@ test('transfer out with trailing-dot or rendering-artifact balance still parses;
 
 // ---- Privacy model: personal data lives only in the org's own inbox record ----
 test('private block: name, full numbers and raw reference are extracted (synthetic values); summary stays free of them', () => {
-  const r = parse(fx.dateFirst); assert.deepEqual(r.private, { counterpartyName: 'Test User One', counterpartyPhone: '01000000001', walletPhone: '01000000002', reference: '026000000001' });
+  const r = parse(fx.dateFirst); assert.deepEqual(r.private, { counterpartyName: 'Test User One', counterpartyPhone: '01000000001', walletPhone: '01000000002', reference: '026000000001', balanceAfterMinor: 441035 });
   const e = parse(ex.full).private; assert.equal(e.counterpartyName, 'Test User Two'); assert.equal(e.counterpartyPhone, '01100000001'); assert.equal(e.walletPhone, null); assert.equal(e.reference, null);
-  assert.equal(parse(sm.vfDateFirst).private.counterpartyPhone, '01000000004'); assert.equal(parse(sm.vfDateFirst).private.reference, '026000000002');
+  const sent = parse(sm.vfDateFirst);
+  assert.equal(sent.private.counterpartyPhone, '01000000004');
+  assert.equal(sent.private.reference, '026000000002');
+  assert.equal(sent.private.balanceAfterMinor, 91275);
+  assert.equal('balanceAfterMinor' in sent.summary, false);
   assert.equal(parse(sm.eand).private.counterpartyName, null);
   const nasty = parse(fx.dateFirst.replace('Test User One', '<b>x</b> ' + 'A'.repeat(20)));
   assert.ok(!/[<>]/.test(nasty.private.counterpartyName || '') && (nasty.private.counterpartyName || '').length <= 60);

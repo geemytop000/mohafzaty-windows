@@ -383,7 +383,8 @@ function templateParse(t, pack, { receivedAt, orgSalt }) {
     if (amountMinor === null || amountMinor <= 0) continue;
     const feeMinor = g.fee ? amountToMinor(g.fee) : null;
     const occurredAt = toIso(g.date, g.time, receivedAt);
-    const balanceOk = g.balance ? amountToMinor(g.balance) !== null : false;
+    const balanceAfterMinor = g.balance ? amountToMinor(g.balance) : null;
+    const balanceOk = balanceAfterMinor !== null;
     let conf = r.baseConfidence || 70;
     if (occurredAt) conf += 10; if (g.ref) conf += 10; if (g.wallet) conf += 5; if (balanceOk) conf += 0;
     if (!occurredAt) conf -= 10;
@@ -392,11 +393,11 @@ function templateParse(t, pack, { receivedAt, orgSalt }) {
       provider: r.provider, kind: r.kind, direction: r.direction, // direction (money flow) is separate from any accounting category
       amountMinor, feeMinor, currency: 'EGP', walletLast4: last4(g.wallet), counterpartyLast4: last4(g.counterparty),
       occurredAt, receivedAt, confidence: conf, confidenceBand: band(conf),
-      balanceHash: g.balance && balanceOk ? refHash(String(amountToMinor(g.balance)), salt2(orgSalt)) : null,
+      balanceHash: g.balance && balanceOk ? refHash(String(balanceAfterMinor), salt2(orgSalt)) : null,
       ruleId: r.id, ruleVersion: pack.version, refHash: refHash(g.ref, orgSign(orgSalt)),
       counterpartyHash: cpHash(phone(g.counterparty), orgSign(orgSalt)), scamFlags: X.scamSignals(t) },
       private: { counterpartyName: clean(g.name, 60), counterpartyPhone: phone(g.counterparty), walletPhone: phone(g.wallet),
-        reference: g.ref ? normalizeDigits(g.ref).replace(/\s/g, '').slice(0, 40) : null } };
+        reference: g.ref ? normalizeDigits(g.ref).replace(/\s/g, '').slice(0, 40) : null, balanceAfterMinor } };
   }
   return null;
 }
@@ -440,7 +441,7 @@ function tolerantParse(t, pack, { receivedAt, orgSalt, sender }) {
     ruleId: 'tolerant', ruleVersion: pack.version, refHash: refHash(ref, orgSign(orgSalt)),
     counterpartyHash: cpHash(phone(counterparty), orgSign(orgSalt)), scamFlags: X.scamSignals(t) },
     private: { counterpartyName: clean(X.nameAfterLabel(t), 60), counterpartyPhone: phone(counterparty), walletPhone: phone(wallet),
-      reference: ref ? String(ref).slice(0, 40) : null } };
+      reference: ref ? String(ref).slice(0, 40) : null, balanceAfterMinor: balance } };
 }
 const orgSign = s => s; // keeps the salt contract explicit at both call sites
 

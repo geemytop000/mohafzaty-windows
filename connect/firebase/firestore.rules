@@ -266,11 +266,15 @@ service cloud.firestore {
             && !exists(path(base(orgId) + '/items/' + itemId))
             && existsAfter(path(base(orgId) + '/items/' + itemId))
             && getAfter(path(base(orgId) + '/items/' + itemId)).data.hasPrivate == true
-            && request.resource.data.keys().hasOnly(['counterpartyName', 'counterpartyPhone', 'walletPhone', 'reference'])
+            && request.resource.data.keys().hasOnly(['counterpartyName', 'counterpartyPhone', 'walletPhone', 'reference', 'balanceAfterMinor'])
             && (request.resource.data.counterpartyName == null || request.resource.data.counterpartyName is string)
             && (request.resource.data.counterpartyPhone == null || request.resource.data.counterpartyPhone is string)
             && (request.resource.data.walletPhone == null || request.resource.data.walletPhone is string)
-            && (request.resource.data.reference == null || request.resource.data.reference is string);
+            && (request.resource.data.reference == null || request.resource.data.reference is string)
+            && (!('balanceAfterMinor' in request.resource.data)
+                || (request.resource.data.balanceAfterMinor is int
+                    && request.resource.data.balanceAfterMinor >= 0
+                    && request.resource.data.balanceAfterMinor <= 9007199254740991));
           allow update: if false;
           // Erase (owner/reviewer, record updated in the same batch) or purge (record expired).
           allow delete: if (isReviewer(orgId) && !getAfter(path(base(orgId) + '/items/' + itemId)).data.hasPrivate)

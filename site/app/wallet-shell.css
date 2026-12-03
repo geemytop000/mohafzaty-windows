@@ -376,3 +376,18 @@ body.dark-mode .wallet-intro { color: #eee8d9; background: #222c27; border-color
 }
 .wallet-intro-actions [data-intro="skip"] { margin-inline-end: auto; }
 .wallet-intro-actions [data-intro="next"] { background: #2f6f4e; color: #fff; border-color: #2f6f4e; }
+
+.connect-getting-started { line-height: 1.65; }
+.connect-getting-started summary { cursor: pointer; font-weight: 700; color: var(--wallet-accent); padding-block: 7px; }
+.connect-getting-started ol { margin-block: 4px 10px; padding-inline-start: 1.5rem; }
+.connect-getting-started li + li { margin-block-start: 5px; }
+.connect-getting-started .wallet-intro-tip { margin-block-start: 10px; }
+.wallet-intro .wallet-intro-note { font-size: .86rem; color: var(--wallet-muted); }
+
+.wallet-intro[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+#wallet-intro-description { overflow: auto; overscroll-behavior: contain; }
+.wallet-intro.is-settings { margin-block-end: max(12px, env(safe-area-inset-bottom, 0px)); }
+.wallet-intro.is-settings::backdrop { background: #14201c55; }
+@media (min-width: 1024px) {
+  .wallet-intro.is-settings { margin-inline-end: 24px; }
+}

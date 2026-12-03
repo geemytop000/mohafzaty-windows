@@ -3924,6 +3924,14 @@ function viewCaptureSetupCard() {
     '<a class="btn-save green capture-setup-link" href="' + link + '">تفعيل الإشعارات وحالة الاستقبال</a></section>';
 }
 
+const WALLET_RECEPTION_GUIDE = Object.freeze({
+  phone: 'على موبايل أندرويد، التطبيق بيقرأ إشعارات السحب والإيداع المدعومة بعد ما تسمح له، وبيجهّز العملية في صندوق الوارد من غير ما تكتب بياناتها يدويًا.',
+  activate: 'على نفس الموبايل اللي بتتم عليه التحويلات وبتوصله إشعاراتها، ثبّت محفظتي برو، وافتح «الاستقبال التلقائي» ثم «تفعيل الإشعارات وحالة الاستقبال». اتأكد إن إذن القراءة مفعّل وإن الجهاز مربوط.',
+  desktop: 'من الكمبيوتر، ادخل بنفس حساب محفظتي برو وافتح نفس الدفتر. بعد ما الربط والمزامنة يشتغلوا، افتح «الاستقبال التلقائي ← صندوق الوارد» عشان تشوف عمليات السحب والإيداع اللي اتلقطت على الموبايل.',
+  review: 'العملية بتظهر في الوارد من غير إدخال يدوي. راجعها وأكّدها عشان تتسجّل في الدفتر ويتحدّث الرصيد.',
+  warning: 'لو التطبيق مش على الموبايل اللي بتوصله إشعارات التحويل، أو الاستقبال مش مفعّل عليه، العمليات مش هتظهر تلقائيًا على الكمبيوتر.',
+  pilot: 'نسخة التجربة بتستخدم معاملات تجريبية فقط؛ التقاط الإشعارات الحقيقية مش مفعّل فيها.'
+});
 function viewConnectLink() {
   const f = state.connectForm;
   const awaitingSms = connectPhoneRequest?.walletUid === cloudUser?.uid && Boolean(connectPhoneRequest);
@@ -3938,7 +3946,11 @@ function viewConnectLink() {
   };
   const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : 'حساب الاستقبال غير مربوط';
   const head = '<section class="card connect-overview"><h2>الاستقبال التلقائي</h2>' +
-    '<p>راجع المعاملات الواردة من الجرس قبل تسجيلها في الدفتر.</p>' +
+    '<div class="connect-getting-started"><p>' + WALLET_RECEPTION_GUIDE.phone + '</p>' +
+    '<details><summary>إزاي تربط الموبايل بالكمبيوتر؟</summary><ol><li>' + WALLET_RECEPTION_GUIDE.activate + '</li><li>' +
+    WALLET_RECEPTION_GUIDE.desktop + '</li><li>' + WALLET_RECEPTION_GUIDE.review + '</li></ol></details>' +
+    '<p class="wallet-intro-tip"><strong>مهم: </strong>' + WALLET_RECEPTION_GUIDE.warning + '</p>' +
+    ($('pilot-banner') ? '<p class="hint">' + WALLET_RECEPTION_GUIDE.pilot + '</p>' : '') + '</div>' +
     '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
@@ -4040,16 +4052,18 @@ function onInput(e) {
   updatePreviews();
 }
 
-async function goTab(t) {
+async function goTab(t, stillWanted = () => true) {
   const isCashier = getCurrentUser().role === 'cashier';
   if (isCashier && t === 'set') {
     toast('شاشة الإعدادات مقفولة ومخصصة للمدير فقط');
-    return;
+    return false;
   }
-  if (t === 'set' && !(await requireAuth('الدخول للإعدادات', 'settings'))) return;
+  if (t === 'set' && !(await requireAuth('الدخول للإعدادات', 'settings'))) return false;
+  if (!stillWanted()) return false;
   state.tab = t; state.panel = null; state.err = ''; state.mobileMenuOpen = false;
   if (t === 'set') initSetDrafts();
   render(); if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+  return true;
 }
 
 async function handleClick(e) {
@@ -4352,18 +4366,28 @@ async function onSignedIn(u) {
 }
 // The tour is queued only when the Wallet account is actually created.
 const WALLET_TOUR_STEPS = [
-  ['connect', 'الاستقبال التلقائي',
-    'من هنا بتربط حساب الاستقبال بالدفتر، وبتتابع حالة الربط وصندوق الوارد.',
-    'على أندرويد افتح «تفعيل الإشعارات وحالة الاستقبال» واتبع خطوات الربط. بعد الربط راجع المعاملات في صندوق الوارد قبل ما تسجّلها. الجولة نفسها مش بتفعّل أي صلاحية.'],
+  ['connect', 'الاستقبال التلقائي على الموبايل', WALLET_RECEPTION_GUIDE.phone, WALLET_RECEPTION_GUIDE.activate],
+  ['connect', 'من الموبايل لدفتر الكمبيوتر', WALLET_RECEPTION_GUIDE.desktop + ' ' + WALLET_RECEPTION_GUIDE.review, 'مهم: ' + WALLET_RECEPTION_GUIDE.warning],
   ['home', 'الرئيسية', 'هنا بتشوف ملخص الأرصدة وحركة اليوم في الدفتر المفتوح.'],
-  ['wallets', 'إدارة الخطوط', 'ضيف رقم المحفظة أو حساب البنك، اختار الشركة، وتابع الأرصدة والحدود. على الموبايل هتلاقيها تحت «المزيد».'],
+  ['wallets', 'إدارة الخطوط', 'هنا بتضيف خطوط المحافظ وحسابات البنوك، وبتشوف العدد الكلي للخطوط المضافة، ورصيد كل خط وحدوده اليومية والشهرية. تقدر تصفّي الخطوط حسب الشركة أو البنك.', 'على الموبايل هتلاقي «إدارة الخطوط» تحت «المزيد».'],
   ['ops', 'العمليات', 'هنا سجل العمليات اللي اتقيّدت في الدفتر. تقدر تبحث وتفلتر وتراجع التفاصيل.'],
   ['cust', 'العملاء', 'هنا تتابع أرصدة العملاء والمديونيات وتراجع حركة كل عميل.'],
-  ['rep', 'التقارير', 'هنا تراجع ملخص النشاط لفترة تختارها وتشوف حركة الدفتر والعمولات.']
+  ['rep', 'التقارير', 'هنا تراجع ملخص النشاط لفترة تختارها وتشوف حركة الدفتر والعمولات.'],
+  ['set', 'الإعدادات: المحل والموظفين والعمولات', 'عدّل اسم المحل وأسماء الموظفين، واختار تسميات السحب والإيداع. هنا بتحدد نسب العمولات والحد الأدنى، وتضبط أقسام الحسابات وتنبيه نقص الكاش، وتختار إظهار الأرصدة للكاشير أو قفل البرنامج عند الفتح.', 'التغييرات مش بتتطبق غير لما تضغط «حفظ الإعدادات».', 'business'],
+  ['set', 'الإعدادات: الأرصدة', 'حدد رصيد الدرج والموبايل اللي هتبدأ بيه. لو محتاج تصحّح الرصيد بعد كده، اختار الخانة أو الخط والمبلغ والتاريخ من «تعديل الرصيد».', 'تعديل الرصيد بيتسجّل كعملية منفصلة؛ الرصيد الافتتاحي مخصص لنقطة البداية.', 'balances'],
+  ['set', 'الإعدادات: كلمات السر والأمان', 'اختار كلمة سر موحّدة أو كلمات سر منفصلة لحساب المدير، وفتح الإعدادات، وإلغاء العمليات وتعديل الأرصدة، والتبديل للكاشير. أي إجراء من غير كلمة سر مخصصة بيرجع لكلمة سر المدير العامة.', '', 'security'],
+  ['set', 'الإعدادات: النسخ الاحتياطي والتصدير', 'نزّل نسخة JSON أو استرجع نسخة محفوظة. في المتصفحات اللي بتدعم الحفظ التلقائي تقدر تختار مجلد للنسخ، وتقدر تنزّل ملفات الشهور من نفس القسم.', 'قبل استرجاع أي نسخة، راجع تاريخها وخُد نسخة من بياناتك الحالية.', 'backup'],
+  ['set', 'الإعدادات: سجل التدقيق', 'راجع آخر ٤٠ إجراء حساس في الدفتر، مع وقت الإجراء وتفاصيله، زي تغييرات الرصيد. الجولة دي بتشرح الإعدادات من غير ما تغيّرها.', '', 'audit']
 ];
 let walletRegistration = null;
 let walletTourUid = '';
 let walletTourDialog = null;
+function dismissWalletTour(dialog = walletTourDialog) {
+  if (!dialog || walletTourDialog !== dialog) return;
+  walletTourDialog = null;
+  if (dialog.open) dialog.close();
+  dialog.remove();
+}
 function walletTourKey(uid) { return 'wl:intro-v1:' + uid; }
 async function registerWalletAccount(email, password) {
   let settle;
@@ -4393,13 +4417,14 @@ function startWalletTour() {
   dialog.setAttribute('aria-labelledby', 'wallet-intro-title');
   dialog.setAttribute('aria-describedby', 'wallet-intro-description');
   dialog.innerHTML = '<p class="wallet-intro-count"></p><h2 id="wallet-intro-title" tabindex="-1"></h2>' +
-    '<div id="wallet-intro-description"><p></p><p class="wallet-intro-tip" hidden></p></div>' +
+    '<div id="wallet-intro-description"><p></p><p class="wallet-intro-tip" hidden></p><p class="wallet-intro-note" hidden></p></div>' +
     '<div class="wallet-intro-actions"><button type="button" data-intro="skip">تخطي</button>' +
     '<button type="button" data-intro="back">السابق</button>' +
     '<button type="button" data-intro="next">التالي</button></div>';
   document.body.append(dialog);
   walletTourDialog = dialog;
   let step = 0;
+  let settingsDenied = false;
   const get = selector => dialog.querySelector(selector);
   const next = get('[data-intro="next"]'), back = get('[data-intro="back"]');
   const focusTab = () => $('app').querySelector('.wallet-nav [aria-current="page"]')?.focus({preventScroll:true});
@@ -4408,20 +4433,41 @@ function startWalletTour() {
       lsSet(walletTourKey(uid), status);
       if (walletTourUid === uid) walletTourUid = '';
     }
-    dialog.close();
+    dismissWalletTour(dialog);
     if (openReception) void goTab('connect').then(focusTab);
     else focusTab();
   };
-  const showStep = () => {
-    const [tab, title, description, tip] = WALLET_TOUR_STEPS[step];
-    void goTab(tab);
+  const showStep = async () => {
+    const [tab, title, description, tip, settingsId] = WALLET_TOUR_STEPS[step];
+    if (tab === 'set') {
+      if (state.tab !== 'set' && !settingsDenied) {
+        // The password prompt must not sit behind the tour's modal dialog.
+        if (dialog.open) dialog.close();
+        try { settingsDenied = !(await goTab(tab, () => walletTourDialog === dialog)); }
+        catch (e) { settingsDenied = true; }
+        if (walletTourDialog !== dialog) return;
+      }
+      if (state.tab === 'set') {
+        const groups = $('app').querySelectorAll('.wallet-settings [data-settings-group]');
+        for (const group of groups) group.open = group.dataset.settingsGroup === settingsId;
+        for (const group of groups) if (group.open) group.scrollIntoView({block:'start'});
+      }
+    } else {
+      settingsDenied = false;
+      void goTab(tab);
+    }
+    dialog.classList.toggle('is-settings', tab === 'set' && state.tab === 'set');
+    get('#wallet-intro-description').scrollTop = 0;
     get('.wallet-intro-count').textContent = 'جولة محفظتي برو · ' + (step + 1) + ' من ' + WALLET_TOUR_STEPS.length;
     get('h2').textContent = title;
     get('#wallet-intro-description p').textContent = description;
     const help = get('.wallet-intro-tip');
     help.hidden = !tip;
-    help.textContent = tip && $('pilot-banner')
-      ? tip + ' نسخة التجربة بتستخدم معاملات تجريبية فقط.' : (tip || '');
+    help.textContent = tip || '';
+    const note = get('.wallet-intro-note');
+    note.textContent = tab === 'connect' && $('pilot-banner') ? WALLET_RECEPTION_GUIDE.pilot
+      : tab === 'set' && settingsDenied ? 'الإعدادات ما اتفتحتش. تقدر تكمل الشرح من غير ما تغيّر أي حاجة.' : '';
+    note.hidden = !note.textContent;
     back.hidden = step === 0;
     next.textContent = step === WALLET_TOUR_STEPS.length - 1 ? 'إنهاء وفتح الاستقبال' : 'التالي';
     if (!dialog.open) dialog.showModal();
@@ -4429,16 +4475,12 @@ function startWalletTour() {
   };
   next.onclick = () => {
     if (step === WALLET_TOUR_STEPS.length - 1) finish('complete', true);
-    else { step++; showStep(); }
+    else { step++; return showStep(); }
   };
-  back.onclick = () => { if (step > 0) { step--; showStep(); } };
+  back.onclick = () => { if (step > 0) { step--; return showStep(); } };
   get('[data-intro="skip"]').onclick = () => finish('skipped', false);
   dialog.addEventListener('cancel', event => { event.preventDefault(); finish('skipped', false); });
-  dialog.addEventListener('close', () => {
-    if (walletTourDialog === dialog) walletTourDialog = null;
-    dialog.remove();
-  }, {once:true});
-  showStep();
+  void showStep();
 }
 function authOverlay(inner) {
   let o = document.getElementById('authOv');
@@ -4637,7 +4679,7 @@ async function approvePhoneCapture() {
 
 function openWalletDeepLink() {
   if (!captureApprovalReady || !cloudUser) return;
-  if ((location.hash === '#inbox' || /^#capture-approval=[a-f0-9]{64}$/.test(location.hash)) && walletTourDialog?.open) walletTourDialog.close();
+  if ((location.hash === '#inbox' || /^#capture-approval=[a-f0-9]{64}$/.test(location.hash))) dismissWalletTour();
   if (location.hash === '#inbox') {
     history.replaceState(null, '', location.pathname + location.search);
     goTab('bell');

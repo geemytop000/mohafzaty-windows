@@ -3559,7 +3559,7 @@ async function bellReject(id) {
 // ----- Connect link (phase 3): a second named Firebase app signed in with the shop's Connect reviewer account -----
 // Public web config of the Connect project (identifies it, grants nothing; Firestore rules decide access).
 const CONNECT_CFG = {"apiKey": "AIzaSyA_xykqiWRF59_U04xuI59j5r2X0HQ_byU", "authDomain": "mohafzaty-pro.firebaseapp.com", "projectId": "mohafzaty-pro", "appId": "1:469347003444:web:6f966d6e1abf6463782e61"};
-state.connectForm = { email: '', pw: '', phone: '', sms: '', busy: false, err: '', notice: '' };
+state.connectForm = { email: '', phone: '', busy: false, err: '', notice: '' };
 let connectPhoneRequest = null;
 state.connect.account = '';
 const legacyConnectWallet = lsGet('wl:uid');
@@ -3639,7 +3639,12 @@ function connectErrMsg(e) {
 async function connectLink(method = 'password') {
   const f = state.connectForm;
   if (f.busy) return;
-  const email = f.email.trim(), pw = f.pw, phone = f.phone.trim(), sms = f.sms.trim();
+  const email = ($('connect-email')?.value ?? f.email).trim();
+  const pw = $('connect-pw')?.value ?? '';
+  const phone = ($('connect-phone')?.value ?? f.phone).trim();
+  const sms = ($('connect-sms')?.value ?? '').trim();
+  f.email = email;
+  f.phone = phone;
   const app = connectApp(), walletUid = cloudUser && cloudUser.uid;
   if (!app || !walletUid) { f.err = 'افتح الدفتر بحسابك واتصل بالإنترنت، ثم جرّب الربط.'; return render(); }
   if (method === 'password' && (!email || !pw)) { f.err = 'اكتب الإيميل وكلمة السر'; return render(); }
@@ -3700,7 +3705,7 @@ async function connectLink(method = 'password') {
   } finally {
     if (verifier) verifier.clear();
     if (captchaElement) captchaElement.remove();
-    f.busy = false; f.pw = ''; f.sms = ''; render();
+    f.busy = false; render();
   }
 }
 async function connectUnlink() {
@@ -3850,7 +3855,7 @@ function viewConnectLink() {
   return head + devices + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
     '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
     '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
-    '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off" data-bind="connectForm.pw" value=""></div>' +
+    '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off"></div>' +
     (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
     (f.notice ? '<p role="status">' + esc(f.notice) + '</p>' : '') +
     '<button class="btn-save green" data-act="connectLink"' + disabled + '>ربط بالبريد</button>' +
@@ -3858,7 +3863,7 @@ function viewConnectLink() {
     '<button class="btn-save" data-act="connectGoogle"' + disabled + '>المتابعة بحساب Google</button>' +
     '<div class="field"><label for="connect-phone">رقم الهاتف بكود الدولة</label><input id="connect-phone" type="tel" dir="ltr" autocomplete="tel" data-bind="connectForm.phone" value="' + esc(f.phone) + '"></div>' +
     '<button class="btn-save" data-act="connectSendSms"' + disabled + '>إرسال رمز للهاتف</button>' +
-    (awaitingSms ? '<div class="field"><label for="connect-sms">رمز التحقق</label><input id="connect-sms" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="one-time-code" data-bind="connectForm.sms"></div>' +
+    (awaitingSms ? '<div class="field"><label for="connect-sms">رمز التحقق</label><input id="connect-sms" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="one-time-code"></div>' +
       '<button class="btn-save" data-act="connectConfirmSms"' + disabled + '>تأكيد رمز الهاتف</button>' : '') +
     (cloudUser && lsGet(connectBindingKey(cloudUser.uid)) ? '<button class="btn-save" data-act="connectRestore"' + (f.busy ? ' disabled' : '') + '>استعادة الربط</button>' : '') +
     '<p class="hint">كلمة السر بتستخدم لتسجيل الدخول لحساب الاستقبال.</p></section>';

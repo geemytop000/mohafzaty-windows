@@ -6,7 +6,7 @@
     <string name="connect_capture_label">إذونات محفظتي برو</string>
     <string name="connect_capture_service_label">الاستقبال التلقائي للرسائل</string>
     <string name="pair_scan_prompt">وجّه الكاميرا ناحية كود الربط على شاشة المحل</string>
-    <string name="connect_open_inbox_failed">تعذر فتح صندوق الوارد. افتح المتصفح وادخل على mohafzaty-pro.web.app</string>
+    <string name="connect_open_inbox_failed">تعذر فتح صندوق الوارد. افتح المتصفح وادخل على mohafzaty-windows-production.up.railway.app</string>
     <string name="connect_capture_settings_failed">تعذر فتح إعدادات الوصول</string>
     <string name="connect_duplicate">الرسالة دي محفوظة قبل كده، مفيش نسخة تانية</string>
     <string name="update_channel">تحديثات التطبيق</string>
@@ -20,6 +20,6 @@
     <string name="notice_standing_text">التحويلات بتروح لصندوق الوارد على الويب على طول. المراجعة هناك.</string>
     <string name="notice_fail_title">فيه معاملات مستنية المزامنة</string>
     <string name="notice_fail_text">%1$d معاملة لسه ما وصلتش للمحل. اتأكد من النت، أو افتح التطبيق.</string>
-    <string name="launch_url">https://mohafzatypro.com/app/</string>
-    <string name="asset_statements" translatable="false">[{&quot;relation&quot;:[&quot;delegate_permission/common.handle_all_urls&quot;],&quot;target&quot;:{&quot;namespace&quot;:&quot;web&quot;,&quot;site&quot;:&quot;https://mohafzatypro.com&quot;}}]</string>
+    <string name="launch_url">https://mohafzaty-windows-production.up.railway.app/app/</string>
+    <string name="asset_statements" translatable="false">[{&quot;relation&quot;:[&quot;delegate_permission/common.handle_all_urls&quot;],&quot;target&quot;:{&quot;namespace&quot;:&quot;web&quot;,&quot;site&quot;:&quot;https://mohafzaty-windows-production.up.railway.app&quot;}}]</string>
 </resources>

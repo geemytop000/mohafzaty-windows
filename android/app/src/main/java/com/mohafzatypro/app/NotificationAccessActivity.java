@@ -54,6 +54,7 @@ public class NotificationAccessActivity extends Activity {
         @JavascriptInterface public String status() {
             try {
                 JSONObject o = new JSONObject(CaptureState.statusJson(NotificationAccessActivity.this));
+                o.put("pilotSynthetic", true);
                 o.put("granted", CaptureState.listenerEnabled(NotificationAccessActivity.this));
                 o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
                 o.put("simSupported", SmsLineHint.supported());
@@ -111,6 +112,16 @@ public class NotificationAccessActivity extends Activity {
             try { ParseBridge.get().selfTest(NotificationAccessActivity.this); } catch (Throwable ignored) { }
         }
 
+        @JavascriptInterface public boolean sendPilotSample() {
+            if (!CaptureState.configured(NotificationAccessActivity.this)) return false;
+            final String binding = CaptureState.binding(NotificationAccessActivity.this);
+            final String sender = "VF-Cash";
+            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: 08:36 01-12-26 رقم العملية: 026000000711 تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
+            ParseBridge.get().parse(NotificationAccessActivity.this, sample, "", sender,
+                    json -> CaptureSink.handle(NotificationAccessActivity.this, binding, json, sender, "2222"));
+            return true;
+        }
+
         @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
 
         /** Opens the runtime grant once, then Android's own notification controls. */
@@ -149,7 +160,7 @@ public class NotificationAccessActivity extends Activity {
             runOnUiThread(() -> {
                 try {
                     boolean walletInbox = !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty();
-                    String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/#inbox" : WEB_INBOX_URL;
+                    String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot#inbox" : WEB_INBOX_URL;
                     Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
                     i.addCategory(Intent.CATEGORY_BROWSABLE);
                     if (walletInbox) i.setClassName(NotificationAccessActivity.this,
@@ -194,18 +205,13 @@ public class NotificationAccessActivity extends Activity {
         }
 
         /** Looks for a newer build. force = the person pressed the button; otherwise at most every few hours. */
-        @JavascriptInterface public void checkUpdate(boolean force) {
-            new Thread(() -> {
-                UpdateChecker.check(NotificationAccessActivity.this, force);
-                runOnUiThread(NotificationAccessActivity.this::reload);
-            }).start();
-        }
+        @JavascriptInterface public void checkUpdate(boolean force) { }
 
         /** Downloads the published build, verifies its sha256, and offers it to Android's installer. */
-        @JavascriptInterface public void installUpdate() { UpdateInstaller.start(NotificationAccessActivity.this); }
+        @JavascriptInterface public void installUpdate() { /* Updates disabled in the pilot. */ }
 
         /** Hands the already downloaded and verified file to the installer. */
-        @JavascriptInterface public boolean installReady() { return UpdateInstaller.launch(NotificationAccessActivity.this); }
+        @JavascriptInterface public boolean installReady() { return false; }
 
         /** The install guide is bundled, so it works offline. */
         @JavascriptInterface public void openGuide() {
@@ -226,7 +232,7 @@ public class NotificationAccessActivity extends Activity {
     private static final int SIM_NUMBER_REQ = 4107;
     private static final int SMS_REQ = 7717;
     private static final int NOTIFY_REQ = 9911;
-    static final String WEB_INBOX_URL = "https://mohafzaty-pro.web.app/";
+    static final String WEB_INBOX_URL = BuildConfig.WEB_BASE_URL + "/app/";
     private volatile boolean pairBusy = false;
     private volatile String pairError = "";
 
@@ -241,7 +247,7 @@ public class NotificationAccessActivity extends Activity {
             String binding = CaptureState.binding(this);
             String challenge = ConnectClient.sha256(verifier);
             Intent intent = new Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/#capture-approval=" + challenge));
+                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot#capture-approval=" + challenge));
             intent.setClassName(this, "com.google.androidbrowserhelper.trusted.LauncherActivity");
             pairBusy = true;
             pairError = "";

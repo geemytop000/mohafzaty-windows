@@ -176,6 +176,12 @@
     if (bridge) { try { s = JSON.parse(bridge.status()); } catch (e) { s = null; } }
     if (s && s.sync && s.sync.running && n < 40) setTimeout(function () { pollSync(n + 1); }, 700);
   }
+  el('pilotSample').onclick = function () {
+    el('pilotSampleStatus').textContent = bridge && bridge.sendPilotSample()
+      ? 'بدأت معالجة العينة. راجع حالة المزامنة ثم صندوق الوارد.'
+      : 'فعّل الالتقاط بحساب الاختبار أولًا.';
+    setTimeout(load, 2000);
+  };
   el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(function () { pollSync(0); }, 300); } };
   el('selftest').onclick = function () {
     if (!bridge) return;

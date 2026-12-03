@@ -2683,7 +2683,7 @@ function bannersHtml() {
       h += '<div class="banner noprint"><span>قائمة المراجعة القديمة متاحة على الجهاز</span><button type="button" class="btn-save" data-act="tab" data-tab="legacyReview">عرض القائمة القديمة</button></div>';
     }
   }
-  if (cloudUser && !cloudUser.emailVerified) h += '<div class="banner noprint" style="background:#FFF3CD;border-color:#FFEEBA;color:#856404"><span>✉️ فعّل بريدك الإلكتروني (بعتنا لك رابط) عشان تقدر تستعيد حسابك لو نسيت كلمة المرور.</span><button class="btn-save" data-act="acct">حسابي</button></div>';
+  if (cloudUser?.email && !cloudUser.emailVerified) h += '<div class="banner noprint" style="background:#FFF3CD;border-color:#FFEEBA;color:#856404"><span>✉️ فعّل بريدك الإلكتروني (بعتنا لك رابط) عشان تقدر تستعيد حسابك لو نسيت كلمة المرور.</span><button class="btn-save" data-act="acct">حسابي</button></div>';
   const days = (Date.now() - (S().lastBackup || 0)) / 86400000;
   if (state.txns.length && days > 7)
     h += '<div class="banner noprint"><span>⚠️ آخر نسخة احتياطية ' + (S().lastBackup ? 'من ' + Math.floor(days) + ' يوم' : 'لسه ما اتعملتش') + ' — خد نسخة دلوقتي.</span><button class="btn-save" data-act="backup">نسخة احتياطية</button></div>';
@@ -3559,8 +3559,7 @@ async function bellReject(id) {
 // ----- Connect link (phase 3): a second named Firebase app signed in with the shop's Connect reviewer account -----
 // Public web config of the Connect project (identifies it, grants nothing; Firestore rules decide access).
 const CONNECT_CFG = {"apiKey": "AIzaSyA_xykqiWRF59_U04xuI59j5r2X0HQ_byU", "authDomain": "mohafzaty-pro.firebaseapp.com", "projectId": "mohafzaty-pro", "appId": "1:469347003444:web:6f966d6e1abf6463782e61"};
-state.connectForm = { email: '', phone: '', busy: false, err: '', notice: '' };
-let connectPhoneRequest = null;
+state.connectForm = { email: '', busy: false, err: '', notice: '' };
 state.connect.account = '';
 const legacyConnectWallet = lsGet('wl:uid');
 function connectBindingKey(walletUid) { return 'wl:connect:' + walletUid; }
@@ -3641,24 +3640,13 @@ async function connectLink(method = 'password') {
   if (f.busy) return;
   const email = ($('connect-email')?.value ?? f.email).trim();
   const pw = $('connect-pw')?.value ?? '';
-  const phone = ($('connect-phone')?.value ?? f.phone).trim();
-  const sms = ($('connect-sms')?.value ?? '').trim();
   f.email = email;
-  f.phone = phone;
   const app = connectApp(), walletUid = cloudUser && cloudUser.uid;
   if (!app || !walletUid) { f.err = 'افتح الدفتر بحسابك واتصل بالإنترنت، ثم جرّب الربط.'; return render(); }
   if (method === 'password' && (!email || !pw)) { f.err = 'اكتب الإيميل وكلمة السر'; return render(); }
   if (method === 'reset' && !email) { f.err = 'اكتب بريد حساب الاستقبال الأول.'; return render(); }
-  if (method === 'phone' && !/^\+[1-9][0-9]{7,14}$/.test(phone)) {
-    f.err = 'اكتب رقم الهاتف بكود الدولة، مثل +20 للأرقام المصرية.'; return render();
-  }
-  if (method === 'confirmPhone' && (!connectPhoneRequest || connectPhoneRequest.walletUid !== walletUid ||
-      connectPhoneRequest.phone !== phone || !/^[0-9]{6}$/.test(sms))) {
-    f.err = 'اطلب رمزًا للرقم المكتوب ثم أدخل الرمز المكوّن من ٦ أرقام.'; return render();
-  }
   f.busy = true; f.err = ''; f.notice = ''; render();
   const auth = app.auth();
-  let captchaElement, verifier;
   try {
     if (method === 'reset') {
       await auth.sendPasswordResetEmail(email);
@@ -3667,44 +3655,23 @@ async function connectLink(method = 'password') {
     }
     await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
     if (cloudUser?.uid !== walletUid) return;
-    if (method === 'google') {
-      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
-    } else if (method === 'phone') {
-      connectPhoneRequest = null;
-      captchaElement = document.createElement('div');
-      document.body.appendChild(captchaElement);
-      verifier = new firebase.auth.RecaptchaVerifier(captchaElement, { size: 'invisible' }, app);
-      const confirmation = await auth.signInWithPhoneNumber(phone, verifier);
-      if (cloudUser?.uid === walletUid) {
-        connectPhoneRequest = { confirmation, phone, walletUid };
-        f.notice = 'أدخل رمز التحقق اللي وصلك على الهاتف.';
-      }
-      return;
-    } else if (method === 'confirmPhone') {
-      await connectPhoneRequest.confirmation.confirm(sms);
-      connectPhoneRequest = null;
-    } else {
-      await auth.signInWithEmailAndPassword(email, pw);
-    }
+    await auth.signInWithEmailAndPassword(email, pw);
     const ident = await connectIdentity(app);
     if (cloudUser?.uid !== walletUid) {
       await auth.signOut();
       return;
     }
     saveConnectBinding(walletUid, ident.uid);
-    connectPhoneRequest = null;
-    f.email = ''; f.phone = '';
+    f.email = '';
     state.connect.account = ident.email || auth.currentUser?.phoneNumber || '';
     connectAttach(connectFirestoreSource(app, ident));
     toast('تم ربط الإشعارات');
   } catch (e) {
-    if (method !== 'reset' && method !== 'phone') { try { await auth.signOut(); } catch (x) {} }
+    if (method !== 'reset') { try { await auth.signOut(); } catch (x) {} }
     f.err = method === 'reset' && e?.code === 'auth/user-not-found'
       ? '' : connectErrMsg(e);
     if (!f.err) f.notice = 'لو البريد مسجّل، هيوصلك رابط إعادة تعيين كلمة المرور.';
   } finally {
-    if (verifier) verifier.clear();
-    if (captchaElement) captchaElement.remove();
     f.busy = false; render();
   }
 }
@@ -3831,7 +3798,6 @@ function viewCaptureSetupCard() {
 }
 function viewConnectLink() {
   const f = state.connectForm;
-  const awaitingSms = connectPhoneRequest?.walletUid === cloudUser?.uid && Boolean(connectPhoneRequest);
   const disabled = f.busy ? ' disabled' : '';
   const linked = Boolean(state.connect.source);
   const feedLabels = {
@@ -3860,11 +3826,6 @@ function viewConnectLink() {
     (f.notice ? '<p role="status">' + esc(f.notice) + '</p>' : '') +
     '<button class="btn-save green" data-act="connectLink"' + disabled + '>ربط بالبريد</button>' +
     '<button class="btn-save" data-act="connectReset"' + disabled + '>إعادة تعيين كلمة المرور</button>' +
-    '<button class="btn-save" data-act="connectGoogle"' + disabled + '>المتابعة بحساب Google</button>' +
-    '<div class="field"><label for="connect-phone">رقم الهاتف بكود الدولة</label><input id="connect-phone" type="tel" dir="ltr" autocomplete="tel" data-bind="connectForm.phone" value="' + esc(f.phone) + '"></div>' +
-    '<button class="btn-save" data-act="connectSendSms"' + disabled + '>إرسال رمز للهاتف</button>' +
-    (awaitingSms ? '<div class="field"><label for="connect-sms">رمز التحقق</label><input id="connect-sms" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="one-time-code"></div>' +
-      '<button class="btn-save" data-act="connectConfirmSms"' + disabled + '>تأكيد رمز الهاتف</button>' : '') +
     (cloudUser && lsGet(connectBindingKey(cloudUser.uid)) ? '<button class="btn-save" data-act="connectRestore"' + (f.busy ? ' disabled' : '') + '>استعادة الربط</button>' : '') +
     '<p class="hint">كلمة السر بتستخدم لتسجيل الدخول لحساب الاستقبال.</p></section>';
 }
@@ -3975,9 +3936,6 @@ async function handleClick(e) {
     case 'connectRetry': if (state.connect.source) connectAttach(state.connect.source); return;
     case 'connectLink': return connectLink();
     case 'connectReset': return connectLink('reset');
-    case 'connectGoogle': return connectLink('google');
-    case 'connectSendSms': return connectLink('phone');
-    case 'connectConfirmSms': return connectLink('confirmPhone');
     case 'issueDevicePairing': return issueDevicePairing();
     case 'connectUnlink': return connectUnlink();
     case 'bellMatch': return bellMatch(el.dataset.id);
@@ -4274,8 +4232,17 @@ function showAuthForm(mode, note) {
     (reg ? '<label for="auName" style="font-size:13px">الاسم</label><input id="auName" style="' + AUTH_IN + '" autocomplete="name">' : '') +
     '<label for="auEmail" style="font-size:13px">البريد الإلكتروني</label><input id="auEmail" type="email" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="email">' +
     '<label for="auPw" style="font-size:13px">كلمة المرور</label><input id="auPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="' + (reg ? 'new-password' : 'current-password') + '">' +
-    '<div id="auMsg" style="min-height:20px;font-size:13px;color:#8C3A2E;margin-bottom:8px">' + (note || '') + '</div>' +
+    '<div id="auMsg" role="status" style="min-height:20px;font-size:13px;color:#8C3A2E;margin-bottom:8px">' + esc(note || '') + '</div>' +
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
+    '<div class="wallet-auth-options">' +
+    '<button type="button" id="auGoogle">المتابعة باستخدام Google</button>' +
+    '<button type="button" id="auShowPhone" aria-expanded="false" aria-controls="auPhonePanel">المتابعة برقم الهاتف</button>' +
+    (reg ? '<button type="button" id="auGuest">المتابعة كضيف</button><p class="auth-hint">حساب الضيف مؤقت على المتصفح ده. الخروج أو مسح بيانات المتصفح ممكن يفقدك الوصول للدفتر.</p>' : '') +
+    '</div><div id="auPhonePanel" hidden>' +
+    '<label for="auPhone">رقم الهاتف بكود الدولة</label><input id="auPhone" type="tel" dir="ltr" autocomplete="tel" style="' + AUTH_IN + '">' +
+    '<button type="button" id="auSendSms" style="' + AUTH_BTN + '">إرسال رمز التحقق</button>' +
+    '<div id="auSmsPanel" hidden><label for="auSms">رمز التحقق</label><input id="auSms" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="one-time-code" style="' + AUTH_IN + '">' +
+    '<button type="button" id="auConfirmSms" style="' + AUTH_BTN + '">تأكيد الرمز</button></div></div>' +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
           : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>')
@@ -4284,12 +4251,75 @@ function showAuthForm(mode, note) {
   q('#auTabIn').onclick = function () { showAuthForm('login'); };
   q('#auTabReg').onclick = function () { showAuthForm('register'); };
   const msg = function (t, ok) { const m = q('#auMsg'); m.style.color = ok ? '#2F6F4E' : '#8C3A2E'; m.textContent = t; };
+  let phoneRequest = null, busy = false;
+  async function authAction(action) {
+    if (busy) return;
+    busy = true;
+    o.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    msg('جارِ التنفيذ…', true);
+    try { await action(); }
+    catch (e) { msg(authMsg(e)); }
+    finally {
+      busy = false;
+      o.querySelectorAll('button').forEach(button => { button.disabled = false; });
+    }
+  }
+  function recordWalletSignup(credential, method) {
+    if (!credential.additionalUserInfo?.isNewUser) return;
+    lsSet('wl:welcome', '1');
+    if (typeof window.gtag === 'function') window.gtag('event', 'sign_up', { method });
+  }
+  q('#auGoogle').onclick = () => authAction(async () => {
+    const credential = await fbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    recordWalletSignup(credential, 'google');
+  });
+  const guest = q('#auGuest');
+  if (guest) guest.onclick = () => authAction(async () => {
+    await fbAuth.signInAnonymously();
+  });
+  q('#auShowPhone').onclick = () => {
+    const panel = q('#auPhonePanel');
+    panel.hidden = !panel.hidden;
+    q('#auShowPhone').setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) q('#auPhone').focus();
+  };
+  q('#auSendSms').onclick = () => {
+    const number = q('#auPhone').value.trim();
+    if (!/^\+[1-9][0-9]{7,14}$/.test(number)) return msg('اكتب رقم الهاتف بكود الدولة، مثل +20 للأرقام المصرية.');
+    return authAction(async () => {
+      phoneRequest = null;
+      q('#auSmsPanel').hidden = true;
+      const container = document.createElement('div');
+      o.appendChild(container);
+      let verifier;
+      try {
+        verifier = new firebase.auth.RecaptchaVerifier(container, { size: 'invisible' });
+        phoneRequest = { number, confirmation: await fbAuth.signInWithPhoneNumber(number, verifier) };
+        q('#auSmsPanel').hidden = false;
+        q('#auSms').focus();
+        msg('أدخل رمز التحقق اللي وصلك على الهاتف.', true);
+      } finally {
+        if (verifier) verifier.clear();
+        container.remove();
+      }
+    });
+  };
+  q('#auConfirmSms').onclick = () => {
+    const code = q('#auSms').value.trim();
+    if (!phoneRequest || phoneRequest.number !== q('#auPhone').value.trim() || !/^[0-9]{6}$/.test(code)) {
+      return msg('اطلب رمزًا للرقم المكتوب ثم اكتب رمز التحقق المكوّن من ٦ أرقام.');
+    }
+    return authAction(async () => {
+      const credential = await phoneRequest.confirmation.confirm(code);
+      phoneRequest = null;
+      recordWalletSignup(credential, 'phone');
+    });
+  };
   const go = async function () {
     const email = q('#auEmail').value.trim(), pw = q('#auPw').value, name = reg ? q('#auName').value.trim() : '';
     if (!email || !pw) return msg('اكتب البريد وكلمة المرور');
     if (reg && !name) return msg('اكتب اسمك');
-    q('#auGo').disabled = true; msg('جارِ التنفيذ…', true);
-    try {
+    return authAction(async () => {
       if (reg) {
         const cred = await fbAuth.createUserWithEmailAndPassword(email, pw);
         // Record a conversion only after Firebase confirms that the account was created.
@@ -4300,10 +4330,14 @@ function showAuthForm(mode, note) {
         try { await cred.user.sendEmailVerification(); } catch (e) {}
         lsSet('wl:welcome', '1');
       } else { await fbAuth.signInWithEmailAndPassword(email, pw); }
-    } catch (e) { q('#auGo').disabled = false; msg(authMsg(e)); }
+    });
   };
   q('#auGo').onclick = go;
-  o.querySelectorAll('input').forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); }); });
+  o.querySelectorAll('input').forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') {
+    if (i.id === 'auPhone') q('#auSendSms').click();
+    else if (i.id === 'auSms') q('#auConfirmSms').click();
+    else go();
+  } }); });
   const fg = q('#auForgot');
   if (fg) fg.onclick = async function (ev) {
     ev.preventDefault();
@@ -4349,18 +4383,20 @@ function accountDialog() {
   if (!cloudUser) { toast('سجّل الدخول أولاً لاستخدام المزامنة السحابية'); return; }
   const u = fbAuth.currentUser || cloudUser;
   const ver = u.emailVerified;
+  const passwordAccount = u.providerData?.some(provider => provider.providerId === 'password');
   const bs = 'width:100%;padding:12px;border:0;border-radius:12px;cursor:pointer;font-family:inherit;font-weight:700;margin-top:8px;';
   const ov = acctModalShell(
     '<h3 style="margin:0 0 4px">☁️ حسابي</h3>' +
     '<div style="font-size:14px;margin-bottom:2px">' + esc(u.displayName || '') + '</div>' +
-    '<div style="font-size:13px;color:#596153;direction:ltr;text-align:right">' + esc(u.email || '') + '</div>' +
-    '<div style="margin:10px 0;font-size:13px">' + (ver ? '✅ البريد متحقق منه' : '⚠️ البريد لسه ما اتحققش منه — افتح الرابط اللي بعتناه على بريدك') + '</div>' +
+    '<div style="font-size:13px;color:#596153;direction:ltr;text-align:right">' + esc(u.email || u.phoneNumber || (u.isAnonymous ? 'ضيف' : '')) + '</div>' +
+    '<div style="margin:10px 0;font-size:13px">' + (u.email ? (ver ? '✅ البريد متحقق منه' : '⚠️ البريد لسه ما اتحققش منه — افتح الرابط اللي بعتناه على بريدك') : (u.isAnonymous ? 'حساب ضيف مرتبط بالمتصفح الحالي' : 'الدخول برقم الهاتف')) + '</div>' +
     '<div id="acSync" style="font-size:13px;color:#596153;margin-bottom:6px">' + (syncSt.err ? ('⚠️ ' + esc(syncSt.err)) : (syncSt.ok ? ('آخر مزامنة: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG')) : 'جارِ المزامنة…')) + '</div>' +
     '<div id="acMsg" style="min-height:18px;font-size:13px;color:#8C3A2E"></div>' +
     '<button id="acSyncNow" style="' + bs + 'background:#2F6F4E;color:#fff">🔄 مزامنة الآن</button>' +
-    (ver ? '' : '<button id="acResend" style="' + bs + 'background:#8C6E2F;color:#fff">إعادة إرسال رابط التحقق</button><button id="acRecheck" style="' + bs + 'background:#E3DCC7">تحققت من البريد — حدّث الحالة</button>') +
-    '<button id="acReset" style="' + bs + 'background:#E3DCC7">تغيير كلمة المرور (نبعتلك رابط)</button>' +
+    (!u.email || ver ? '' : '<button id="acResend" style="' + bs + 'background:#8C6E2F;color:#fff">إعادة إرسال رابط التحقق</button><button id="acRecheck" style="' + bs + 'background:#E3DCC7">تحققت من البريد — حدّث الحالة</button>') +
+    (u.email && passwordAccount ? '<button id="acReset" style="' + bs + 'background:#E3DCC7">تغيير كلمة المرور (نبعتلك رابط)</button>' : '') +
     '<button id="acOut" style="' + bs + 'background:#E3DCC7">تسجيل الخروج</button>' +
+    (u.isAnonymous ? '<button id="acUpgrade" style="' + bs + 'background:#2F6F4E;color:#fff">احفظ دفتر الضيف بحساب بريد</button>' : '') +
     '<button id="acDel" style="' + bs + 'background:#F1E2DC;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</button>' +
     '<button id="acX" style="' + bs + 'background:#E3DCC7">إغلاق</button>' +
     '<div style="font-size:12px;margin-top:10px;text-align:center"><a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a> · <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a></div>'
@@ -4373,12 +4409,47 @@ function accountDialog() {
   if (rs) rs.onclick = async function () { try { await u.sendEmailVerification(); msg('بعتنا رابط التحقق على بريدك', true); } catch (e) { msg(authMsg(e)); } };
   const rc = q('#acRecheck');
   if (rc) rc.onclick = async function () { try { await u.reload(); cloudUser = fbAuth.currentUser; ov.remove(); render(); toast(cloudUser.emailVerified ? 'تم التحقق من البريد ✅' : 'لسه ما اتحققش'); } catch (e) { msg(authMsg(e)); } };
-  q('#acReset').onclick = async function () { try { await fbAuth.sendPasswordResetEmail(u.email); msg('بعتنا رابط تغيير كلمة المرور على بريدك', true); } catch (e) { msg(authMsg(e)); } };
+  if (q('#acReset')) q('#acReset').onclick = async function () { try { await fbAuth.sendPasswordResetEmail(u.email); msg('بعتنا رابط تغيير كلمة المرور على بريدك', true); } catch (e) { msg(authMsg(e)); } };
+  if (q('#acUpgrade')) q('#acUpgrade').onclick = () => {
+    ov.remove();
+    const panel = acctModalShell(
+      '<h3>احفظ دفتر الضيف</h3><label for="guestEmail">البريد الإلكتروني</label>' +
+      '<input id="guestEmail" type="email" style="' + AUTH_IN + '" autocomplete="email">' +
+      '<label for="guestPassword">كلمة المرور الجديدة</label>' +
+      '<input id="guestPassword" type="password" style="' + AUTH_IN + '" autocomplete="new-password">' +
+      '<p id="guestStatus" role="status"></p><button id="guestSave" style="' + AUTH_BTN + '">احفظ الحساب</button>' +
+      '<button id="guestClose" class="btn-save">رجوع</button>');
+    const get = id => panel.querySelector('#' + id);
+    get('guestClose').onclick = () => panel.remove();
+    get('guestSave').onclick = async () => {
+      const email = get('guestEmail').value.trim(), password = get('guestPassword').value;
+      if (!email || password.length < 6) { get('guestStatus').textContent = 'اكتب البريد وكلمة مرور من ٦ خانات على الأقل.'; return; }
+      if (fbAuth.currentUser?.uid !== u.uid || !fbAuth.currentUser.isAnonymous) return;
+      get('guestSave').disabled = true;
+      try {
+        const result = await u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, password));
+        cloudUser = result.user;
+        try { await result.user.sendEmailVerification(); } catch (e) {}
+        panel.remove();
+        render();
+        toast('تم حفظ حساب الضيف بنفس الدفتر.');
+      } catch (e) {
+        get('guestStatus').textContent = authMsg(e);
+        get('guestSave').disabled = false;
+      }
+    };
+  };
   q('#acOut').onclick = function () { ov.remove(); logoutFlow(); };
   q('#acDel').onclick = function () { ov.remove(); deleteAccountFlow(); };
 }
 async function logoutFlow() {
-  if (!confirm('تسجيل الخروج هيمسح بيانات الدفتر من الجهاز ده (بياناتك محفوظة في حسابك). متأكد؟')) return;
+  const message = cloudUser?.isAnonymous
+    ? 'الخروج من حساب الضيف ممكن يفقدك الوصول للدفتر. تقدر تحفظه بحساب بريد من «حسابي». تكمّل الخروج؟'
+    : 'تسجيل الخروج هيمسح بيانات الدفتر من الجهاز ده (بياناتك محفوظة في حسابك). متأكد؟';
+  if (!confirm(message)) return;
+  if (cloudUser?.isAnonymous) {
+    try { downloadBlob('guest-before-logout-' + todayStr() + '.json', JSON.stringify(backupObject()), 'application/json'); } catch (e) {}
+  }
   try { await syncNow(); } catch (e) {}
   if (syncSt.err) {
     if (!confirm('آخر مزامنة فشلت (' + syncSt.err + '). ممكن يكون فيه بيانات ماترفعتش. هننزّل نسخة احتياطية قبل الخروج — تكمّل؟')) return;
@@ -4389,22 +4460,37 @@ async function logoutFlow() {
   location.reload();
 }
 function deleteAccountFlow() {
+  const u = fbAuth.currentUser;
+  if (!u || u.uid !== cloudUser?.uid) return;
+  const providers = u.providerData || [];
+  const needsPassword = providers.some(provider => provider.providerId === 'password');
+  const hasGoogle = providers.some(provider => provider.providerId === 'google.com');
   const ov = acctModalShell(
     '<h3 style="margin:0 0 6px;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</h3>' +
-    '<div style="font-size:13px;margin-bottom:10px">هيتمسح حسابك وكل بياناتك من السحابة ومن الجهاز ده، ومش هينفع نرجّعها. هننزّل نسخة احتياطية الأول. اكتب كلمة المرور للتأكيد:</div>' +
-    '<input id="dlPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="current-password">' +
+    '<div style="font-size:13px;margin-bottom:10px">هيتمسح حسابك وكل بياناتك من السحابة ومن الجهاز ده، ومش هينفع نرجّعها. هننزّل نسخة احتياطية الأول.</div>' +
+    (needsPassword ? '<label for="dlPw">كلمة المرور للتأكيد</label><input id="dlPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="current-password">' : '') +
     '<div id="dlMsg" style="min-height:18px;font-size:13px;color:#8C3A2E;margin-bottom:8px"></div>' +
     '<div style="display:flex;gap:8px"><button id="dlGo" style="flex:2;padding:12px;border:0;border-radius:12px;background:#8C3A2E;color:#fff;font-weight:700;cursor:pointer;font-family:inherit">احذف نهائيًا</button><button id="dlX" style="flex:1;padding:12px;border:0;border-radius:12px;background:#E3DCC7;cursor:pointer;font-family:inherit">إلغاء</button></div>'
   );
   const q = function (s) { return ov.querySelector(s); };
   q('#dlX').onclick = function () { ov.remove(); };
   q('#dlGo').onclick = async function () {
-    const msg = q('#dlMsg'), pw = q('#dlPw').value;
-    if (!pw) { msg.textContent = 'اكتب كلمة المرور'; return; }
+    const msg = q('#dlMsg'), pw = q('#dlPw')?.value;
+    if (needsPassword && !pw) { msg.textContent = 'اكتب كلمة المرور'; return; }
     q('#dlGo').disabled = true; msg.style.color = '#596153'; msg.textContent = 'جارِ الحذف…';
     try {
-      const u = fbAuth.currentUser;
-      await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      if (fbAuth.currentUser?.uid !== u.uid || cloudUser?.uid !== u.uid) throw new Error('حساب المحفظة اتغيّر.');
+      if (needsPassword) {
+        await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      } else if (hasGoogle) {
+        await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+      } else {
+        const { claims } = await u.getIdTokenResult();
+        if (!Number.isFinite(claims.auth_time) || Date.now() - claims.auth_time * 1000 > 120000) {
+          throw new Error(u.isAnonymous ? 'احفظ حساب الضيف بالبريد من «حسابي» لتأكيد الحذف.' : 'سجّل الدخول برقم الهاتف مرة أخرى ثم حاول الحذف.');
+        }
+      }
+      if (fbAuth.currentUser?.uid !== u.uid || cloudUser?.uid !== u.uid) throw new Error('حساب المحفظة اتغيّر.');
       try { downloadBlob('backup-before-delete-' + todayStr() + '.json', JSON.stringify(backupObject()), 'application/json'); } catch (e) {}
       const snap = await ledgerCol().get();
       let docs = snap.docs.slice();

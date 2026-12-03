@@ -59,8 +59,32 @@ test('wallet sheet constrains the mobile viewport, scrolls fields and keeps its 
   assert.match(app,/wallet-form-body[\s\S]*?wallet-form-extra[\s\S]*?<footer class="wallet-form-actions">/);
   assert.match(app,/window\.visualViewport/);
   assert.match(app,/viewport\?\.removeEventListener\('resize', matchViewport\)/);
-  assert.match(css,/\.wallet-form-body\s*\{[^}]*overflow:\s*auto/);
+  assert.match(css,/\.wallet-form-body\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(css,/\.wallet-form-actions\s*\{[^}]*flex:\s*none/);
   assert.match(css,/height:\s*var\(--wallet-visible-height,100dvh\)/);
   assert.match(app,/اختار نوع الخط أو المحفظة قبل الحفظ/);
+});
+
+test('wallet and settings styles are not nested inside a desktop media query', () => {
+  const source=css.replace(/\/\*[\s\S]*?\*\//g,'');
+  let depth=0;
+  const shared=new Set(['#app .wallet-settings-group > summary','.mdl-ov.wallet-form-overlay','.wallet-form-body','.wallet-form-actions','.wallet-brand-icon']);
+  const found=new Set();
+  for (const line of source.split('\n')) {
+    const selector=line.split('{')[0].trim();
+    if (depth===0 && shared.has(selector) && line.includes('{')) found.add(selector);
+    depth+=(line.match(/\{/g)||[]).length-(line.match(/\}/g)||[]).length;
+    assert.ok(depth>=0,'no extra CSS closing brace');
+  }
+  assert.equal(depth,0,'all styles and media blocks close');
+  assert.deepEqual(found,shared);
+});
+
+test('new ledgers start at zero commission and low cash threshold, saved settings override the defaults', () => {
+  const declaration=app.match(/const DEFAULTS = \{[\s\S]*?^\};/m)?.[0];
+  assert.ok(declaration);
+  const defaults=vm.runInNewContext(declaration+'; DEFAULTS');
+  const keys=['withdrawRate','depositRate','minCommission','lowCash'];
+  assert.deepEqual(keys.map(k=>defaults[k]),[0,0,0,0]);
+  assert.match(app,/state\.settings = Object\.assign\(\{\}, DEFAULTS, st\)/);
 });

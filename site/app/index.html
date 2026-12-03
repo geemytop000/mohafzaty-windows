@@ -15,8 +15,8 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css">
-<script src="wallet-provider-brands.js"></script>
+<link rel="stylesheet" href="wallet-shell.css?v=mobile-20261204">
+<script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
 <!-- Google tag (gtag.js): track the production app only, not preview deployments. -->
@@ -551,9 +551,9 @@ const K = {
 const DEFAULTS = {
   shopName: 'محفظتي برو',
   people: [],
-  withdrawRate: 1.5,
-  depositRate: 0.5,
-  minCommission: 5,
+  withdrawRate: 0,
+  depositRate: 0,
+  minCommission: 0,
   limitIn: 0,
   limitOut: 0,
   lowCash: 0,
@@ -1559,7 +1559,8 @@ function walletBrandBadge(w, withLabel = false) {
   const pigment = (hex, fallback) => /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : fallback;
   const mark = /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(brand?.image || '') ?
     '<img src="' + esc(brand.image) + '" alt="" width="28" height="28" decoding="async">' : (brand?.svg || esc(brand?.text || 'م'));
-  const tile = '<span class="wallet-brand-icon" aria-hidden="true" style="--brand-ink:' +
+  const isBankWordmark = w.providerType === 'instapay' && !!w.bank && brand?.isOfficial && !!brand.image;
+  const tile = '<span class="wallet-brand-icon' + (isBankWordmark ? ' wallet-brand-icon--bank' : '') + '" aria-hidden="true" style="--brand-ink:' +
     pigment(brand?.color, '#285445') + ';--brand-bg:' + pigment(brand?.background, '#e7f2ec') + '">' +
     mark + '</span>';
   return '<span class="wallet-provider-mark"' + (withLabel ? '' : ' aria-label="' + esc(name) + '" role="img"') +
@@ -3179,10 +3180,11 @@ function viewSettings() {
     '<div class="field"><label>أسماء الموظفين (افصل بينهم بفاصلة)</label><input type="text" data-bind="draftSet.people" value="' + esc(d.people) + '"></div>' +
     '<div class="field"><label>تسمية الإيداع والسحب</label><select data-bind="draftSet.transactionLabelStyle"><option value="merchant"' + (d.transactionLabelStyle === 'merchant' ? ' selected' : '') + '>واضحة للتاجر: سحب كاش / إيداع كاش</option><option value="classic"' + (d.transactionLabelStyle === 'classic' ? ' selected' : '') + '>التسميات المعتادة: سحب / إيداع (تحويل)</option><option value="custom"' + (d.transactionLabelStyle === 'custom' ? ' selected' : '') + '>تسميات أكتبها بنفسي</option></select><div class="field-row"><div class="field"><label>اسم عملية السحب</label><input type="text" data-bind="draftSet.withdrawDisplayName" value="' + esc(d.withdrawDisplayName) + '" placeholder="مثال: صرف نقدي"></div><div class="field"><label>اسم عملية الإيداع</label><input type="text" data-bind="draftSet.depositDisplayName" value="' + esc(d.depositDisplayName) + '" placeholder="مثال: شحن محفظة"></div></div><div class="hint">الأسماء المخصصة تظهر عند اختيار «تسميات أكتبها بنفسي». تتطبق في الرئيسية والمراجعة وسجل العمليات.</div></div>' +
     '<h4 style="margin-top:14px">العمولات والتنبيهات</h4>' +
-    '<div class="field-row"><div class="field"><label>عمولة السحب %</label><input type="number" step="0.01" min="0" data-bind="draftSet.withdrawRate" value="' + esc(d.withdrawRate) + '"></div>' +
-    '<div class="field"><label>عمولة الإيداع %</label><input type="number" step="0.01" min="0" data-bind="draftSet.depositRate" value="' + esc(d.depositRate) + '"></div></div>' + sectionsSettingsCard() +
-    '<div class="field-row"><div class="field"><label>الحد الأدنى للعمولة</label><input type="number" step="0.01" min="0" data-bind="draftSet.minCommission" value="' + esc(d.minCommission) + '"></div>' +
-    '<div class="field"><label>تنبيه لما الكاش يقل عن (0 = إيقاف)</label><input type="number" step="1" min="0" data-bind="draftSet.lowCash" value="' + esc(d.lowCash) + '"></div></div>' +
+    '<p class="hint">بتبدأ من صفر في الدفتر الجديد. اكتب نسب العمولات والحد الأدنى وتنبيه نقص الكاش حسب شغلك، أو سيبها صفر لو مش محتاجها.</p>' +
+    '<div class="field-row"><div class="field"><label for="settings-withdrawRate">عمولة السحب %</label><input id="settings-withdrawRate" type="number" step="0.01" min="0" data-bind="draftSet.withdrawRate" value="' + esc(d.withdrawRate) + '"></div>' +
+    '<div class="field"><label for="settings-depositRate">عمولة الإيداع %</label><input id="settings-depositRate" type="number" step="0.01" min="0" data-bind="draftSet.depositRate" value="' + esc(d.depositRate) + '"></div></div>' + sectionsSettingsCard() +
+    '<div class="field-row"><div class="field"><label for="settings-minCommission">الحد الأدنى للعمولة</label><input id="settings-minCommission" type="number" step="0.01" min="0" data-bind="draftSet.minCommission" value="' + esc(d.minCommission) + '"></div>' +
+    '<div class="field"><label for="settings-lowCash">تنبيه لما الكاش يقل عن (0 = إيقاف)</label><input id="settings-lowCash" type="number" step="1" min="0" data-bind="draftSet.lowCash" value="' + esc(d.lowCash) + '"></div></div>' +
 
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.showCapitalToCashier"' + (d.showCapitalToCashier ? ' checked' : '') + '> إظهار إجمالي رأس المال والأرصدة في الصفحة الرئيسية للكاشير (للمراجعة وتقفيل الحسابات)</label></div>' +
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.lockOnOpen"' + (d.lockOnOpen ? ' checked' : '') + '> اطلب كلمة السر عند فتح البرنامج</label></div>' +
@@ -4842,15 +4844,20 @@ function askModal(title, fields, ok, validator, onProviderChange) {
     const errorLine = ov.querySelector('#walletProviderError');
     const viewport = hasWalletType ? window.visualViewport : null;
     function matchViewport() {
-      if (!viewport) return;
+      if (!viewport || viewport.height <= 0) return;
       ov.style.setProperty('--wallet-visible-height', Math.floor(viewport.height) + 'px');
-      ov.style.setProperty('--wallet-visible-top', Math.floor(viewport.offsetTop) + 'px');
+      ov.style.setProperty('--wallet-visible-top', Math.max(0, Math.floor(viewport.offsetTop)) + 'px');
     }
     if (hasWalletType) {
       document.body.classList.add('wallet-sheet-open');
       matchViewport();
       viewport?.addEventListener('resize', matchViewport);
       viewport?.addEventListener('scroll', matchViewport);
+      const extra = ov.querySelector('.wallet-form-extra');
+      const body = ov.querySelector('.wallet-form-body');
+      extra?.addEventListener('toggle', () => {
+        if (extra.open) body.scrollTop += Math.max(0, extra.getBoundingClientRect().top - body.getBoundingClientRect().top - 8);
+      });
     }
     const firstFocus = setTimeout(function () {
       if (!first || !ov.isConnected) return;

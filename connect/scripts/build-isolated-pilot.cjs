@@ -5,6 +5,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname,'../..');
 const HOST = 'pilot.mohafzatypro.com';
 const ORIGIN = 'https://' + HOST;
+const { RAILWAY_PILOT_ORIGIN } = require('../server/wallet-session-web');
 const PACKAGE = 'com.mohafzatypro.app.pilot.preview';
 const SCHEME = 'mohafzatypro-pilot-capture';
 const PROD = new Set(['mohafzaty-41a32','mohafzaty-pro']);
@@ -40,8 +41,10 @@ function one(s, marker, replacement) {
   return s.replace(marker,()=>replacement);
 }
 function edit(file,fn) {fs.writeFileSync(file,fn(fs.readFileSync(file,'utf8')));}
-function build(raw,out) {
+function build(raw,out,{webOnly=false}={}) {
   const c=readConfig(raw);
+  if (webOnly && c.apiOrigin !== RAILWAY_PILOT_ORIGIN) throw Error('Expected the dedicated Railway pilot origin');
+  const webOrigin = webOnly ? RAILWAY_PILOT_ORIGIN : ORIGIN;
   const target=path.join(fs.realpathSync(path.dirname(path.resolve(out))),path.basename(path.resolve(out)));
   if (target===ROOT || target.startsWith(ROOT+path.sep) || fs.existsSync(target)) throw Error('Use a fresh output directory outside the repository');
   const dest=fs.mkdtempSync(path.join(path.dirname(target),'.connect-pilot-'));
@@ -60,14 +63,15 @@ function build(raw,out) {
       s=one(s,/function getSyncCfg\(\) \{[^\n]+\}/,"function getSyncCfg() { return cloudUser ? { cloud:true, uid:cloudUser.uid } : null; }");
       s=one(s,"'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;component=com.mohafzatypro.app/.NotificationAccessActivity;end'",
         "'intent://setup#Intent;scheme="+SCHEME+";package="+PACKAGE+";component="+PACKAGE+"/com.mohafzatypro.app.NotificationAccessActivity;end'");
-      s=one(s,'window.firebaseSdkReady = (function () {', "window.firebaseSdkReady = (function () { if (location.origin !== '"+ORIGIN+"') return Promise.resolve(false);");
-      s=one(s,'async function connectBoot() {', "async function connectBoot() { if (location.origin !== '"+ORIGIN+"') return;");
-      s=one(s,'if (!window.firebase) return false;', "if (location.origin !== '"+ORIGIN+"' || !window.firebase) return false;");
+      s=one(s,'window.firebaseSdkReady = (function () {', "window.firebaseSdkReady = (function () { if (location.origin !== '"+webOrigin+"') return Promise.resolve(false);");
+      s=one(s,'async function connectBoot() {', "async function connectBoot() { if (location.origin !== '"+webOrigin+"') return;");
+      s=one(s,'if (!window.firebase) return false;', "if (location.origin !== '"+webOrigin+"' || !window.firebase) return false;");
       return s;
     });
     edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v1';"));
     edit(path.join(app,'manifest.webmanifest'),s=>JSON.stringify({...JSON.parse(s),name:'محفظتي برو | تجربة معزولة',short_name:'محفظتي تجربة'},null,2)+'\n');
     fs.writeFileSync(path.join(dest,'web/_headers'),'/app/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n');
+    if (webOnly) { fs.renameSync(dest,target); return; }
     const android=path.join(dest,'android');
     fs.cpSync(path.join(ROOT,'android'),android,{recursive:true,filter:file=>!['build','.gradle','local.properties'].includes(path.basename(file))});
     edit(path.join(android,'app/build.gradle'),s=>{
@@ -126,10 +130,11 @@ function build(raw,out) {
 }
 if(require.main===module) {
   try {
-    if(process.argv.length!==4) throw Error('Usage: node connect/scripts/build-isolated-pilot.cjs PUBLIC_CONFIG.json FRESH_OUTPUT_DIR');
+    const webOnly = process.argv[4] === '--web-only';
+    if(process.argv.length !== (webOnly ? 5 : 4)) throw Error('Usage: node connect/scripts/build-isolated-pilot.cjs PUBLIC_CONFIG.json FRESH_OUTPUT_DIR [--web-only]');
     let config;
     try {config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));} catch {throw Error('Public config could not be read as JSON');}
-    build(config,process.argv[3]);
+    build(config,process.argv[3],{webOnly});
     console.log('Generated separate pilot web and Android sources. Nothing was deployed.');
   } catch(e) {console.error(e.message);process.exitCode=1;}
 }

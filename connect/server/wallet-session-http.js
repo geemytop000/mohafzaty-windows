@@ -1,6 +1,7 @@
 'use strict';
 
 const { createServer } = require('node:http');
+const path = require('node:path');
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
@@ -15,7 +16,11 @@ const session = createWalletSession({
   walletAuth: getAuth(wallet), connectAuth: getAuth(connect), db: getFirestore(connect),
   pilotScope: config.scope
 });
+const { RAILWAY_PILOT_ORIGIN, createPilotWeb } = require('./wallet-session-web');
 const origin = 'https://pilot.mohafzatypro.com';
+const allowedOrigins = new Set([origin]);
+const web = process.env.PILOT_WEB_DIR && createPilotWeb(path.resolve(process.env.PILOT_WEB_DIR));
+if (web) allowedOrigins.add(RAILWAY_PILOT_ORIGIN);
 
 createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -25,12 +30,13 @@ createServer(async (req, res) => {
     res.end(body ? JSON.stringify(body) : undefined);
   };
   if (req.method === 'GET' && req.url === '/healthz') return send(200, { ok: true });
+  if (web && web(req, res)) return;
   const match = /^\/api\/wallet-session\/([A-Za-z0-9_-]{1,128})$/.exec(req.url);
   const approval = /^\/api\/wallet-capture\/([A-Za-z0-9_-]{1,128})\/([a-f0-9]{64})$/.exec(req.url);
   const redeem = req.url === '/api/wallet-capture/redeem';
   if (!match && !approval && !redeem) return send(404);
-  if (req.headers.origin && req.headers.origin !== origin) return send(403);
-  res.setHeader('Access-Control-Allow-Origin', origin);
+  if (req.headers.origin && !allowedOrigins.has(req.headers.origin)) return send(403);
+  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || origin);
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization');
   if (req.method === 'OPTIONS') return send(204);

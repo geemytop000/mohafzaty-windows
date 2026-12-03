@@ -138,3 +138,12 @@ environment or production client API configuration is used.
   transfer of EGP 50. Confirm it on phone and desktop as closely together as possible and
   check for one ledger posting and its commission. Press the sample button again and recheck
   after both views sync; no second posting should appear.
+
+The isolated Railway service can also serve the pilot web interface directly at
+`https://mohafzaty-windows-production.up.railway.app/app/`. Its image builds these
+files from the two **public test Web SDK configurations** in
+`connect/config/railway-pilot-public.json`; service account JSON stays in Railway's
+runtime variables. Only the generated app assets are served, no APKs or configuration
+files, and the site's index is marked noindex. The production wallet host is not
+allowed to use the pilot API. The separately built native preview still uses the
+planned pilot subdomain and is not shipped by this web deployment.

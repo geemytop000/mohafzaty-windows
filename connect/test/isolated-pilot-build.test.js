@@ -58,3 +58,39 @@ test('generated web and Android source are separate, restricted to pilot project
     assert.equal(JSON.parse(read('android/app/src/main/assets/connect/firebase-config.json')).projectId,'test-connect-29');
   } finally {fs.rmSync(base,{recursive:true,force:true});}
 });
+
+test('Railway serves the web-only pilot and no APK, config or repository files', async () => {
+  const { createServer } = require('node:http');
+  const { once } = require('node:events');
+  const { RAILWAY_PILOT_ORIGIN, createPilotWeb } = require('../server/wallet-session-web');
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'wallet-hosted-pilot-'));
+  const out=path.join(base,'out');
+  let server;
+  try {
+    assert.throws(()=>build(fixture(),out,{webOnly:true}),/dedicated Railway pilot origin/);
+    build({...fixture(),apiOrigin:RAILWAY_PILOT_ORIGIN},out,{webOnly:true});
+    assert.equal(fs.existsSync(path.join(out,'android')),false);
+    const serve=createPilotWeb(path.join(out,'web/app'));
+    server=createServer((req,res)=>{ if(!serve(req,res)){ res.writeHead(404); res.end(); } }).listen(0,'127.0.0.1');
+    await once(server,'listening');
+    const baseUrl='http://127.0.0.1:'+server.address().port;
+    const redirect=await fetch(baseUrl+'/',{redirect:'manual'});
+    assert.equal(redirect.status,302);
+    assert.equal(redirect.headers.get('location'),'/app/');
+    const response=await fetch(baseUrl+'/app/?test=1');
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('x-robots-tag'),'noindex, nofollow');
+    const html=await response.text();
+    assert.ok(html.includes("location.origin !== '"+RAILWAY_PILOT_ORIGIN+"'"));
+    assert.match(html,/نسخة اختبار معزولة/);
+    assert.doesNotMatch(html,/mohafzaty-41a32\.firebaseapp\.com|mohafzaty-pro\.firebaseapp\.com|gtag\/js/);
+    assert.equal((await fetch(baseUrl+'/app/connect-ledger.js',{method:'HEAD'})).status,200);
+    for(const f of ['latest.json','mohafzaty-pro-1.5.4.apk','%2e%2e%2fconnect%2fconfig','railway-pilot-public.json']) {
+      assert.equal((await fetch(baseUrl+'/app/'+f)).status,404);
+    }
+    assert.equal((await fetch(baseUrl+'/app/',{method:'POST'})).status,404);
+  } finally {
+    if(server?.listening) {server.close();await once(server,'close');}
+    fs.rmSync(base,{recursive:true,force:true});
+  }
+});

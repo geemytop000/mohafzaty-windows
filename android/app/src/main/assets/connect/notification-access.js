@@ -111,20 +111,25 @@
     wrong_project: 'الكود ده لمشروع تاني، مش لنسخة التطبيق دي.',
     not_configured: 'النسخة دي لسه مش متظبطة على المشروع.',
     code_refused: 'الكود اتستخدم قبل كده أو انتهى. اطلب من المحل كود جديد.',
-    network: 'مفيش اتصال بالإنترنت أو الخدمة مش متاحة. جرّب تاني.'
+    network: 'مفيش اتصال بالإنترنت أو الخدمة مش متاحة. جرّب تاني.',
+    expired: 'طلب الربط انتهى. ابدأ طلب جديد وارجع هنا بعد تأكيده.',
+    open_approval: 'تعذّر فتح صفحة الموافقة. جرّب تبدأ الربط تاني.',
+    signin: 'الموافقة وصلت لكن تسجيل دخول التليفون ما اكتملش. ابدأ الربط تاني.',
+    pair_failed: 'التليفون ما قدرش يحفظ الربط. ابدأ طلب ربط جديد.'
   };
   function renderPair(s) {
     var state = s.pairState || 'none';
-    var st = s.pairBusy ? 'جارٍ الربط…' : state === 'paired' ? 'مربوط بالمحل' : state === 'revoked' ? 'الربط اتلغى من المحل' : 'مش مربوط';
+    var st = s.walletPairPending ? 'جارٍ استلام موافقة الربط…' : s.pairBusy ? 'جارٍ الربط…' : state === 'paired' ? 'مربوط بالمحل' : state === 'revoked' ? 'الربط اتلغى من المحل' : 'مش مربوط';
     var cls = s.pairBusy ? 'warn' : state === 'paired' ? 'ok' : state === 'revoked' ? 'bad' : '';
     el('pairstate').innerHTML = row('الحالة', st, cls) + (s.pairedAt && state !== 'none' ? row('وقت الربط', when(s.pairedAt)) : '');
     var walletCapture = !!s.walletCaptureEnabled;
     if (walletCapture) el('pairtext').textContent = 'فعّل الالتقاط بحساب المحفظة المفتوح على التليفون.';
     el('pairscan').dataset.walletCapture = walletCapture ? 'yes' : '';
     el('pairscan').textContent = walletCapture ? 'فعّل الالتقاط بحساب المحفظة' : state === 'paired' ? 'اربط بكود جديد' : 'اسكن كود الربط';
-    el('pairscan').disabled = !!s.pairBusy;
+    el('pairscan').disabled = !!s.pairBusy || !!s.walletPairPending;
+    el('paircancel').hidden = !s.walletPairPending;
     el('pairforget').style.display = state === 'none' ? 'none' : '';
-    var m = s.pairError ? (PAIR_ERR[s.pairError] || 'تعذر الربط. حاول تاني.') : '';
+    var m = s.walletPairPending ? 'بعد التأكيد على صفحة المحفظة، ارجع هنا وسيب الشاشة مفتوحة لحظات.' : (s.pairError ? (PAIR_ERR[s.pairError] || 'تعذر الربط. حاول تاني.') : '');
     if (state === 'revoked') m = 'المحل شال الجهاز ده. السجلات الجديدة بتتخزن مشفّرة على التليفون ومش هتتبعت لحد ما تتربط بكود جديد.';
     el('pairmsg').textContent = m;
   }
@@ -143,6 +148,7 @@
     if (this.dataset.walletCapture) bridge.authorizeWalletCapture();
     else bridge.scanPair();
   };
+  el('paircancel').onclick = function () { if (bridge && bridge.cancelWalletPairing) bridge.cancelWalletPairing(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
   var REASONS = {
     network: 'مفيش اتصال بالنت أو السيرفر مردّش',

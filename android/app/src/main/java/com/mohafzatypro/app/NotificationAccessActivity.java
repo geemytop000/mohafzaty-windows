@@ -46,8 +46,16 @@ public class NotificationAccessActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        captureInForeground = true;
+        scheduleCaptureCheck(0);
         reload();
         try { CaptureNotice.standing(this); } catch (Throwable ignored) { }
+    }
+
+    @Override protected void onPause() {
+        captureInForeground = false;
+        captureHandler.removeCallbacks(captureCheck);
+        super.onPause();
     }
 
     private final class Bridge {
@@ -68,6 +76,7 @@ public class NotificationAccessActivity extends Activity {
                 }
                 o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
+                o.put("walletPairPending", CapturePairingRequest.read(NotificationAccessActivity.this) != null);
                 o.put("walletCaptureEnabled", !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty());
                 o.put("pairError", pairError);
                 return o.toString();
@@ -160,7 +169,7 @@ public class NotificationAccessActivity extends Activity {
             runOnUiThread(() -> {
                 try {
                     boolean walletInbox = !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty();
-                    String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot#inbox" : WEB_INBOX_URL;
+                    String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v2#inbox" : WEB_INBOX_URL;
                     Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
                     i.addCategory(Intent.CATEGORY_BROWSABLE);
                     if (walletInbox) i.setClassName(NotificationAccessActivity.this,
@@ -222,7 +231,19 @@ public class NotificationAccessActivity extends Activity {
             new Thread(() -> ConnectClient.refreshPairState(NotificationAccessActivity.this)).start();
         }
 
+        @JavascriptInterface public void cancelWalletPairing() {
+            runOnUiThread(() -> {
+                CapturePairingRequest.clear(NotificationAccessActivity.this, null);
+                captureHandler.removeCallbacks(captureCheck);
+                observingWalletPairing = false;
+                pairBusy = false;
+                pairError = "";
+                reload();
+            });
+        }
+
         @JavascriptInterface public void unpair() {
+            CapturePairingRequest.clear(NotificationAccessActivity.this, null);
             pairError = "";
             CaptureState.setPairState(NotificationAccessActivity.this, "none");
             try { CaptureState.setDevice(NotificationAccessActivity.this, null, null, null); } catch (Exception ignored) { }
@@ -235,9 +256,16 @@ public class NotificationAccessActivity extends Activity {
     static final String WEB_INBOX_URL = BuildConfig.WEB_BASE_URL + "/app/";
     private volatile boolean pairBusy = false;
     private volatile String pairError = "";
+    private boolean captureInForeground;
+    private boolean observingWalletPairing;
+    private static final java.util.concurrent.atomic.AtomicBoolean captureWorkerBusy = new java.util.concurrent.atomic.AtomicBoolean();
+    private final android.os.Handler captureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable captureCheck = this::checkWalletCapture;
 
     private void beginWalletCapture() {
-        if (pairBusy || BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty()) return;
+        if (pairBusy || BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty()
+                || CapturePairingRequest.read(this) != null) return;
+        CapturePairingRequest started = null;
         try {
             byte[] bytes = new byte[32];
             new java.security.SecureRandom().nextBytes(bytes);
@@ -247,39 +275,78 @@ public class NotificationAccessActivity extends Activity {
             String binding = CaptureState.binding(this);
             String challenge = ConnectClient.sha256(verifier);
             Intent intent = new Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot#capture-approval=" + challenge));
+                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v2#capture-approval=" + challenge));
             intent.setClassName(this, "com.google.androidbrowserhelper.trusted.LauncherActivity");
+            started = new CapturePairingRequest(verifier, binding,
+                    System.currentTimeMillis() + CapturePairingRequest.LIFETIME_MS);
+            if (!CapturePairingRequest.save(this, started)) throw new IllegalStateException();
+            observingWalletPairing = true;
             pairBusy = true;
             pairError = "";
+            reload();
             startActivity(intent);
-            pollWalletCapture(verifier, binding, android.os.SystemClock.elapsedRealtime() + 120000);
         } catch (Exception e) {
+            if (started != null) CapturePairingRequest.clear(this, started);
+            observingWalletPairing = false;
             pairBusy = false;
-            pairError = "network";
+            pairError = "open_approval";
             reload();
         }
     }
 
-    private void pollWalletCapture(String verifier, String binding, long deadline) {
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            if (isDestroyed()) return;
-            new Thread(() -> {
-                String result;
-                try { result = ConnectClient.redeemWalletCapture(this, verifier, binding); }
-                catch (Exception e) { result = "network"; }
-                final String status = result;
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    if (("pending".equals(status) || "network".equals(status)) && android.os.SystemClock.elapsedRealtime() < deadline) {
-                        pollWalletCapture(verifier, binding, deadline);
-                        return;
-                    }
-                    pairBusy = false;
-                    pairError = "ok".equals(status) ? "" : status;
-                    reload();
-                });
-            }).start();
-        }, 3000);
+    private void scheduleCaptureCheck(long delay) {
+        captureHandler.removeCallbacks(captureCheck);
+        if (captureInForeground && !isDestroyed()) captureHandler.postDelayed(captureCheck, delay);
+    }
+
+    private void checkWalletCapture() {
+        if (!captureInForeground || isDestroyed() || BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty()) return;
+        final CapturePairingRequest request = CapturePairingRequest.read(this);
+        if (request == null) {
+            if (observingWalletPairing) {
+                observingWalletPairing = false;
+                pairBusy = false;
+                reload();
+            }
+            return;
+        }
+        observingWalletPairing = true;
+        if (request.expired(System.currentTimeMillis())) {
+            CapturePairingRequest.clear(this, request);
+            observingWalletPairing = false;
+            pairBusy = false;
+            pairError = "expired";
+            reload();
+            return;
+        }
+        pairBusy = true;
+        reload();
+        if (!captureWorkerBusy.compareAndSet(false, true)) {
+            scheduleCaptureCheck(1000);
+            return;
+        }
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            String result;
+            try { result = ConnectClient.redeemWalletCapture(app, request); }
+            catch (java.io.IOException e) { result = "network"; }
+            catch (Exception e) { result = "pair_failed"; }
+            finally { captureWorkerBusy.set(false); }
+            final String status = result;
+            final boolean retry = "pending".equals(status) || "network".equals(status);
+            if (!retry) CapturePairingRequest.clear(app, request);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (retry && CapturePairingRequest.isCurrent(this, request)) {
+                    scheduleCaptureCheck(2000);
+                    return;
+                }
+                observingWalletPairing = CapturePairingRequest.read(this) != null;
+                pairBusy = observingWalletPairing;
+                pairError = "ok".equals(status) || "cancelled".equals(status) ? "" : status;
+                reload();
+            });
+        }, "wallet-pairing").start();
     }
 
     /** QR text: {"v":1,"org":...,"code":...,"project":...}. Anything else is refused as a bad code. */

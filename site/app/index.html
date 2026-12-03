@@ -4473,37 +4473,55 @@ function deleteAccountFlow() {
   };
 }
 
+let captureApprovalReady = false;
+let captureApprovalBusy = false;
 async function approvePhoneCapture() {
   const match = /^#capture-approval=([a-f0-9]{64})$/.exec(location.hash);
-  if (!match || !cloudUser || fbAuth.currentUser?.uid !== cloudUser.uid) return;
+  const user = fbAuth && fbAuth.currentUser;
+  if (!captureApprovalReady || captureApprovalBusy || !match || !cloudUser || user?.uid !== cloudUser.uid) return;
+  captureApprovalBusy = true;
   history.replaceState(null, '', location.pathname + location.search);
   const endpoint = document.querySelector('meta[name="wallet-inbox-endpoint"]')?.content;
-  if (!endpoint) return toast('تفعيل الالتقاط بحساب المحفظة غير متاح حاليًا.');
-  if (!(await askConfirm('تسمح للتليفون اللي بدأت منه الطلب بإرسال عمليات الإشعارات للدفتر المفتوح؟ وافق بس لو كنت لسه ضغطت تفعيل الالتقاط على التليفون.'))) return;
   try {
+    if (!endpoint) return toast('تفعيل الالتقاط بحساب المحفظة غير متاح حاليًا.');
+    if (!(await askConfirm('تسمح للتليفون اللي بدأت منه الطلب بإرسال عمليات الإشعارات للدفتر المفتوح؟ وافق بس لو كنت لسه ضغطت تفعيل الالتقاط على التليفون.'))) return;
     const url = new URL(endpoint);
-    if (url.protocol !== 'https:' || fbAuth.currentUser?.uid !== cloudUser?.uid) return;
+    if (url.protocol !== 'https:' || fbAuth.currentUser?.uid !== user.uid || cloudUser?.uid !== user.uid) return;
     url.pathname = '/api/wallet-capture/' + encodeURIComponent(PROFILE) + '/' + match[1];
     const response = await fetch(url, {
       method: 'POST', redirect: 'error', credentials: 'omit',
-      headers: { Authorization: 'Bearer ' + await fbAuth.currentUser.getIdToken() }
+      headers: { Authorization: 'Bearer ' + await user.getIdToken() }
     });
     if (!response.ok) throw new Error('capture_not_approved');
     toast('تم السماح بالالتقاط. ارجع لشاشة إعداد الالتقاط على التليفون.');
-  } catch (e) { toast('تعذّر تفعيل الالتقاط للدفتر المفتوح.'); }
+  } catch (e) {
+    toast('تعذّر تفعيل الالتقاط. ارجع للتليفون وابدأ طلب ربط جديد.');
+  } finally {
+    captureApprovalBusy = false;
+    if (location.hash && location.hash !== match[0]) void approvePhoneCapture();
+  }
+}
+
+function openWalletDeepLink() {
+  if (!captureApprovalReady || !cloudUser) return;
+  if (location.hash === '#inbox') {
+    history.replaceState(null, '', location.pathname + location.search);
+    goTab('bell');
+    return;
+  }
+  return approvePhoneCapture();
 }
 
 function registerSW() { try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
+window.addEventListener('hashchange', openWalletDeepLink);
 Promise.resolve(window.firebaseSdkReady).catch(function () { return false; })
   .then(function () { return authGate(); })
   .then(function () { registerSW(); return load(); })
-  .then(function () { return connectBoot(); })
   .then(function () {
-    if (location.hash === '#inbox' && cloudUser) {
-      history.replaceState(null, '', location.pathname + location.search);
-      goTab('bell');
-    }
-    return approvePhoneCapture();
+    captureApprovalReady = true;
+    // Chrome may deliver the approval into the existing page. Don't wait on the inbox subscription.
+    void connectBoot();
+    return openWalletDeepLink();
   });
 
 

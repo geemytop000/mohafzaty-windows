@@ -16,6 +16,7 @@ function receiptDetails(item, receipt, esc, fmt, currency) {
   const partyLabel = direction === 'in' ? 'رقم المُرسِل' : direction === 'out' ? 'رقم المستلِم' : 'رقم الطرف الآخر';
   const balance = receipt.balanceAfterMinor;
   const rows = [
+    ...(direction === 'in' ? [['اسم الراسل', receipt.name]] : []),
     [partyLabel, receipt.phone], [walletLabel, receipt.walletPhone], ['رقم العملية', receipt.reference],
     ['رصيد المحفظة بعد العملية', Number.isSafeInteger(balance) ? fmt(balance / 100) + ' ' + currency : '']
   ];
@@ -47,11 +48,12 @@ function viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLe
     const sel = (opts, val) => opts.replace('value="' + val + '"', 'value="' + val + '" selected');
     const when = ConnectLedger.cairoDate(s.occurredAt) || ConnectLedger.cairoDate(s.receivedAt) || '';
     const who = [s.senderLabel, s.provider].filter(Boolean).join(' · ');
+    const counterparty = s.direction === 'in' ? '' : connectWho(it);
     const match = ConnectLedger.possibleManualMatches(it, getWallets(), active()).length
       ? '<button class="btn-save" data-act="bellMatch" data-id="' + esc(it.id) + '">اربط بتحويل يدوي متسجّل</button>' : '';
     const tone = r.kind === 'pending' ? 'var(--brass)' : 'var(--debit)';
     return '<div class="card review-item" style="border-inline-start:4px solid ' + tone + ';"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;"><strong>' + esc(who || 'رسالة وصلت') + '</strong><span class="num">' + (s.amountMinor > 0 ? fmt(s.amountMinor / 100) + ' ' + CUR : 'المبلغ غير محدد') + '</span></div>' +
-      (connectWho(it) ? '<div dir="auto" style="font-size:13.5px;margin-top:4px">' + esc(connectWho(it)) + '</div>' : '') + '<div style="font-size:12px;color:var(--ink-soft);margin:6px 0 8px;">' + esc(when) + (s.walletLast4 ? ' · خط ينتهي بـ ' + esc(s.walletLast4) : '') + '</div>' +
+      (counterparty ? '<div dir="auto" style="font-size:13.5px;margin-top:4px">' + esc(counterparty) + '</div>' : '') + '<div style="font-size:12px;color:var(--ink-soft);margin:6px 0 8px;">' + esc(when) + (s.walletLast4 ? ' · خط ينتهي بـ ' + esc(s.walletLast4) : '') + '</div>' +
       receiptDetails(it, state.connect.priv?.[it.id], esc, fmt, CUR) +
       '<div style="font-size:12.5px;margin-bottom:8px;color:' + (r.kind === 'pending' ? 'var(--ink-soft)' : 'var(--debit)') + ';">' + esc(r.msg || '') + '</div>' +
       '<div class="field-row"><div class="field"><label>النوع</label><select data-bind="' + key + '.type">' + sel(typeOpts, d.type) + '</select></div>' +

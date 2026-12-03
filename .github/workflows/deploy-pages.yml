@@ -83,6 +83,26 @@ jobs:
           print(f'Validated root favicon: {len(data)} bytes')
           PY
 
+      - name: Configure wallet inbox service
+        env:
+          WALLET_CAPTURE_API_ORIGIN: ${{ vars.WALLET_CAPTURE_API_ORIGIN }}
+        run: |
+          python - <<'PYTHON'
+          import os
+          import re
+          from pathlib import Path
+          origin = os.environ.get('WALLET_CAPTURE_API_ORIGIN', '')
+          if origin:
+              if not re.fullmatch(r'https://[A-Za-z0-9.-]+', origin):
+                  raise SystemExit('WALLET_CAPTURE_API_ORIGIN must be an HTTPS origin')
+              page = Path('site/app/index.html')
+              marker = '<meta name="wallet-inbox-endpoint" content="">'
+              content = page.read_text()
+              if content.count(marker) != 1:
+                  raise SystemExit('Missing wallet inbox configuration marker')
+              page.write_text(content.replace(marker, f'<meta name="wallet-inbox-endpoint" content="{origin}">'))
+          PYTHON
+
       - name: Deploy to Cloudflare Pages
         run: npx wrangler@latest pages deploy site --project-name=mohafzaty-pro --branch=main
         env:

@@ -248,3 +248,7 @@ body.dark-mode #auMsg { color: #ffa39a !important; }
 
 .wallet-pairing-qr { width: min(100%, 15rem); margin-block: 1rem; background: #fff; }
 .wallet-pairing-qr svg { display: block; width: 100%; height: auto; }
+
+.connect-receipt { display:grid; gap:.35rem; margin-block:.65rem; }
+.connect-receipt > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.4rem; }
+.connect-receipt dd { margin:0; overflow-wrap:anywhere; }

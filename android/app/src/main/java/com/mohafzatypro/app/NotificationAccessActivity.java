@@ -67,6 +67,7 @@ public class NotificationAccessActivity extends Activity {
                 }
                 o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
+                o.put("walletCaptureEnabled", !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty());
                 o.put("pairError", pairError);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
@@ -128,8 +129,12 @@ public class NotificationAccessActivity extends Activity {
         @JavascriptInterface public void openApp() {
             runOnUiThread(() -> {
                 try {
-                    Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(WEB_INBOX_URL));
+                    boolean walletInbox = !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty();
+                    String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/#inbox" : WEB_INBOX_URL;
+                    Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
                     i.addCategory(Intent.CATEGORY_BROWSABLE);
+                    if (walletInbox) i.setClassName(NotificationAccessActivity.this,
+                            "com.google.androidbrowserhelper.trusted.LauncherActivity");
                     startActivity(i);
                 } catch (Exception e) { toast(getString(R.string.connect_open_inbox_failed)); }
             });
@@ -155,6 +160,10 @@ public class NotificationAccessActivity extends Activity {
                 CaptureState.setDevice(NotificationAccessActivity.this, orgId.trim(), email.trim(), password);
                 return true;
             } catch (Exception ex) { return false; }
+        }
+
+        @JavascriptInterface public void authorizeWalletCapture() {
+            runOnUiThread(() -> beginWalletCapture());
         }
 
         /** Opens the camera scanner. The scanned text goes to the pairing code only, never to the page. */
@@ -201,6 +210,52 @@ public class NotificationAccessActivity extends Activity {
     static final String WEB_INBOX_URL = "https://mohafzaty-pro.web.app/";
     private volatile boolean pairBusy = false;
     private volatile String pairError = "";
+
+    private void beginWalletCapture() {
+        if (pairBusy || BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty()) return;
+        try {
+            byte[] bytes = new byte[32];
+            new java.security.SecureRandom().nextBytes(bytes);
+            StringBuilder secret = new StringBuilder(64);
+            for (byte b : bytes) secret.append(String.format(java.util.Locale.ROOT, "%02x", b & 0xff));
+            String verifier = secret.toString();
+            String binding = CaptureState.binding(this);
+            String challenge = ConnectClient.sha256(verifier);
+            Intent intent = new Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/#capture-approval=" + challenge));
+            intent.setClassName(this, "com.google.androidbrowserhelper.trusted.LauncherActivity");
+            pairBusy = true;
+            pairError = "";
+            startActivity(intent);
+            pollWalletCapture(verifier, binding, android.os.SystemClock.elapsedRealtime() + 120000);
+        } catch (Exception e) {
+            pairBusy = false;
+            pairError = "network";
+            reload();
+        }
+    }
+
+    private void pollWalletCapture(String verifier, String binding, long deadline) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (isDestroyed()) return;
+            new Thread(() -> {
+                String result;
+                try { result = ConnectClient.redeemWalletCapture(this, verifier, binding); }
+                catch (Exception e) { result = "network"; }
+                final String status = result;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (("pending".equals(status) || "network".equals(status)) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        pollWalletCapture(verifier, binding, deadline);
+                        return;
+                    }
+                    pairBusy = false;
+                    pairError = "ok".equals(status) ? "" : status;
+                    reload();
+                });
+            }).start();
+        }, 3000);
+    }
 
     /** QR text: {"v":1,"org":...,"code":...,"project":...}. Anything else is refused as a bad code. */
     private static String[] parseQr(String text) {

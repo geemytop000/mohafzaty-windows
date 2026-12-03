@@ -59,16 +59,21 @@ public final class ConnectClient {
     // ---------- HTTP ----------
 
     private static JSONObject http(String method, String url, String bearer, JSONObject body) throws Exception {
+        return http(method, url, bearer, body == null ? null : body.toString(), "application/json; charset=utf-8");
+    }
+
+    private static JSONObject http(String method, String url, String bearer, String body, String contentType) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         try {
+            conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);
             conn.setRequestMethod(method);
             if (bearer != null) conn.setRequestProperty("authorization", "Bearer " + bearer);
             if (body != null) {
                 conn.setDoOutput(true);
-                conn.setRequestProperty("content-type", "application/json; charset=utf-8");
-                try (OutputStream os = conn.getOutputStream()) { os.write(body.toString().getBytes("UTF-8")); }
+                conn.setRequestProperty("content-type", contentType);
+                try (OutputStream os = conn.getOutputStream()) { os.write(body.getBytes("UTF-8")); }
             }
             int code = conn.getResponseCode();
             InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
@@ -91,6 +96,19 @@ public final class ConnectClient {
         String binding = CaptureState.binding(c);
         if (idToken != null && binding.equals(signedBinding)
                 && System.currentTimeMillis() < idTokenExpiresAt - 60000) return true;
+        String refresh = CaptureState.captureRefresh(c);
+        if (refresh != null) {
+            JSONObject response = http("POST", "https://securetoken.googleapis.com/v1/token?key=" + FirebaseConfig.apiKey(c),
+                    null, "grant_type=refresh_token&refresh_token=" + java.net.URLEncoder.encode(refresh, "UTF-8"),
+                    "application/x-www-form-urlencoded");
+            if (response.optInt("_status") != 200) { idToken = null; signInReason = "signin"; return false; }
+            if (!CaptureState.rotateCaptureRefresh(c, binding, response.getString("refresh_token"))) return false;
+            signedBinding = binding;
+            idToken = response.getString("id_token");
+            idUid = response.getString("user_id");
+            idTokenExpiresAt = System.currentTimeMillis() + response.getLong("expires_in") * 1000L;
+            return true;
+        }
         String key = FirebaseConfig.apiKey(c), email = CaptureState.deviceEmail(c), pass = CaptureState.devicePassword(c);
         if (key == null || email == null || pass == null) { signInReason = "not_paired"; return false; }
         JSONObject b = new JSONObject().put("email", email).put("password", pass).put("returnSecureToken", true);
@@ -102,6 +120,20 @@ public final class ConnectClient {
         idUid = r.getString("localId");
         idTokenExpiresAt = System.currentTimeMillis() + Long.parseLong(r.optString("expiresIn", "3600")) * 1000L;
         return true;
+    }
+
+    static String redeemWalletCapture(Context c, String verifier, String previousBinding) throws Exception {
+        JSONObject grant = http("POST", BuildConfig.WALLET_CAPTURE_API_ORIGIN + "/api/wallet-capture/redeem", verifier, null);
+        if (grant.optInt("_status") == 403) return "pending";
+        if (grant.optInt("_status") != 200) return "network";
+        String org = grant.getString("orgId");
+        if (CaptureState.orgId(c) != null && !CaptureState.orgId(c).equals(org)) return "wrong_shop";
+        JSONObject response = http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=" + FirebaseConfig.apiKey(c),
+                null, new JSONObject().put("token", grant.getString("customToken")).put("returnSecureToken", true));
+        if (response.optInt("_status") != 200) return "signin";
+        if (!CaptureState.saveCaptureSession(c, org, response.getString("refreshToken"), previousBinding)) return "wrong_shop";
+        syncSoon(c);
+        return "ok";
     }
 
     // ---------- Firestore values ----------
@@ -194,7 +226,7 @@ public final class ConnectClient {
 
     // ---------- Pairing ----------
 
-    private static String sha256(String s) throws Exception {
+    static String sha256(String s) throws Exception {
         byte[] d = MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8"));
         StringBuilder sb = new StringBuilder();
         for (byte b : d) sb.append(String.format("%02x", b));
@@ -279,6 +311,11 @@ public final class ConnectClient {
             String binding = CaptureState.binding(c);
             String org = CaptureState.orgId(c);
             if (binding.isEmpty() || org == null || !signIn(c) || !binding.equals(signedBinding)) return;
+            if (CaptureState.captureRefresh(c) != null) {
+                int status = http("GET", docs(c) + "/orgs/" + org, idToken, null).optInt("_status");
+                if (status == 200 || status == 403) CaptureState.setPairState(c, binding, status == 200 ? "paired" : "revoked");
+                return;
+            }
             JSONObject response = http("GET", docs(c) + "/orgs/" + org + "/members/" + idUid, idToken, null);
             int status = response.optInt("_status");
             if (status == 404) { CaptureState.setPairState(c, binding, "revoked"); return; }
@@ -425,6 +462,13 @@ public final class ConnectClient {
             JSONObject b = new JSONObject();
             for (String f : new String[]{"counterpartyName", "counterpartyPhone", "walletPhone", "reference"}) {
                 Object v = priv.opt(f); b.put(f, v == null ? JSONObject.NULL : v);
+            }
+            Object balance = priv.opt("balanceAfterMinor");
+            if (balance instanceof Number) {
+                long minor = ((Number) balance).longValue();
+                if (minor >= 0 && minor <= 9007199254740991L && ((Number) balance).doubleValue() == minor) {
+                    b.put("balanceAfterMinor", minor);
+                }
             }
             w.add(write(c, base + "/items/" + key + "/private/block", b, false));
         }

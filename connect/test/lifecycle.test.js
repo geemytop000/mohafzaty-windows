@@ -49,7 +49,7 @@ test('fixture: capture, offline queue restore, lost acknowledgement, review and 
   const reviewed = inbox.items.get(itemId);
   assert.equal(ledger.plan(reviewed,wallets.concat({id:'ambiguous',phone:'01111118888'}),[]).reason,'ambiguous_wallet');
   const draft = ledger.plan(reviewed,wallets,[]).draft;
-  assert.deepEqual(draft,{type:'سحب',amount:250.5,date:'2026-12-01',walletId:'test-line',sourceImportId:'connect:'+itemId});
+  assert.deepEqual(draft,{type:'سحب',amount:250.5,date:'2026-12-01',walletId:'test-line',sourceImportId:'connect:ref-vodafone_cash-in-'+reviewed.summary.refHash});
   assert.equal(ledger.plan(reviewed,wallets,[{sourceImportId:draft.sourceImportId}]).reason,'already_posted');
   assert.equal(ledger.plan({...reviewed,status:'Rejected'},wallets,[]).reason,'rejected');
 });

@@ -4169,39 +4169,41 @@ async function firestoreGet(ref) {
     return await ref.get();
   }
 }
-async function firestoreCommit(batch) {
-  if (!fbDb) throw new Error('خدمة المزامنة غير مهيأة');
-  return await batch.commit();
+async function readCloudLedger(col, md, get) {
+  const n = md.n | 0;
+  if (!n) return '';
+  const snaps = await Promise.all(Array.from({ length: n }, (_, i) => get(col.doc(PROFILE + '_c' + i))));
+  return snaps.map(s => {
+    if (!s.exists || s.data().t !== md.t) throw new Error('البيانات بتتحدّث من جهاز تاني — هتتعاد المحاولة تلقائيًا');
+    return s.data().s;
+  }).join('');
 }
 async function cloudFetch() {
   const col = ledgerCol();
   const m = await firestoreGet(col.doc(PROFILE + '_meta'));
-  if (!m.exists) return null;
-  const md = m.data(), n = md.n | 0;
-  if (!n) return null;
-  /* لو ماحصلش تغيير من آخر قراءة نستخدم النسخة المحفوظة (قراءة واحدة بس بدل قراءة كل الأجزاء) */
+  if (!m.exists || !m.data().n) return null;
+  const md = m.data();
   if (cloudCache.t === md.t && cloudCache.str) return JSON.parse(cloudCache.str);
-  const snaps = await Promise.all(Array.from({ length: n }, function (_, i) { return firestoreGet(col.doc(PROFILE + '_c' + i)); }));
-  const parts = [];
-  for (const s of snaps) {
-    if (!s.exists || s.data().t !== md.t) throw new Error('البيانات بتتحدّث من جهاز تاني — هتتعاد المحاولة تلقائيًا');
-    parts.push(s.data().s);
-  }
-  const full = parts.join('');
-  cloudCache = { t: md.t, str: full };
-  return JSON.parse(full);
+  const str = await readCloudLedger(col, md, firestoreGet);
+  cloudCache = { t: md.t, str };
+  return JSON.parse(str);
 }
 async function cloudPush(obj) {
-  const col = ledgerCol(), str = JSON.stringify(obj), t = Date.now();
-  const chunks = splitChunks(str, CLOUD_CHUNK);
-  const old = await firestoreGet(col.doc(PROFILE + '_meta'));
-  const oldN = old.exists ? (old.data().n | 0) : 0;
-  const b = fbDb.batch();
-  chunks.forEach(function (s, i) { b.set(col.doc(PROFILE + '_c' + i), { s: s, t: t, i: i }); });
-  for (let i = chunks.length; i < oldN; i++) b.delete(col.doc(PROFILE + '_c' + i));
-  b.set(col.doc(PROFILE + '_meta'), { n: chunks.length, t: t, v: APP_VERSION, size: str.length });
-  await firestoreCommit(b);
-  cloudCache = { t: t, str: str };
+  const col = ledgerCol(), ref = col.doc(PROFILE + '_meta');
+  const result = await fbDb.runTransaction(async tx => {
+    const old = await tx.get(ref);
+    const md = old.exists ? old.data() : { n: 0, t: 0 };
+    const current = await readCloudLedger(col, md, doc => tx.get(doc));
+    const str = JSON.stringify(current ? mergeData(obj, JSON.parse(current)) : obj);
+    if (str === current) return { t: md.t, str };
+    const t = Math.max(Date.now(), md.t + 1);
+    const chunks = splitChunks(str, CLOUD_CHUNK);
+    chunks.forEach((s, i) => tx.set(col.doc(PROFILE + '_c' + i), { s, t, i }));
+    for (let i = chunks.length; i < md.n; i++) tx.delete(col.doc(PROFILE + '_c' + i));
+    tx.set(ref, { n: chunks.length, t, v: APP_VERSION, size: str.length });
+    return { t, str };
+  });
+  cloudCache = result;
 }
 async function cloudPushTenants(list) {
   try { if (!cloudUser || !fbDb) return; await ledgerCol().doc('_tenants').set({ list: JSON.stringify(list), t: Date.now() }); } catch (e) { console.warn(e); }

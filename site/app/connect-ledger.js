@@ -5,7 +5,7 @@
    - A Reviewed item (by hand or auto-confirmed) posts at once, no extra button.
    - The line is matched by walletLast4 against the wallets' phone numbers. No match, or more than one
      match, holds the item as needs-review with a reason. It never guesses a line.
-   - One item posts once: the ledger record carries sourceImportId "connect:<itemId>". */
+   - One transaction posts once using the provider, direction and salted message reference. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ConnectLedger = factory();
@@ -41,16 +41,26 @@
     return { reason: hits.length ? 'ambiguous_wallet' : 'no_wallet_match' };
   }
 
-  function alreadyPosted(txns, itemId) {
-    var key = PREFIX + itemId;
-    return (txns || []).some(function (t) { return t && t.sourceImportId === key; });
+  function importKey(item) {
+    var s = item.summary || {};
+    if (/^[a-z0-9_-]{1,40}$/i.test(s.provider || '') && s.provider !== 'unknown' &&
+        /^(in|out)$/.test(s.direction) && /^[a-f0-9]{32}$/i.test(s.refHash || '')) {
+      return 'connect:ref-' + s.provider.toLowerCase() + '-' + s.direction + '-' + s.refHash.toLowerCase();
+    }
+    return PREFIX + item.id;
+  }
+
+  function alreadyPosted(txns, item) {
+    if (typeof item === 'string') item = { id: item };
+    var keys = new Set([PREFIX + item.id, importKey(item)]);
+    return (txns || []).some(function (t) { return t && keys.has(t.sourceImportId); });
   }
 
   // overrides (from the edit screen): { walletId, type, amount, date }. They replace the derived value.
   function plan(item, wallets, txns, overrides) {
     var o = overrides || {};
     if (!item || !item.id) return { action: 'skip', reason: 'no_item' };
-    if (alreadyPosted(txns, item.id)) return { action: 'skip', reason: 'already_posted' };
+    if (alreadyPosted(txns, item)) return { action: 'skip', reason: 'already_posted' };
     if (item.status === 'Matched') return { action: 'skip', reason: 'matched_existing' };
     if (item.status === 'Rejected') return { action: 'skip', reason: 'rejected' };
     if (item.autoReversedAt) return { action: 'skip', reason: 'auto_reversed' };
@@ -70,7 +80,7 @@
     else if (!(amount > 0) || !isFinite(amount)) reason = 'bad_amount';
     else if (!date && !reason) reason = 'no_date';
     if (reason) return { action: 'hold', reason: reason, message: REASONS[reason] || reason, draft: { type: type || '', amount: amount > 0 ? amount : 0, date: date || '', walletId: walletId || '' } };
-    return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: PREFIX + item.id } };
+    return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: importKey(item) } };
   }
 
   var MANUAL_NOTE = 'تحويل اتسجل يدويًا من الجرس';
@@ -96,7 +106,7 @@
     var out = { pending: [], held: [], toPost: [], count: 0 };
     (items || []).forEach(function (it) {
       if (!it) return;
-      if (it.status === 'Pending Review' || it.status === 'Conflict') { if (!alreadyPosted(txns, it.id)) out.pending.push(it); return; }
+      if (it.status === 'Pending Review' || it.status === 'Conflict') { if (!alreadyPosted(txns, it)) out.pending.push(it); return; }
       var p = plan(it, wallets, txns);
       if (p.action === 'post' && possibleManualMatches(it, wallets, txns).length) {
         out.held.push({item: it, plan: Object.assign({}, p, {action:'hold', message:'في تحويل يدوي مشابه. راجع القيد قبل التسجيل.'})});

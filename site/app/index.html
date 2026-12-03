@@ -2769,7 +2769,7 @@ async function postConnectItem(item, overrides) {
     state.err = '';
     state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
   }
-  if (ConnectLedger.alreadyPosted(state.txns, item.id)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
+  if (ConnectLedger.alreadyPosted(state.txns, item)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
   return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
 
@@ -3449,7 +3449,7 @@ async function connectApply(items, meta) {
   if (fresh.length) {
     const last = fresh[fresh.length - 1];
     await Promise.race([connectLoadPrivate(fresh), new Promise(r => setTimeout(r, 2500))]);
-    const done = ConnectLedger.alreadyPosted(state.txns, last.id);
+    const done = ConnectLedger.alreadyPosted(state.txns, last);
     const head = fresh.length > 1 ? fresh.length + ' عمليات جديدة من الإشعارات' : connectNoticeText(last);
     const sub = fresh.length > 1 ? connectNoticeText(last) : (done ? 'اترحّلت في الدفتر' : 'محتاجة تأكيدك، دوس هنا');
     showConnectBanner([head, sub], fresh.length > 1 ? '' : connectWho(last));

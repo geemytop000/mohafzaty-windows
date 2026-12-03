@@ -4,6 +4,15 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const RAILWAY_PILOT_ORIGIN = 'https://mohafzaty-windows-production.up.railway.app';
+// Only the exact signed, synthetic Android build delivered for this pilot is trusted.
+const PILOT_ANDROID_ASSOCIATION = [{
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: {
+    namespace: 'android_app',
+    package_name: 'com.mohafzatypro.app.pilot.preview',
+    sha256_cert_fingerprints: ['97:C6:91:21:C4:E9:80:F9:E1:01:58:84:10:8C:E6:FB:ED:CF:16:45:AF:1B:2D:C8:B6:D5:E3:5E:9D:51:11:AA']
+  }
+}];
 const ASSETS = Object.freeze({
   'index.html': 'text/html; charset=utf-8',
   'connect-bell-view.js': 'text/javascript; charset=utf-8',
@@ -23,6 +32,7 @@ function createPilotWeb(root) {
     '/app/' + name, { type, content: readFileSync(path.join(root, name)) }
   ]));
   files.set('/app/', files.get('/app/index.html'));
+  files.set('/.well-known/assetlinks.json', {type: 'application/json', content: Buffer.from(JSON.stringify(PILOT_ANDROID_ASSOCIATION))});
   return (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return false;
     const url = req.url.split('?', 1)[0];

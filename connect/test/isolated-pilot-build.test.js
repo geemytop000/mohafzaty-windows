@@ -89,6 +89,14 @@ test('Railway serves the web-only pilot and no APK, config or repository files',
       assert.equal((await fetch(baseUrl+'/app/'+f)).status,404);
     }
     assert.equal((await fetch(baseUrl+'/app/',{method:'POST'})).status,404);
+    const association=await fetch(baseUrl+'/.well-known/assetlinks.json');
+    assert.equal(association.status,200);
+    assert.equal(association.headers.get('content-type'),'application/json');
+    const linked=await association.json();
+    assert.deepEqual(linked.map(x=>x.target.package_name),['com.mohafzatypro.app.pilot.preview']);
+    assert.deepEqual(linked[0].relation,['delegate_permission/common.handle_all_urls']);
+    assert.match(linked[0].target.sha256_cert_fingerprints[0],/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+
   } finally {
     if(server?.listening) {server.close();await once(server,'close');}
     fs.rmSync(base,{recursive:true,force:true});
@@ -123,4 +131,59 @@ test('Railway pilot APK opens the test origin and activates only synthetic recep
     assert.match(native,/026000000711/);
     assert.match(native,/checkUpdate\(boolean force\) \{ \}/);
   } finally {fs.rmSync(base,{recursive:true,force:true});}
+});
+
+test('approval routes on an already-open wallet without waiting for inbox connection', async () => {
+  const html=fs.readFileSync(path.resolve(__dirname,'../../site/app/index.html'),'utf8');
+  const approval=html.slice(html.indexOf('let captureApprovalReady'),html.indexOf('function transferBaseOptions()'));
+  const callbacks={}, shown=[], requests=[];
+  const user={uid:'test-wallet',getIdToken:async()=>'local-test-token'};
+  const location={hash:'',pathname:'/app/',search:'?walletAndroid=pilot',protocol:'https:'};
+  let answer;
+  const confirmResult=new Promise(resolve=>{answer=resolve;});
+  const context={URL,location,PROFILE:'main',cloudUser:user,fbAuth:{currentUser:user},navigator:{},
+    window:{firebaseSdkReady:Promise.resolve(true),addEventListener:(name,fn)=>{callbacks[name]=fn;}},
+    history:{replaceState:()=>{location.hash='';}},
+    document:{querySelector:()=>({content:'https://pilot.example.test'})},
+    toast:()=>{},askConfirm:body=>{shown.push(body);return confirmResult;},
+    authGate:async()=>{},load:async()=>{},connectBoot:()=>new Promise(()=>{}),goTab:()=>{},
+    fetch:async (url,options)=>{requests.push([url.pathname,options]);return {ok:true};}
+  };
+  vm.runInNewContext(approval,context);
+  await new Promise(resolve=>setImmediate(resolve));
+  location.hash='#capture-approval='+ 'a'.repeat(64);
+  const first=callbacks.hashchange();
+  assert.equal(shown.length,1);
+  assert.equal(location.hash,'');
+  assert.equal(requests.length,0,'no request until the owner confirms');
+  await callbacks.hashchange();
+  assert.equal(shown.length,1);
+  answer(true);
+  await first;
+  assert.equal(requests.length,1);
+  assert.equal(requests[0][0],'/api/wallet-capture/main/'+ 'a'.repeat(64));
+  assert.equal(requests[0][1].headers.Authorization,'Bearer local-test-token');
+});
+
+test('startup with an approval defers confirmation until wallet authentication and setup finish', async () => {
+  const html=fs.readFileSync(path.resolve(__dirname,'../../site/app/index.html'),'utf8');
+  const approval=html.slice(html.indexOf('let captureApprovalReady'),html.indexOf('function transferBaseOptions()'));
+  const location={hash:'#capture-approval='+ 'b'.repeat(64),pathname:'/app/',search:'',protocol:'https:'};
+  const visitor={uid:'test-wallet'};
+  let ready;
+  const loading=new Promise(resolve=>{ready=resolve;});
+  let confirmations=0;
+  const context={URL,location,PROFILE:'main',cloudUser:visitor,fbAuth:{currentUser:visitor},navigator:{},
+    window:{addEventListener:()=>{}},history:{replaceState:()=>{location.hash='';}},
+    document:{querySelector:()=>({content:'https://pilot.example.test'})},
+    authGate:()=>loading,load:async()=>{},connectBoot:()=>{},goTab:()=>{},toast:()=>{},
+    askConfirm:async()=>{confirmations++;return false;}
+  };
+  vm.runInNewContext(approval,context);
+  assert.equal(confirmations,0);
+  assert.ok(location.hash);
+  ready();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(confirmations,1);
+  assert.equal(location.hash,'');
 });

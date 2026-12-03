@@ -3860,18 +3860,29 @@ function viewDevicePairing() {
       '</b></p><p>رمز الربط اليدوي <b dir="ltr">' + esc(devicePairing.code) + '</b></p>' : '') + '</section>';
 }
 var CAPTURE_SETUP_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;component=com.mohafzatypro.app/.NotificationAccessActivity;end';
-function inAppShell() {
+var CAPTURE_PREVIEW_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app.preview;component=com.mohafzatypro.app.preview/com.mohafzatypro.app.NotificationAccessActivity;end';
+function appShellVariant() {
+  // This is presentation only. Android still controls permissions and device pairing.
+  const marker = new URLSearchParams(location.search).get('walletAndroid');
+  const referrer = /^android-app:\/\/com\.mohafzatypro\.app(\.preview)?(?:\/|$)/.exec(document.referrer || '');
+  const current = referrer ? (referrer[1] ? 'preview' : 'official')
+    : (marker === 'official' || marker === 'preview' ? marker : '');
   try {
-    if (String(document.referrer || '').indexOf('android-app://com.mohafzatypro.app') === 0) localStorage.setItem('wl:inapp', '1');
-    return localStorage.getItem('wl:inapp') === '1';
-  } catch (e) { return false; }
+    if (current) sessionStorage.setItem('wl:android-shell', current);
+    const saved = sessionStorage.getItem('wl:android-shell');
+    return saved === 'official' || saved === 'preview' ? saved : current;
+  } catch (e) { return current; }
 }
+function inAppShell() { return Boolean(appShellVariant()); }
 function viewCaptureSetupCard() {
-  if (!inAppShell()) return '';
-  return '<section class="card"><h3>إعداد الاستقبال على Android</h3>' +
-    '<p class="hint">من إعداد الجهاز تقدر تراجع الأذونات، تربط الهاتف، أو تشوف حالة الإرسال.</p>' +
-    '<a class="btn-save green capture-setup-link" href="' + CAPTURE_SETUP_LINK + '">افتح إعداد الالتقاط</a></section>';
+  const variant = appShellVariant();
+  if (!variant) return '';
+  const link = variant === 'preview' ? CAPTURE_PREVIEW_LINK : CAPTURE_SETUP_LINK;
+  return '<section class="card connect-device"><h3>الاستقبال على التليفون ده</h3>' +
+    '<p class="hint">شوف صلاحية قراءة إشعارات التحويلات، حالة التنبيهات، وآخر استقبال ومزامنة.</p>' +
+    '<a class="btn-save green capture-setup-link" href="' + link + '">تفعيل الإشعارات وحالة الاستقبال</a></section>';
 }
+
 function viewConnectLink() {
   const f = state.connectForm;
   const awaitingSms = connectPhoneRequest?.walletUid === cloudUser?.uid && Boolean(connectPhoneRequest);
@@ -3891,12 +3902,12 @@ function viewConnectLink() {
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
   const devices = viewCaptureSetupCard();
-  if (linked && state.connect.walletInbox) return head + devices;
-  if (linked) return head + devices + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
+  if (linked && state.connect.walletInbox) return devices + head;
+  if (linked) return devices + head + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
     '<button class="btn-save danger" data-act="connectUnlink">فصل حساب الاستقبال</button></section>';
-  return head + devices + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
+  return devices + head + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
     '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
     '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
     '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off"></div>' +

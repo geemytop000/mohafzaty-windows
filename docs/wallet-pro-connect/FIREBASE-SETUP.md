@@ -147,3 +147,10 @@ runtime variables. Only the generated app assets are served, no APKs or configur
 files, and the site's index is marked noindex. The production wallet host is not
 allowed to use the pilot API. The separately built native preview still uses the
 planned pilot subdomain and is not shipped by this web deployment.
+
+For an isolated debug APK that uses the exact Railway pilot web origin, append
+`--railway-android` to the generator command and use
+`connect/config/railway-pilot-public.json`. The browser launcher marks this as the
+pilot APK and cannot select the official package. The pilot is intentionally
+synthetic: it cannot read real SMS or notifications, and its reception screen
+offers one invented receipt with a fixed reference to exercise deduplication.

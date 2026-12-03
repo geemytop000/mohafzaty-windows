@@ -41,10 +41,11 @@ function one(s, marker, replacement) {
   return s.replace(marker,()=>replacement);
 }
 function edit(file,fn) {fs.writeFileSync(file,fn(fs.readFileSync(file,'utf8')));}
-function build(raw,out,{webOnly=false}={}) {
+function build(raw,out,{webOnly=false,railwayAndroid=false}={}) {
   const c=readConfig(raw);
-  if (webOnly && c.apiOrigin !== RAILWAY_PILOT_ORIGIN) throw Error('Expected the dedicated Railway pilot origin');
-  const webOrigin = webOnly ? RAILWAY_PILOT_ORIGIN : ORIGIN;
+  if ((webOnly || railwayAndroid) && c.apiOrigin !== RAILWAY_PILOT_ORIGIN) throw Error('Expected the dedicated Railway pilot origin');
+  const webOrigin = (webOnly || railwayAndroid) ? RAILWAY_PILOT_ORIGIN : ORIGIN;
+  const webHost = new URL(webOrigin).hostname;
   const target=path.join(fs.realpathSync(path.dirname(path.resolve(out))),path.basename(path.resolve(out)));
   if (target===ROOT || target.startsWith(ROOT+path.sep) || fs.existsSync(target)) throw Error('Use a fresh output directory outside the repository');
   const dest=fs.mkdtempSync(path.join(path.dirname(target),'.connect-pilot-'));
@@ -61,14 +62,24 @@ function build(raw,out,{webOnly=false}={}) {
       s=one(s,/const CONNECT_CFG = \{[^\n]+\};/,'const CONNECT_CFG = '+JSON.stringify(c.connect)+';');
       s=one(s,/const DEFAULT_CLOUD_HUB = '[^']+';/,"const DEFAULT_CLOUD_HUB = '';");
       s=one(s,/function getSyncCfg\(\) \{[^\n]+\}/,"function getSyncCfg() { return cloudUser ? { cloud:true, uid:cloudUser.uid } : null; }");
-      s=one(s,"'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;component=com.mohafzatypro.app/.NotificationAccessActivity;end'",
-        "'intent://setup#Intent;scheme="+SCHEME+";package="+PACKAGE+";component="+PACKAGE+"/com.mohafzatypro.app.NotificationAccessActivity;end'");
+      const pilotLink = "'intent://setup#Intent;scheme="+SCHEME+";package="+PACKAGE+";component="+PACKAGE+"/com.mohafzatypro.app.NotificationAccessActivity;end'";
+      s=one(s,/var CAPTURE_SETUP_LINK = '[^']+';/,'var CAPTURE_SETUP_LINK = '+pilotLink+';');
+      s=one(s,/var CAPTURE_PREVIEW_LINK = '[^']+';/,'var CAPTURE_PREVIEW_LINK = '+pilotLink+';');
+      s=one(s,/function appShellVariant\(\) \{[\s\S]*?\n\}(?=\nfunction inAppShell)/,`function appShellVariant() {
+  const marker = new URLSearchParams(location.search).get('walletAndroid');
+  const fromPilot = /^android-app:\\/\\/com\\.mohafzatypro\\.app\\.pilot\\.preview(?:\\/|$)/.test(document.referrer || '');
+  const isPilot = marker === 'pilot' || fromPilot;
+  try {
+    if (isPilot) sessionStorage.setItem('wl:pilot-android-shell', '1');
+    return isPilot || sessionStorage.getItem('wl:pilot-android-shell') === '1' ? 'preview' : '';
+  } catch (e) { return isPilot ? 'preview' : ''; }
+}`);
       s=one(s,'window.firebaseSdkReady = (function () {', "window.firebaseSdkReady = (function () { if (location.origin !== '"+webOrigin+"') return Promise.resolve(false);");
       s=one(s,'async function connectBoot() {', "async function connectBoot() { if (location.origin !== '"+webOrigin+"') return;");
       s=one(s,'if (!window.firebase) return false;', "if (location.origin !== '"+webOrigin+"' || !window.firebase) return false;");
       return s;
     });
-    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v1';"));
+    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v2';"));
     edit(path.join(app,'manifest.webmanifest'),s=>JSON.stringify({...JSON.parse(s),name:'محفظتي برو | تجربة معزولة',short_name:'محفظتي تجربة'},null,2)+'\n');
     fs.writeFileSync(path.join(dest,'web/_headers'),'/app/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n');
     if (webOnly) { fs.renameSync(dest,target); return; }
@@ -77,7 +88,8 @@ function build(raw,out,{webOnly=false}={}) {
     edit(path.join(android,'app/build.gradle'),s=>{
       s=one(s,'applicationId "com.mohafzatypro.app"','applicationId "com.mohafzatypro.app.pilot"');
       s=one(s,/def captureOrigin = System.getenv\("WALLET_CAPTURE_API_ORIGIN"\) \?: ""/,'def captureOrigin = "'+c.apiOrigin+'"');
-      s=s.replaceAll('https://mohafzatypro.com',ORIGIN).replaceAll('https://codex-transfer-notification.mohafzaty-pro.pages.dev',ORIGIN);
+      s=s.replaceAll('https://mohafzatypro.com',webOrigin).replaceAll('https://codex-transfer-notification.mohafzaty-pro.pages.dev',webOrigin)
+        .replaceAll('walletAndroid=official','walletAndroid=pilot').replaceAll('walletAndroid=preview','walletAndroid=pilot');
       s=one(s,'resValue "string", "app_name", "محفظتي برو"','resValue "string", "app_name", "محفظتي برو · تجربة"');
       s=one(s,/    signingConfigs \{[\s\S]*?(?=    buildTypes \{)/,'');
       s=one(s,/            signingConfig signingConfigs\.release\r?\n/,'');
@@ -89,18 +101,21 @@ function build(raw,out,{webOnly=false}={}) {
       s=one(s,/        <receiver\s+android:name="\.SmsCaptureReceiver"[\s\S]*?<\/receiver>\r?\n/,'');
       s=one(s,/        <service\s+android:name="\.WalletNotificationListener"[\s\S]*?<\/service>\r?\n/,'');
       s=one(s,/        <activity\s+android:name="\.ShareReceiverActivity"[\s\S]*?<\/activity>\r?\n/,'');
-      return s.replaceAll('android:host="mohafzatypro.com"','android:host="'+HOST+'"')
+      return s.replaceAll('android:host="mohafzatypro.com"','android:host="'+webHost+'"')
         .replaceAll('android:scheme="mohafzatypro-capture"','android:scheme="'+SCHEME+'"');
     });
     fs.writeFileSync(path.join(android,'app/src/main/assets/connect/firebase-config.json'),JSON.stringify(c.connect,null,2)+'\n');
-    edit(path.join(android,'app/src/main/res/values/strings.xml'),s=>s.replaceAll('mohafzatypro.com',HOST).replaceAll('mohafzaty-pro.web.app',HOST));
+    edit(path.join(android,'app/src/main/res/values/strings.xml'),s=>s.replaceAll('mohafzatypro.com',webHost).replaceAll('mohafzaty-pro.web.app',webHost));
     edit(path.join(android,JAVA),s=>{
       s=one(s,'static final String WEB_INBOX_URL = "https://mohafzaty-pro.web.app/";','static final String WEB_INBOX_URL = BuildConfig.WEB_BASE_URL + "/app/";');
+      s=one(s,'o.put("granted",', 'o.put("pilotSynthetic", true);\n                o.put("granted",');
+      s=one(s,'"/app/#inbox"', '"/app/?walletAndroid=pilot#inbox"');
+      s=one(s,'"/app/#capture-approval="', '"/app/?walletAndroid=pilot#capture-approval="');
       s=one(s,'@JavascriptInterface public void syncNow()',`@JavascriptInterface public boolean sendPilotSample() {
             if (!CaptureState.configured(NotificationAccessActivity.this)) return false;
             final String binding = CaptureState.binding(NotificationAccessActivity.this);
             final String sender = "VF-Cash";
-            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: 08:36 01-12-26 رقم العملية: 026000000001 تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
+            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: 08:36 01-12-26 رقم العملية: 026000000711 تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
             ParseBridge.get().parse(NotificationAccessActivity.this, sample, "", sender,
                     json -> CaptureSink.handle(NotificationAccessActivity.this, binding, json, sender, "2222"));
             return true;
@@ -114,7 +129,7 @@ function build(raw,out,{webOnly=false}={}) {
       return s;
     });
     edit(path.join(android,'app/src/main/assets/connect/notification-access.html'),s=>
-      one(s,'<main>','<main><style>#grant,#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. عيّن خط اختبار ينتهي بـ 2222، واحتفظ بمرجع العينة لتجربة منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة اختبار</button> <button class="btn ghost" onclick="document.getElementById(\'sync\').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>'));
+      one(s,'<main>','<main><style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. عيّن خط اختبار ينتهي بـ 2222، واحتفظ بمرجع العينة لتجربة منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة اختبار</button> <button class="btn ghost" onclick="document.getElementById(\'sync\').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>'));
     edit(path.join(android,'app/src/main/assets/connect/notification-access.js'),s=>one(s,"  el('sync').onclick = function ()",`  el('pilotSample').onclick = function () {
     el('pilotSampleStatus').textContent = bridge && bridge.sendPilotSample()
       ? 'بدأت معالجة العينة. راجع حالة المزامنة ثم صندوق الوارد.'
@@ -130,11 +145,11 @@ function build(raw,out,{webOnly=false}={}) {
 }
 if(require.main===module) {
   try {
-    const webOnly = process.argv[4] === '--web-only';
-    if(process.argv.length !== (webOnly ? 5 : 4)) throw Error('Usage: node connect/scripts/build-isolated-pilot.cjs PUBLIC_CONFIG.json FRESH_OUTPUT_DIR [--web-only]');
+    const webOnly = process.argv[4] === '--web-only', railwayAndroid = process.argv[4] === '--railway-android';
+    if(process.argv.length !== (webOnly || railwayAndroid ? 5 : 4)) throw Error('Usage: node connect/scripts/build-isolated-pilot.cjs PUBLIC_CONFIG.json FRESH_OUTPUT_DIR [--web-only|--railway-android]');
     let config;
     try {config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));} catch {throw Error('Public config could not be read as JSON');}
-    build(config,process.argv[3],{webOnly});
+    build(config,process.argv[3],{webOnly,railwayAndroid});
     console.log('Generated separate pilot web and Android sources. Nothing was deployed.');
   } catch(e) {console.error(e.message);process.exitCode=1;}
 }

@@ -65,11 +65,33 @@
       health.textContent = summary + ' · آخر مزامنة ناجحة: ' + when(sy.lastSuccessAt)
         + (s.batteryExempt === false ? ' · اسمح للتطبيق يشتغل في الخلفية' : '');
     }
+    renderDeviceSummary(s);
     renderReview(s);
     renderSync(s);
     renderPair(s);
     updateCard.render(s.update);
     el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
+  }
+  function renderDeviceSummary(s) {
+    var label = !bridge ? 'معاينة فقط'
+      : s.pilotSynthetic ? 'متوقفة في نسخة الاختبار'
+      : !s.granted ? 'الإذن غير مفعّل'
+      : s.connected === true ? 'مفعّل والخدمة متصلة'
+      : s.connected === false ? 'الإذن مفعّل، الخدمة غير متصلة' : 'الإذن مفعّل، حالة الخدمة غير معروفة';
+    el('device-summary').innerHTML =
+      row('قراءة إشعارات التحويلات', label, s.granted && s.connected ? 'ok' : 'warn') +
+      row('تنبيهات محفظتي برو', !bridge ? 'معاينة فقط' : s.notifyGranted ? 'مسموح بها' : 'متوقفة', s.notifyGranted ? 'ok' : 'warn') +
+      row('الربط بالدفتر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn') +
+      row('آخر استقبال', when(s.lastCaptureAt)) +
+      row('آخر مزامنة ناجحة', when((s.sync || {}).lastSuccessAt)) +
+      row('معاملات في الانتظار', String(s.pending || 0), s.pending ? 'warn' : '');
+    el('grant').textContent = s.granted ? 'إدارة الوصول للإشعارات' : 'افتح إعدادات الوصول للإشعارات';
+    el('notifperm').textContent = s.notifyGranted ? 'إدارة تنبيهات التطبيق' : 'فعّل تنبيهات التطبيق';
+    el('grant').disabled = !bridge || !!s.pilotSynthetic;
+    el('notifperm').disabled = !bridge;
+    el('notifhint').textContent = s.pilotSynthetic ? 'النسخة دي بتستخدم عينات وهمية فقط ومش بتقرأ إشعارات أو رسائل حقيقية.' : s.notifyGranted
+      ? 'التنبيهات لحالة تشغيل الاستقبال وتأخر المزامنة، مش إشعار لكل تحويل.'
+      : 'إيقاف تنبيهات محفظتي برو لا يوقف قراءة التحويلات طالما صلاحية القراءة مفعّلة.';
   }
   function renderReview(s) {
     var c = s.counts || {};
@@ -81,10 +103,7 @@
     el('simsetup').hidden = !s.simSupported;
     el('simgrant').hidden = !!s.simPermission;
     el('simstatus').textContent = s.simPermission ? 'إذن قراءة رقم الشريحة مفعّل' : '';
-    el('notifperm').style.display = s.notifyGranted ? 'none' : '';
-    el('notifhint').textContent = s.notifyGranted
-      ? 'فيه إشعار واحد هادي بيقول إن الاستقبال شغال، وإشعار تاني بس لو المعاملات اتأخرت في المزامنة. مفيش إشعار لكل تحويل.'
-      : 'من غير إذن الإشعارات مش هتعرف لو المعاملات اتأخرت في المزامنة، ومش هيبان إن الاستقبال شغال.';
+
   }
   var PAIR_ERR = {
     bad_code: 'الكود مش صالح. اطلب من المحل كود جديد.',
@@ -144,7 +163,7 @@
   function renderSync(s) {
     var sy = s.sync || {}, line = el('syncline'), btn = el('sync');
     if (sy.running) { line.textContent = 'بيزامن…'; btn.disabled = true; return; }
-    btn.disabled = false;
+    btn.disabled = !bridge;
     if (!sy.at) { line.textContent = s.pending ? 'لسه ما اتزامنش. دوس مزامنة.' : ''; return; }
     var t = new Date(sy.at);
     var txt = 'آخر مزامنة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + sy.sent + ' · فاضل ' + sy.left;
@@ -196,5 +215,6 @@
   load();
   if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); } catch (e) {} setTimeout(load, 2500); }
   // Opening the screen again checks for a new build too (at most every 10 minutes), so the update card is already there.
+  document.addEventListener('capture-state-changed', load);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); if (bridge) { try { bridge.checkUpdate(false); } catch (e) {} } } });
 })();

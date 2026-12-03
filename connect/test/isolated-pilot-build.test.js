@@ -94,3 +94,33 @@ test('Railway serves the web-only pilot and no APK, config or repository files',
     fs.rmSync(base,{recursive:true,force:true});
   }
 });
+
+test('Railway pilot APK opens the test origin and activates only synthetic reception', () => {
+  const { RAILWAY_PILOT_ORIGIN } = require('../server/wallet-session-web');
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'wallet-railway-android-'));
+  const out=path.join(base,'out');
+  try {
+    assert.throws(()=>build(fixture(),out,{railwayAndroid:true}),/dedicated Railway pilot origin/);
+    build({...fixture(),apiOrigin:RAILWAY_PILOT_ORIGIN},out,{railwayAndroid:true});
+    const read=p=>fs.readFileSync(path.join(out,p),'utf8');
+    const web=read('web/app/index.html');
+    const checks=web.slice(web.indexOf('var CAPTURE_SETUP_LINK ='),web.indexOf('function viewConnectLink()'));
+    const run=(search)=>vm.runInNewContext(checks+'\nviewCaptureSetupCard()',{
+      URLSearchParams,location:{search},document:{referrer:''},
+      sessionStorage:{getItem:()=>null,setItem:()=>{}}
+    });
+    assert.equal(run(''),'');
+    assert.equal(run('?walletAndroid=official'),'');
+    assert.match(run('?walletAndroid=pilot'),/package=com\.mohafzatypro\.app\.pilot\.preview;/);
+    const gradle=read('android/app/build.gradle');
+    assert.ok(gradle.includes(RAILWAY_PILOT_ORIGIN+'/app/?notificationCapture=manual&walletAndroid=pilot'));
+    const manifest=read('android/app/src/main/AndroidManifest.xml');
+    assert.match(manifest,/android:host="mohafzaty-windows-production\.up\.railway\.app"/);
+    assert.doesNotMatch(manifest,/RECEIVE_SMS|READ_SMS|SmsCaptureReceiver|WalletNotificationListener|ShareReceiverActivity|REQUEST_INSTALL_PACKAGES/);
+    const native=read('android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java');
+    assert.match(native,/o\.put\("pilotSynthetic", true\)/);
+    assert.match(native,/walletAndroid=pilot#capture-approval/);
+    assert.match(native,/026000000711/);
+    assert.match(native,/checkUpdate\(boolean force\) \{ \}/);
+  } finally {fs.rmSync(base,{recursive:true,force:true});}
+});

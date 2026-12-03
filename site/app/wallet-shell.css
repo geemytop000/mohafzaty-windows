@@ -248,3 +248,6 @@ body.dark-mode #auMsg { color: #ffa39a !important; }
 
 .wallet-pairing-qr { width: min(100%, 15rem); margin-block: 1rem; background: #fff; }
 .wallet-pairing-qr svg { display: block; width: 100%; height: auto; }
+
+.wallet-auth-options { display: grid; gap: .5rem; margin-block: .85rem; }
+.wallet-auth-options button { min-height: 44px; border: 1px solid #52705d; border-radius: 12px; background: transparent; color: #202b22; font: inherit; cursor: pointer; }

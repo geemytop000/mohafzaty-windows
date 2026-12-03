@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 43,
-  "versionName": "1.5.3",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.3.apk",
-  "sha256": "055ebf40b4ba2eae113109fff269e1a8b2b0fc88b55df7f61d1ae061d14c3558",
-  "sizeBytes": 2526147,
-  "publishedAt": "2026-12-03T02:50:58Z",
+  "versionCode": 44,
+  "versionName": "1.5.4",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.4.apk",
+  "sha256": "2c0c0503610f85f5b540cf6a3cac7a29405674a2ca6bd97967543e3776f0ff90",
+  "sizeBytes": 2526165,
+  "publishedAt": "2026-12-03T13:16:05Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -39,6 +39,10 @@
     "43": {
       "ar": "عزل طابور المعاملات المعلقة حسب ربط الهاتف، لمنع إرسالها إلى محل آخر بعد تغيير الربط.",
       "en": "Isolate queued transactions by device binding so they cannot be sent to another shop after re-pairing."
+    },
+    "44": {
+      "ar": "تحسين فتح إعدادات الالتقاط ودخول حساب الاستقبال وإظهار رمز الربط.",
+      "en": "Improve reception setup, sign-in and pairing QR."
     }
   }
 }

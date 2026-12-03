@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 42,
-  "versionName": "1.5.2",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.2.apk",
-  "sha256": "10d0f905ab5fa929ba2f391bad9241db975b7c5af9f2fb740160696bc77db282",
-  "sizeBytes": 2525394,
-  "publishedAt": "2026-12-01T22:47:38Z",
+  "versionCode": 43,
+  "versionName": "1.5.3",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.3.apk",
+  "sha256": "055ebf40b4ba2eae113109fff269e1a8b2b0fc88b55df7f61d1ae061d14c3558",
+  "sizeBytes": 2526147,
+  "publishedAt": "2026-12-03T02:50:58Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -35,6 +35,10 @@
     "42": {
       "ar": "عرض حالة استقبال الإشعارات وآخر إرسال ناجح في إعدادات Android\nتحسين تصفية الرسائل المالية\nإضافة تحويل يدوي ومراجعة التحويلات المشابهة من الجرس",
       "en": "Show capture status and last successful sync in Android setup\nImprove financial message filtering\nAdd manual transfers and match review from the bell"
+    },
+    "43": {
+      "ar": "عزل طابور المعاملات المعلقة حسب ربط الهاتف، لمنع إرسالها إلى محل آخر بعد تغيير الربط.",
+      "en": "Isolate queued transactions by device binding so they cannot be sent to another shop after re-pairing."
     }
   }
 }

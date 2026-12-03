@@ -51,6 +51,15 @@ service cloud.firestore {
       // One-time pairing codes. Only a reviewer or owner creates one; it lives at most 10 minutes and one
       // device can redeem it, once (the document id is the SHA-256 of the code, never the code itself).
       match /pairings/{pid} {
+        function scanScopeOk(orgId, pid, pairing) {
+          let scope = get(path('/databases/' + database + '/documents/walletPairingScopes/' +
+            pairing.walletUid + '/ledgers/' + pairing.ledgerId)).data;
+          let issuer = get(path(base(orgId) + '/members/' + pairing.createdBy)).data;
+          return scope.orgId == orgId && scope.role == 'owner' && scope.connectUid == pairing.createdBy
+            && scope.get('revoked', false) != true && scope.activeScanHash == pid
+            && issuer.role == 'owner' && issuer.get('revoked', false) != true;
+        }
+
         allow read: if isReviewer(orgId);
         allow create: if isReviewer(orgId) && connectOn(orgId) && pid.matches('^[0-9a-f]{64}$')
           && request.resource.data.keys().hasOnly(['createdBy', 'createdAt', 'expiresAt', 'usedBy'])
@@ -61,6 +70,7 @@ service cloud.firestore {
         // redeem: unused and unexpired becomes used by the caller; nothing else may change
         allow update: if signedIn() && connectOn(orgId)
           && resource.data.usedBy == null && resource.data.expiresAt > request.time
+          && (!('walletUid' in resource.data) || scanScopeOk(orgId, pid, resource.data))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy'])
           && request.resource.data.usedBy == request.auth.uid
           && existsAfter(path(base(orgId) + '/members/' + request.auth.uid));

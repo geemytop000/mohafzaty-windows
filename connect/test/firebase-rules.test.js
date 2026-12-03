@@ -429,3 +429,32 @@ test('phone clock ahead: server-based expiry recovers a refused write without ch
   assert.equal(accepted.data().receivedAtMs, captured);
   assert.equal(accepted.data().status, 'Pending Review');
 });
+
+test('wallet QR can only be redeemed once while its trusted owner scope is active', async () => {
+  const org = 'wallet-qr-fixture', wallet = 'wallet-qr-owner', owner = 'qr-connect-owner';
+  const id = 'b'.repeat(64);
+  const pairing = key => `orgs/${org}/pairings/${key}`;
+  const scope = `walletPairingScopes/${wallet}/ledgers/main`;
+  const seed = async active => env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    const pair = { walletUid: wallet, ledgerId: 'main', createdBy: owner, usedBy: null,
+      createdAt: Timestamp.now(), expiresAt: Timestamp.fromMillis(Date.now() + 120000) };
+    await setDoc(doc(db, `orgs/${org}`), { flags: { connect: true } });
+    await setDoc(doc(db, `orgs/${org}/members/${owner}`), { role: 'owner' });
+    await setDoc(doc(db, pairing(id)), pair);
+    await setDoc(doc(db, scope), { role: 'owner', orgId: org, connectUid: owner, revoked: !active, activeScanHash: id });
+  });
+  function redeem(uid) {
+    const db = as(uid), batch = writeBatch(db);
+    batch.update(doc(db, pairing(id)), { usedBy: uid });
+    batch.set(doc(db, `orgs/${org}/members/${uid}`), {
+      role: 'device', pairingId: id, joinedAt: serverTimestamp(), label: 'Test phone'
+    });
+    return batch.commit();
+  }
+  await seed(false);
+  await assertFails(redeem('qr-phone-revoked'));
+  await seed(true);
+  await assertSucceeds(redeem('qr-phone-first'));
+  await assertFails(redeem('qr-phone-second'));
+});

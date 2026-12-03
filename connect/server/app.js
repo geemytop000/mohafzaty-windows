@@ -124,7 +124,9 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
       const q = url.searchParams;
       return send(res, 200, pairing.deviceStatus({ orgId: String(q.get('org') || ''), deviceId: String(q.get('device') || '') }));
     }
-    if (req.method === 'POST' && url.pathname === '/api/pairing' && ledgerPairing?.issue) {
+    const issuer = url.pathname === '/api/pairing' ? ledgerPairing?.issue
+      : url.pathname === '/api/pair/scan-code' ? ledgerPairing?.issueScanCode : null;
+    if (req.method === 'POST' && issuer) {
       const wallet = await ledgerPairing.verifyWallet(req.headers.authorization);
       if (!wallet || typeof wallet.uid !== 'string' || !wallet.uid) {
         return send(res, 401, { error: 'unauthenticated' });
@@ -135,7 +137,7 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
       }
       const scope = await ledgerPairing.findMembership(wallet.uid, body.ledgerId);
       if (!scope || !flags.connectEnabled(scope.orgId)) return send(res, 403, { error: 'pairing_not_allowed' });
-      const issued = await ledgerPairing.issue({ walletUid: wallet.uid, ledgerId: body.ledgerId, orgId: scope.orgId });
+      const issued = await issuer({ walletUid: wallet.uid, ledgerId: body.ledgerId, orgId: scope.orgId });
       return send(res, 200, { ...issued, payload: payload(issued.code, {
         orgId: scope.orgId, config: { projectId: ledgerPairing.projectId }
       }) });

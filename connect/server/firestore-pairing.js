@@ -5,6 +5,7 @@ const { hashCode, newCode, TTL_MS } = require('../src/pairing');
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const validId = value => typeof value === 'string' && ID.test(value);
 const CODE = /^[0-9a-f]{32}$/;
+const CODE_HASH = /^[0-9a-f]{64}$/;
 const REQUEST_TTL_MS = 120000;
 const canPair = role => ['owner', 'reviewer'].includes(role);
 
@@ -15,7 +16,7 @@ function mappingRef(db, walletUid, ledgerId) {
 
 // Server-only storage. The membership collection is populated from verified mappings.
 function firestorePairing(db, now = Date.now) {
-  async function authorizedShop(tx, scope, expectedOrgId = scope?.orgId) {
+  async function authorizedShop(tx, scope, expectedOrgId = scope?.orgId, ownerOnly = false) {
     if (!scope || scope.revoked || !validId(expectedOrgId) || scope.orgId !== expectedOrgId ||
         !canPair(scope.role) || !validId(scope.connectUid)) {
       throw new Denied('pairing_not_allowed');
@@ -23,7 +24,7 @@ function firestorePairing(db, now = Date.now) {
     const shop = db.doc(`orgs/${expectedOrgId}`);
     const [orgDoc, memberDoc] = await tx.getAll(shop, shop.collection('members').doc(scope.connectUid));
     const member = memberDoc.data();
-    if (orgDoc.data()?.flags?.connect !== true || !member || member.revoked || !canPair(member.role)) {
+    if (orgDoc.data()?.flags?.connect !== true || !member || member.revoked || !canPair(member.role) || (ownerOnly && (scope.role !== 'owner' || member.role !== 'owner'))) {
       throw new Denied('pairing_not_allowed');
     }
     return shop;
@@ -46,6 +47,28 @@ function firestorePairing(db, now = Date.now) {
           createdBy: scope.connectUid, createdAt: new Date(createdAt), expiresAt: new Date(expiresAt), usedBy: null
         });
         tx.update(ref, { activePairingHash: codeHash });
+        return { code, expiresAt };
+      });
+    },
+    // The Android scanner redeems this code through the existing Firestore rules.
+    async issueScanCode({ walletUid, ledgerId, orgId }) {
+      const ref = mappingRef(db, walletUid, ledgerId);
+      const code = newCode();
+      const codeHash = hashCode(code);
+      return db.runTransaction(async tx => {
+        const scope = (await tx.get(ref)).data();
+        const shop = await authorizedShop(tx, scope, orgId, true);
+        const codes = shop.collection('pairings');
+        const previous = CODE_HASH.test(scope.activeScanHash || '') ? await tx.get(codes.doc(scope.activeScanHash)) : null;
+        const createdAt = now();
+        const expiresAt = createdAt + REQUEST_TTL_MS;
+        if (previous?.exists && previous.data().usedBy == null) {
+          tx.update(previous.ref, { expiresAt: new Date(createdAt) });
+        }
+        tx.create(codes.doc(codeHash), {
+          walletUid, ledgerId, createdBy: scope.connectUid, createdAt: new Date(createdAt), expiresAt: new Date(expiresAt), usedBy: null
+        });
+        tx.update(ref, { activeScanHash: codeHash });
         return { code, expiresAt };
       });
     },

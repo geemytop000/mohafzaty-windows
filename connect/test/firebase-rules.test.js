@@ -397,3 +397,34 @@ test('phone clock ahead: server-based expiry recovers a refused write without ch
   assert.equal(accepted.data().receivedAtMs, captured);
   assert.equal(accepted.data().status, 'Pending Review');
 });
+
+test('wallet session only reads the mapped shop and loses access when the mapping is revoked', async () => {
+  await seed();
+  const k = hex(73);
+  await assertSucceeds((await submit('u-dev', k)).run());
+  const scope = 'walletPairingScopes/wallet-owner/ledgers/main';
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, scope), { orgId: ORG, connectUid: 'u-owner', role: 'owner' });
+    await setDoc(doc(admin, 'orgs/other'), { flags: { connect: true } });
+  });
+  const db = env.authenticatedContext('bridge-user', {
+    walletInbox: true, walletUid: 'wallet-owner', ledgerId: 'main'
+  }).firestore();
+  const receipt = `orgs/${ORG}/items/${k}/private/block`;
+  await assertSucceeds(getDoc(doc(db, receipt)));
+  const item = `orgs/${ORG}/items/${k}`;
+  const batch = writeBatch(db);
+  batch.update(doc(db, item), {
+    status: 'Reviewed', version: 2,
+    decisions: [{ by: 'bridge-user', from: 'Pending Review', to: 'Reviewed', at: Date.now(), note: '', reasonCode: null }]
+  });
+  batch.set(doc(db, `orgs/${ORG}/audit/${k}_2`), {
+    uid: 'bridge-user', at: serverTimestamp(), orgId: ORG, action: 'decide', id: k, status: 'Reviewed'
+  });
+  await assertSucceeds(batch.commit());
+  await assertFails(getDoc(doc(db, 'orgs/other')));
+  await assertFails(updateDoc(doc(db, `orgs/${ORG}/members/u-dev`), { revoked: true }));
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), scope), { revoked: true }));
+  await assertFails(getDoc(doc(db, receipt)));
+});

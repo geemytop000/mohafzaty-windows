@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="wallet-inbox-endpoint" content="">
 <meta name="theme-color" content="#2f4a39">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3730,6 +3731,36 @@ async function connectUnlink() {
   } catch (e) {}
   state.connect.account = ''; connectDetach();
 }
+// A server-authorized inbox session follows the signed-in wallet and the open ledger.
+async function openWalletInbox(walletUid) {
+  const endpoint = document.querySelector('meta[name="wallet-inbox-endpoint"]')?.content;
+  if (!endpoint || fbAuth.currentUser?.uid !== walletUid) return false;
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:') throw new Error('invalid_inbox_endpoint');
+  url.pathname = '/api/wallet-session/' + encodeURIComponent(PROFILE);
+  const response = await fetch(url, {
+    method: 'POST', redirect: 'error', credentials: 'omit',
+    headers: { Authorization: 'Bearer ' + await fbAuth.currentUser.getIdToken() }
+  });
+  if (response.status === 403) return false;
+  if (!response.ok) throw new Error('wallet_inbox_unavailable');
+  const { customToken, orgId } = await response.json();
+  if (cloudUser?.uid !== walletUid || fbAuth.currentUser?.uid !== walletUid) return true;
+  const name = 'wallet-inbox';
+  const app = firebase.apps.find(a => a.name === name) || firebase.initializeApp(CONNECT_CFG, name);
+  const auth = app.auth();
+  await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
+  const { user } = await auth.signInWithCustomToken(customToken);
+  if (cloudUser?.uid !== walletUid || fbAuth.currentUser?.uid !== walletUid) {
+    await auth.signOut();
+    return true;
+  }
+  state.connect.account = cloudUser.email || cloudUser.phoneNumber || '';
+  state.connect.walletInbox = true;
+  connectAttach(connectFirestoreSource(app, { uid: user.uid, orgId }));
+  return true;
+}
+
 // Restore only a binding for the current signed-in wallet and the same Connect account.
 async function connectBoot() {
   inAppShell();
@@ -3738,10 +3769,10 @@ async function connectBoot() {
   if (!walletUid || f.busy || state.connect.source) return;
   const boundUid = lsGet(connectBindingKey(walletUid));
   const legacy = walletUid === legacyConnectWallet && lsGet('wl:connect') === '1';
-  if (!boundUid && !legacy) return;
-  const app = connectApp(); if (!app) return;
   f.busy = true; f.err = ''; render();
   try {
+    if (await openWalletInbox(walletUid) || (!boundUid && !legacy)) return;
+    const app = connectApp(); if (!app) return;
     const auth = app.auth();
     const u = await new Promise((resolve, reject) => {
       const unsubscribe = auth.onAuthStateChanged(user => {
@@ -3860,6 +3891,7 @@ function viewConnectLink() {
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
   const devices = viewCaptureSetupCard();
+  if (linked && state.connect.walletInbox) return head + devices;
   if (linked) return head + devices + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +

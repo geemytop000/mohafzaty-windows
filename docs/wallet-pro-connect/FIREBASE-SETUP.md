@@ -71,3 +71,19 @@ and the other falls back to review (the record is kept, never dropped). The cap 
 3. The owner revokes a phone by setting `revoked: true` on its member document; a revoked member counts as a non-member
    everywhere. The phone checks its own member document after each sync and shows the revoked state in Arabic.
 Limit to know: with rules only there is no wrong-code rate limit. A guess has to hit a 128-bit code within 10 minutes.
+
+### Wallet-account inbox session
+
+Run `npm ci --include=dev` and `npm run start:wallet-session` from `connect` on a separate HTTPS service.
+Set `WALLET_ADMIN_JSON` and `CONNECT_ADMIN_JSON` with the service credentials for
+`mohafzaty-41a32` and `mohafzaty-pro`, respectively. The service accepts browser requests from
+`https://mohafzatypro.com`. Set the site's `wallet-inbox-endpoint` meta tag to the HTTPS service
+origin when the service and associated Connect Firestore rules are live.
+
+For each enabled ledger, the Connect project's server-managed
+`walletPairingScopes/{walletUid}/ledgers/{ledgerId}` document must contain the Connect shop's
+`orgId`, existing reviewer's `connectUid`, and `role` set to `owner` or `reviewer`.
+Firestore rechecks this mapping and the shop membership on each protected request. Set
+`revoked` to `true` on the mapping to remove access. This enables inbox review from the wallet
+page on desktop and mobile. The Android background notification sender still uses its existing
+device credentials.

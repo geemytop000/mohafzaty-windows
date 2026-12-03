@@ -26,18 +26,15 @@ public final class PendingStore {
 
     private PendingStore() {}
 
-    public static synchronized void append(Context context, String summaryJson, String privateJson) throws Exception {
-        append(context, null, summaryJson, privateJson);
-    }
-
-    public static synchronized void append(Context context, String key, String summaryJson, String privateJson) throws Exception {
+    private static void append(Context context, String binding, String key, String summaryJson, String privateJson) throws Exception {
         JSONObject summary = new JSONObject(summaryJson == null ? "{}" : summaryJson);
         for (String k : FORBIDDEN) {
             if (summary.has(k)) throw new IllegalArgumentException("raw_text_not_allowed");
         }
         JSONObject entry = new JSONObject();
         entry.put("id", UUID.randomUUID().toString());
-        entry.put("key", key == null ? "" : key);
+        entry.put("key", key);
+        entry.put("binding", binding);
         entry.put("at", System.currentTimeMillis());
         entry.put("summary", summary);
         entry.put("private", new JSONObject(privateJson == null || privateJson.isEmpty() ? "{}" : privateJson));
@@ -48,10 +45,10 @@ public final class PendingStore {
     }
 
     /** Adds the entry only if this key is not queued already. Returns false for a duplicate. */
-    public static synchronized boolean appendIfNew(Context context, String key, String summaryJson, String privateJson) throws Exception {
+    public static synchronized boolean appendIfNew(Context context, String binding, String key, String summaryJson, String privateJson) throws Exception {
         if (key == null || key.isEmpty()) throw new IllegalArgumentException("key_required");
-        if (hasKey(context, key)) return false;
-        append(context, key, summaryJson, privateJson);
+        if (hasKey(context, binding, key)) return false;
+        append(context, binding, key, summaryJson, privateJson);
         return true;
     }
 
@@ -69,10 +66,22 @@ public final class PendingStore {
         return out;
     }
 
-    public static synchronized boolean hasKey(Context context, String key) {
+    private static boolean hasKey(Context context, String binding, String key) {
         if (key == null || key.isEmpty()) return false;
         for (String e : read(context)) {
-            try { if (key.equals(new JSONObject(e).optString("key"))) return true; } catch (Exception ignored) { }
+            try {
+                JSONObject entry = new JSONObject(e);
+                if (binding.equals(entry.optString("binding")) && key.equals(entry.optString("key"))) return true;
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
+
+    public static synchronized boolean hasBinding(Context context, String binding) {
+        for (String text : read(context)) {
+            try {
+                if (binding.equals(new JSONObject(text).optString("binding"))) return true;
+            } catch (Exception ignored) { }
         }
         return false;
     }
@@ -81,12 +90,12 @@ public final class PendingStore {
 
     public static synchronized int count(Context context) { return read(context).size(); }
 
-    public static synchronized void remove(Context context, String key) {
-        if (key == null || key.isEmpty()) return;
+    public static synchronized void remove(Context context, String id) {
+        if (id == null || id.isEmpty()) return;
         List<String> keep = new ArrayList<>();
         for (String e : read(context)) {
             try {
-                if (!key.equals(new JSONObject(e).optString("key"))) keep.add(SecretBox.seal(context, e));
+                if (!id.equals(new JSONObject(e).optString("id"))) keep.add(SecretBox.seal(context, e));
             } catch (Exception ignored) { }
         }
         write(context, keep);

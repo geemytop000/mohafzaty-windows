@@ -350,7 +350,7 @@ test('phone code: retries look up the canonical document ID and the phone expose
   assert.match(J, /static String docId\(String key\)/);
   assert.match(J, /key = docId\(entry\.optString\("key"\)\)/);
   assert.match(J, /String id = docId\(localKey\);/);
-  assert.match(J, /alreadyStored\(c, entry\.optString\("key"\)\)\) code = 200/);
+  assert.match(J, /alreadyStored\(c, org, entry\.optString\("key"\)\)\) code = 200/);
   assert.doesNotMatch(J, /if \(code == 200 \|\| code == 409\)/);
   assert.doesNotMatch(J, /confirmOnServer\s*\(/);
   assert.doesNotMatch(J, /matches\("\[0-9a-f\]\{64\}"\)\) return new JSONObject\(\)\.put\("status", 400\)/);

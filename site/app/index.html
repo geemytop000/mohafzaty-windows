@@ -492,6 +492,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 
 <script src="connect-ledger.js"></script>
 <script src="connect-bell-view.js"></script>
+<script src="connect-qrcode.js"></script>
 <script>
 (function () {
 'use strict';
@@ -3362,6 +3363,8 @@ function connectAttach(source) {
 }
 function connectDetach() {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
+  clearTimeout(devicePairing.timer);
+  Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
   state.connect.source = null; state.connect.items = []; state.connect.unsub = null; state.connect.priv = {}; render();
 }
 function connectBellCount() {
@@ -3556,7 +3559,8 @@ async function bellReject(id) {
 // ----- Connect link (phase 3): a second named Firebase app signed in with the shop's Connect reviewer account -----
 // Public web config of the Connect project (identifies it, grants nothing; Firestore rules decide access).
 const CONNECT_CFG = {"apiKey": "AIzaSyA_xykqiWRF59_U04xuI59j5r2X0HQ_byU", "authDomain": "mohafzaty-pro.firebaseapp.com", "projectId": "mohafzaty-pro", "appId": "1:469347003444:web:6f966d6e1abf6463782e61"};
-state.connectForm = { email: '', pw: '', busy: false, err: '' };
+state.connectForm = { email: '', phone: '', busy: false, err: '', notice: '' };
+let connectPhoneRequest = null;
 state.connect.account = '';
 const legacyConnectWallet = lsGet('wl:uid');
 function connectBindingKey(walletUid) { return 'wl:connect:' + walletUid; }
@@ -3626,28 +3630,83 @@ function connectErrMsg(e) {
   const c = String((e && (e.message || e.code)) || e);
   if (c.indexOf('not_a_member') >= 0) return 'الحساب ده مش مربوط بأي محل في الاستقبال.';
   if (c.indexOf('not_reviewer') >= 0) return 'الحساب ده مش مراجع أو مالك. ادخل بحساب مالك المحل.';
+  if (['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(e?.code)) {
+    return 'Firebase رفض بيانات الدخول. اكتب بريد حساب الاستقبال واضغط «إعادة تعيين كلمة المرور» لو محتاج.';
+  }
+  if (e?.code === 'permission-denied') return 'الحساب دخل بنجاح، لكن صلاحية قراءة عضوية المحل مرفوضة.';
   return authMsg(e);
 }
-async function connectLink() {
-  const f = state.connectForm; if (f.busy) return;
-  const email = f.email.trim(), pw = f.pw;
-  if (!email || !pw) { f.err = 'اكتب الإيميل وكلمة السر'; return render(); }
+async function connectLink(method = 'password') {
+  const f = state.connectForm;
+  if (f.busy) return;
+  const email = ($('connect-email')?.value ?? f.email).trim();
+  const pw = $('connect-pw')?.value ?? '';
+  const phone = ($('connect-phone')?.value ?? f.phone).trim();
+  const sms = ($('connect-sms')?.value ?? '').trim();
+  f.email = email;
+  f.phone = phone;
   const app = connectApp(), walletUid = cloudUser && cloudUser.uid;
   if (!app || !walletUid) { f.err = 'افتح الدفتر بحسابك واتصل بالإنترنت، ثم جرّب الربط.'; return render(); }
-  f.busy = true; f.err = ''; render();
+  if (method === 'password' && (!email || !pw)) { f.err = 'اكتب الإيميل وكلمة السر'; return render(); }
+  if (method === 'reset' && !email) { f.err = 'اكتب بريد حساب الاستقبال الأول.'; return render(); }
+  if (method === 'phone' && !/^\+[1-9][0-9]{7,14}$/.test(phone)) {
+    f.err = 'اكتب رقم الهاتف بكود الدولة، مثل +20 للأرقام المصرية.'; return render();
+  }
+  if (method === 'confirmPhone' && (!connectPhoneRequest || connectPhoneRequest.walletUid !== walletUid ||
+      connectPhoneRequest.phone !== phone || !/^[0-9]{6}$/.test(sms))) {
+    f.err = 'اطلب رمزًا للرقم المكتوب ثم أدخل الرمز المكوّن من ٦ أرقام.'; return render();
+  }
+  f.busy = true; f.err = ''; f.notice = ''; render();
+  const auth = app.auth();
+  let captchaElement, verifier;
   try {
-    await app.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-    await app.auth().signInWithEmailAndPassword(email, pw);
+    if (method === 'reset') {
+      await auth.sendPasswordResetEmail(email);
+      f.notice = 'لو البريد مسجّل، هيوصلك رابط إعادة تعيين كلمة المرور.';
+      return;
+    }
+    await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    if (cloudUser?.uid !== walletUid) return;
+    if (method === 'google') {
+      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    } else if (method === 'phone') {
+      connectPhoneRequest = null;
+      captchaElement = document.createElement('div');
+      document.body.appendChild(captchaElement);
+      verifier = new firebase.auth.RecaptchaVerifier(captchaElement, { size: 'invisible' }, app);
+      const confirmation = await auth.signInWithPhoneNumber(phone, verifier);
+      if (cloudUser?.uid === walletUid) {
+        connectPhoneRequest = { confirmation, phone, walletUid };
+        f.notice = 'أدخل رمز التحقق اللي وصلك على الهاتف.';
+      }
+      return;
+    } else if (method === 'confirmPhone') {
+      await connectPhoneRequest.confirmation.confirm(sms);
+      connectPhoneRequest = null;
+    } else {
+      await auth.signInWithEmailAndPassword(email, pw);
+    }
     const ident = await connectIdentity(app);
-    if (!cloudUser || cloudUser.uid !== walletUid) return;
-    saveConnectBinding(walletUid, ident.uid); f.pw = ''; f.email = '';
-    state.connect.account = ident.email;
+    if (cloudUser?.uid !== walletUid) {
+      await auth.signOut();
+      return;
+    }
+    saveConnectBinding(walletUid, ident.uid);
+    connectPhoneRequest = null;
+    f.email = ''; f.phone = '';
+    state.connect.account = ident.email || auth.currentUser?.phoneNumber || '';
     connectAttach(connectFirestoreSource(app, ident));
     toast('تم ربط الإشعارات');
   } catch (e) {
-    try { await app.auth().signOut(); } catch (x) {}
-    f.err = connectErrMsg(e);
-  } finally { f.busy = false; f.pw = ''; render(); }
+    if (method !== 'reset' && method !== 'phone') { try { await auth.signOut(); } catch (x) {} }
+    f.err = method === 'reset' && e?.code === 'auth/user-not-found'
+      ? '' : connectErrMsg(e);
+    if (!f.err) f.notice = 'لو البريد مسجّل، هيوصلك رابط إعادة تعيين كلمة المرور.';
+  } finally {
+    if (verifier) verifier.clear();
+    if (captchaElement) captchaElement.remove();
+    f.busy = false; render();
+  }
 }
 async function connectUnlink() {
   if (!(await askConfirm('تفصل ربط الإشعارات؟ العمليات اللي اتسجلت هتفضل في الدفتر.'))) return;
@@ -3688,14 +3747,76 @@ async function connectBoot() {
       await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
       saveConnectBinding(walletUid, ident.uid);
     }
-    state.connect.account = ident.email;
+    state.connect.account = ident.email || app.auth().currentUser?.phoneNumber || '';
     connectAttach(connectFirestoreSource(app, ident));
   } catch (e) {
     f.err = 'تعذّر استعادة الربط دلوقتي. جرّب إعادة الاتصال أو افتح الربط عند رجوع الإنترنت.';
   } finally { f.busy = false; render(); }
 }
 window.addEventListener('online', connectBoot);
-var CAPTURE_SETUP_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;end';
+const devicePairing = { qr: '', code: '', orgId: '', walletUid: null, source: null, busy: false, error: '', timer: null };
+async function issueDevicePairing() {
+  if (devicePairing.busy || !state.connect.source || !cloudUser) return;
+  const source = state.connect.source;
+  const walletUid = cloudUser.uid;
+  const app = connectApp();
+  Object.assign(devicePairing, { busy: true, error: '', qr: '', code: '', orgId: '' });
+  clearTimeout(devicePairing.timer);
+  render();
+  try {
+    const ident = await connectIdentity(app);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(ident.orgId) || lsGet(connectBindingKey(walletUid)) !== ident.uid) {
+      throw new Error('invalid_membership');
+    }
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    const hash = await sha256(code);
+    if (!/^[a-f0-9]{64}$/.test(hash) || typeof qrcode !== 'function') throw new Error('unavailable');
+    const qr = qrcode(0, 'M');
+    qr.addData(JSON.stringify({ v: 1, org: ident.orgId, code, project: CONNECT_CFG.projectId }));
+    qr.make();
+    let serverTime = Date.now();
+    try {
+      const response = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+      const received = Date.parse(response.headers.get('date') || '');
+      if (response.ok && Number.isFinite(received)) serverTime = received;
+    } catch (e) {}
+    if (cloudUser?.uid !== walletUid || state.connect.source !== source || app.auth().currentUser?.uid !== ident.uid) return;
+    const ttl = 8 * 60 * 1000;
+    await app.firestore().collection('orgs').doc(ident.orgId).collection('pairings').doc(hash).set({
+      createdBy: ident.uid,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      expiresAt: firebase.firestore.Timestamp.fromMillis(serverTime + ttl),
+      usedBy: null
+    });
+    if (cloudUser?.uid !== walletUid || state.connect.source !== source || app.auth().currentUser?.uid !== ident.uid) return;
+    Object.assign(devicePairing, { qr: qr.createSvgTag({ cellSize: 5, margin: 20, scalable: true }), code, orgId: ident.orgId, walletUid, source });
+    devicePairing.timer = setTimeout(() => {
+      Object.assign(devicePairing, { qr: '', code: '', orgId: '', error: 'انتهت صلاحية الرمز. اعرض رمزًا جديدًا.' });
+      render();
+    }, ttl);
+  } catch (e) {
+    if (cloudUser?.uid === walletUid && state.connect.source === source) {
+      devicePairing.error = e?.code === 'permission-denied'
+        ? 'المحل لا يسمح بإصدار رمز الربط لهذا الحساب. راجع صلاحية المالك أو المراجع.'
+        : 'تعذّر إصدار رمز الربط. راجع الاتصال وحاول مرة أخرى.';
+    }
+  } finally {
+    if (state.connect.source === source) { devicePairing.busy = false; render(); }
+  }
+}
+function viewDevicePairing() {
+  if (!cloudUser || getCurrentUser().role === 'cashier') return '';
+  const showQr = devicePairing.qr && devicePairing.walletUid === cloudUser.uid && devicePairing.source === state.connect.source;
+  return '<section class="card"><h3>ربط هاتف الاستقبال</h3>' +
+    '<p class="hint">افتح إعداد الالتقاط على الهاتف واضغط «اسكن كود الربط».</p>' +
+    '<button type="button" class="btn-save green" data-act="issueDevicePairing"' +
+    (devicePairing.busy ? ' disabled' : '') + '>' + (devicePairing.busy ? 'جارِ إصدار الرمز…' : 'اعرض رمز الربط') + '</button>' +
+    (devicePairing.error ? '<p role="alert">' + esc(devicePairing.error) + '</p>' : '') +
+    (showQr ? '<div class="wallet-pairing-qr" role="img" aria-label="رمز QR لربط هاتف الاستقبال">' + devicePairing.qr + '</div>' +
+      '<p>صالح لمدة ٨ دقائق ولاستخدام واحد.</p><p>معرّف المحل <b dir="ltr">' + esc(devicePairing.orgId) +
+      '</b></p><p>رمز الربط اليدوي <b dir="ltr">' + esc(devicePairing.code) + '</b></p>' : '') + '</section>';
+}
+var CAPTURE_SETUP_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;component=com.mohafzatypro.app/.NotificationAccessActivity;end';
 function inAppShell() {
   try {
     if (String(document.referrer || '').indexOf('android-app://com.mohafzatypro.app') === 0) localStorage.setItem('wl:inapp', '1');
@@ -3710,6 +3831,8 @@ function viewCaptureSetupCard() {
 }
 function viewConnectLink() {
   const f = state.connectForm;
+  const awaitingSms = connectPhoneRequest?.walletUid === cloudUser?.uid && Boolean(connectPhoneRequest);
+  const disabled = f.busy ? ' disabled' : '';
   const linked = Boolean(state.connect.source);
   const feedLabels = {
     loading: 'جارِ تحميل صندوق الوارد',
@@ -3725,16 +3848,23 @@ function viewConnectLink() {
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
   const devices = viewCaptureSetupCard();
-  if (linked) return head + devices + '<section class="card"><h3>حساب الاستقبال</h3>' +
+  if (linked) return head + devices + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
     '<button class="btn-save danger" data-act="connectUnlink">فصل حساب الاستقبال</button></section>';
   return head + devices + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
     '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
     '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
-    '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off" data-bind="connectForm.pw" value=""></div>' +
+    '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off"></div>' +
     (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
-    '<button class="btn-save green" data-act="connectLink"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'جارِ الربط…' : 'ربط') + '</button>' +
+    (f.notice ? '<p role="status">' + esc(f.notice) + '</p>' : '') +
+    '<button class="btn-save green" data-act="connectLink"' + disabled + '>ربط بالبريد</button>' +
+    '<button class="btn-save" data-act="connectReset"' + disabled + '>إعادة تعيين كلمة المرور</button>' +
+    '<button class="btn-save" data-act="connectGoogle"' + disabled + '>المتابعة بحساب Google</button>' +
+    '<div class="field"><label for="connect-phone">رقم الهاتف بكود الدولة</label><input id="connect-phone" type="tel" dir="ltr" autocomplete="tel" data-bind="connectForm.phone" value="' + esc(f.phone) + '"></div>' +
+    '<button class="btn-save" data-act="connectSendSms"' + disabled + '>إرسال رمز للهاتف</button>' +
+    (awaitingSms ? '<div class="field"><label for="connect-sms">رمز التحقق</label><input id="connect-sms" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="one-time-code"></div>' +
+      '<button class="btn-save" data-act="connectConfirmSms"' + disabled + '>تأكيد رمز الهاتف</button>' : '') +
     (cloudUser && lsGet(connectBindingKey(cloudUser.uid)) ? '<button class="btn-save" data-act="connectRestore"' + (f.busy ? ' disabled' : '') + '>استعادة الربط</button>' : '') +
     '<p class="hint">كلمة السر بتستخدم لتسجيل الدخول لحساب الاستقبال.</p></section>';
 }
@@ -3844,6 +3974,11 @@ async function handleClick(e) {
     case 'connectRestore': return connectBoot();
     case 'connectRetry': if (state.connect.source) connectAttach(state.connect.source); return;
     case 'connectLink': return connectLink();
+    case 'connectReset': return connectLink('reset');
+    case 'connectGoogle': return connectLink('google');
+    case 'connectSendSms': return connectLink('phone');
+    case 'connectConfirmSms': return connectLink('confirmPhone');
+    case 'issueDevicePairing': return issueDevicePairing();
     case 'connectUnlink': return connectUnlink();
     case 'bellMatch': return bellMatch(el.dataset.id);
     case 'bellManual': return addManualTransfer();

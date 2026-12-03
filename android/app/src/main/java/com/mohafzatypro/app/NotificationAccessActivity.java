@@ -46,7 +46,7 @@ public class NotificationAccessActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
+        reload();
         try { CaptureNotice.standing(this); } catch (Throwable ignored) { }
     }
 
@@ -112,12 +112,31 @@ public class NotificationAccessActivity extends Activity {
 
         @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
 
-        /** Asks Android 13+ for the permission the review notification needs. */
+        /** Opens the runtime grant once, then Android's own notification controls. */
         @JavascriptInterface public void requestNotifications() {
             runOnUiThread(() -> {
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIFY_REQ);
+                String permission = "android.permission.POST_NOTIFICATIONS";
+                android.content.SharedPreferences asked = getSharedPreferences("connect-ui", MODE_PRIVATE);
+                if (android.os.Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        && (!asked.getBoolean("asked-notifications", false) || shouldShowRequestPermissionRationale(permission))) {
+                    asked.edit().putBoolean("asked-notifications", true).apply();
+                    requestPermissions(new String[]{permission}, NOTIFY_REQ);
+                    return;
                 }
+                Intent appSettings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", getPackageName(), null));
+                Intent settings = appSettings;
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    boolean channel = androidx.core.app.NotificationManagerCompat.from(NotificationAccessActivity.this)
+                            .areNotificationsEnabled() && CaptureNotice.channelBlocked(NotificationAccessActivity.this);
+                    settings = new Intent(channel ? android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+                            : android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    if (channel) settings.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CaptureNotice.CHANNEL);
+                }
+                try { startActivity(settings); }
+                catch (android.content.ActivityNotFoundException e) { startActivity(appSettings); }
             });
         }
 
@@ -230,14 +249,13 @@ public class NotificationAccessActivity extends Activity {
     }
 
     private void reload() {
-        if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
+        if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('capture-state-changed'))", null);
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
-        if ((req == SMS_REQ || req == NOTIFY_REQ || req == SIM_NUMBER_REQ) && web != null) {
-            web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
-        }
+        if (req == SMS_REQ || req == NOTIFY_REQ || req == SIM_NUMBER_REQ) reload();
+        if (req == NOTIFY_REQ) CaptureNotice.standing(this);
     }
 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }

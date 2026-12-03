@@ -27,10 +27,21 @@ final class CaptureNotice {
 
     private CaptureNotice() {}
 
-    /** Whether the system will let this app post at all. Before Android 13 there is no such permission. */
+    /** Check both the app switch and this specific notification channel, not just the runtime grant. */
     static boolean allowed(Context c) {
-        if (Build.VERSION.SDK_INT < 33) return true;
-        return c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+        if (Build.VERSION.SDK_INT >= 33
+                && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        return androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()
+                && !channelBlocked(c);
+    }
+
+    static boolean channelBlocked(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannel channel = nm == null ? null : nm.getNotificationChannel(CHANNEL);
+        return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
     }
 
     static void ensureChannel(Context c) {

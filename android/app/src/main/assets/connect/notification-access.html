@@ -3,19 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>إذونات محفظتي برو</title>
+<title>الاستقبال التلقائي | محفظتي برو</title>
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="notification-access.css">
 </head>
 <body>
 <div class="top"><div class="brand"><span class="logo">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>الاستقبال التلقائي للرسائل</small></div></div><span class="chip" id="device">معاينة بدون جهاز</span></div>
 <main>
+  <section class="card" aria-labelledby="receptiontitle">
+    <h1 id="receptiontitle">الاستقبال التلقائي على التليفون ده</h1>
+    <p class="muted">قراءة إشعارات التحويلات غير تنبيهات محفظتي برو. الأول للاستقبال، والتاني لتنبيهك بحالة التشغيل أو تأخر المزامنة.</p>
+    <div class="kv" id="device-summary" aria-live="polite"></div>
+    <div class="actions">
+      <button class="btn primary" id="grant" type="button">افتح إعدادات الوصول للإشعارات</button>
+      <button class="btn ghost" id="notifperm" type="button">إدارة تنبيهات التطبيق</button>
+      <button class="btn ghost" id="sync" type="button">مزامنة الآن</button>
+    </div>
+    <p class="hint" id="notifhint"></p>
+    <p class="hint" id="syncline"></p>
+  </section>
   <div class="card" id="reviewcard">
     <h2>المراجعة على الويب</h2>
     <p class="muted">كل تحويل بيتقري على التليفون بيروح لصندوق الوارد على الويب على طول: الواضح بيتسجل مؤكد تلقائيًا لو إعداد المحل بيسمح، والمشكوك فيه بيستنى مراجعتك هناك. مفيش شاشة مراجعة على التليفون، ومفيش إشعار لكل تحويل.</p>
     <div class="kv" id="reviewstate"></div>
-    <div class="actions"><button class="btn primary" id="openreview">افتح صندوق الوارد</button><button class="btn ghost" id="notifperm">فعّل الإشعارات</button></div>
-    <p class="hint" id="notifhint"></p>
+    <div class="actions"><button class="btn primary" id="openreview">افتح صندوق الوارد</button></div>
   </div>
   <div class="card" id="paircard">
     <h2>ربط التليفون بالمحل</h2>
@@ -43,11 +54,6 @@
       <div class="pane no"><h3>اللي مش بنحفظه ولا بنسجله</h3><ul><li>نص الرسالة، ولا نسخة منه على التليفون أو على السيرفر</li><li>أي سجل فيه نص رسالة</li><li>رسائل الأكواد والأرقام السرية: بتترفض قبل القراءة</li><li>أي إرسال لطرف تالت أو تحليلات</li></ul></div>
     </div>
     <p class="note">القراءة على التليفون نفسه بمحرك القراءة نفسه اللي الاختبارات بتغطيه، وصفحة القراءة مقطوعة عن الشبكة تمامًا.</p>
-    <div class="actions">
-      <button class="btn primary" id="grant">افتح إعدادات الوصول للإشعارات</button>
-      <button class="btn ghost" id="sync">مزامنة الآن</button>
-    </div>
-    <p class="muted" id="syncline"></p>
     <p class="hint">اختار «محفظتي برو» من قائمة التطبيقات في شاشة أندرويد، وشغّل الوصول. تقدر تقفله من نفس الشاشة في أي وقت.</p>
   </div>
 
@@ -69,7 +75,7 @@
   <div class="card" id="updcard"></div>
 
   <div class="card">
-    <h2>الحالة</h2>
+    <h2>تفاصيل تشخيص الاستقبال</h2>
     <div class="kv" id="status"><div class="row"><span>جارٍ القراءة…</span><b>—</b></div></div>
     <div class="actions"><button class="btn ghost" id="selftest">جرّب القارئ</button></div>
   </div>

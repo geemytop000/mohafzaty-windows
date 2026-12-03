@@ -1,0 +1,7 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "connect/Dockerfile.wallet-session"
+
+[deploy]
+healthcheckPath = "/healthz"
+healthcheckTimeout = 60

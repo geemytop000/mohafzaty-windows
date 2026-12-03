@@ -24,6 +24,7 @@ createServer(async (req, res) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(body ? JSON.stringify(body) : undefined);
   };
+  if (req.method === 'GET' && req.url === '/healthz') return send(200, { ok: true });
   const match = /^\/api\/wallet-session\/([A-Za-z0-9_-]{1,128})$/.exec(req.url);
   const approval = /^\/api\/wallet-capture\/([A-Za-z0-9_-]{1,128})\/([a-f0-9]{64})$/.exec(req.url);
   const redeem = req.url === '/api/wallet-capture/redeem';

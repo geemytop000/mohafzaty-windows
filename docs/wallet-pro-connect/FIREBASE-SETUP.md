@@ -74,7 +74,10 @@ Limit to know: with rules only there is no wrong-code rate limit. A guess has to
 
 ### Wallet-account inbox session
 
-Run `npm ci --include=dev` and `npm run start:wallet-session` from `connect` on a separate HTTPS service.
+On Railway, use a separate service with the repository root as its build context and
+`/connect/railway.wallet-session.toml` as its config file path. For another HTTPS host, use
+`connect/Dockerfile.wallet-session` from the repository root, or run `npm ci --omit=dev`
+and `npm run start:wallet-session` from `connect`.
 Set `WALLET_ADMIN_JSON` and `CONNECT_ADMIN_JSON` with the service credentials for
 `mohafzaty-41a32` and `mohafzaty-pro`, respectively. The service accepts browser requests from
 `https://mohafzatypro.com`. Set the site's `wallet-inbox-endpoint` meta tag to the HTTPS service

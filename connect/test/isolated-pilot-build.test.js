@@ -138,6 +138,7 @@ test('approval routes on an already-open wallet without waiting for inbox connec
   const html=fs.readFileSync(path.resolve(__dirname,'../../site/app/index.html'),'utf8');
   const approval=html.slice(html.indexOf('let captureApprovalReady'),html.indexOf('function transferBaseOptions()'));
   const callbacks={}, shown=[], requests=[];
+  let closedTours=0;
   const user={uid:'test-wallet',getIdToken:async()=>'local-test-token'};
   const location={hash:'',pathname:'/app/',search:'?walletAndroid=pilot',protocol:'https:'};
   let answer;
@@ -148,12 +149,14 @@ test('approval routes on an already-open wallet without waiting for inbox connec
     document:{querySelector:()=>({content:'https://pilot.example.test'})},
     toast:()=>{},askConfirm:body=>{shown.push(body);return confirmResult;},
     authGate:async()=>{},load:async()=>{},connectBoot:()=>new Promise(()=>{}),goTab:()=>{},
+    maybeStartWalletTour:()=>{},walletTourDialog:{open:true,close(){closedTours++;this.open=false;}},
     fetch:async (url,options)=>{requests.push([url.pathname,options]);return {ok:true};}
   };
   vm.runInNewContext(approval,context);
   await new Promise(resolve=>setImmediate(resolve));
   location.hash='#capture-approval='+ 'a'.repeat(64);
   const first=callbacks.hashchange();
+  assert.equal(closedTours,1,'Android approval takes precedence over an open tour');
   assert.equal(shown.length,1);
   assert.equal(location.hash,'');
   assert.equal(requests.length,0,'no request until the owner confirms');
@@ -178,6 +181,7 @@ test('startup with an approval defers confirmation until wallet authentication a
     window:{addEventListener:()=>{}},history:{replaceState:()=>{location.hash='';}},
     document:{querySelector:()=>({content:'https://pilot.example.test'})},
     authGate:()=>loading,load:async()=>{},connectBoot:()=>{},goTab:()=>{},toast:()=>{},
+    maybeStartWalletTour:()=>{},walletTourDialog:null,
     askConfirm:async()=>{confirmations++;return false;}
   };
   vm.runInNewContext(approval,context);

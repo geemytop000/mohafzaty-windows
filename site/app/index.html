@@ -2750,15 +2750,15 @@ function navIcon(name) {
 }
 
 function tabsHtml() {
-  const main = [['home', 'الرئيسية'], ['ops', 'العمليات'], ['cust', 'العملاء'], ['rep', 'التقارير']];
+  const canReceive = getCurrentUser().role !== 'cashier';
+  const main = [['home', 'الرئيسية'], ['ops', 'العمليات'], ['cust', 'العملاء']];
+  if (canReceive) main.push(['connect', 'الاستقبال التلقائي']);
+  main.push(['rep', 'التقارير']);
   const more = [
     ['stats', 'الإحصائيات', 'تابع نشاط المحل'],
     ['wallets', 'إدارة الخطوط', 'الأرصدة والحدود لكل خط']
   ];
-  if (getCurrentUser().role !== 'cashier') {
-    more.push(['connect', 'الاستقبال التلقائي', 'ربط حساب الاستقبال وصندوق الوارد'],
-      ['set', 'الإعدادات', 'إدارة الدفتر والنسخ الاحتياطي']);
-  }
+  if (canReceive) more.push(['set', 'الإعدادات', 'إدارة الدفتر والنسخ الاحتياطي']);
   more.push(['support', 'تواصل ودعم', 'مساعدة في استخدام البرنامج']);
   const button = ([id, label, description], className) => {
     const active = state.tab === id || (id === 'connect' && state.tab === 'bell');
@@ -2768,8 +2768,8 @@ function tabsHtml() {
       (description ? '<small>' + description + '</small>' : '') + '</span></button>';
   };
   return '<nav class="wallet-nav noprint" aria-label="أقسام التطبيق">' +
-    '<div class="wallet-primary">' + main.map(tab => button(tab, 'wallet-tab')).join('') +
-    '<button type="button" class="wallet-tab wallet-more' + (state.mobileMenuOpen || more.some(t => t[0] === state.tab) || state.tab === 'bell' ? ' on' : '') +
+    '<div class="wallet-primary' + (canReceive ? ' with-reception' : '') + '">' + main.map(tab => button(tab, 'wallet-tab')).join('') +
+    '<button type="button" class="wallet-tab wallet-more' + (state.mobileMenuOpen || more.some(t => t[0] === state.tab) ? ' on' : '') +
     '" data-act="mobileMore" aria-controls="wallet-more-items" aria-expanded="' + state.mobileMenuOpen +
     '"><span class="tab-icon">' + navIcon('more') + '</span><span>المزيد</span></button></div>' +
     '<div class="wallet-extra' + (state.mobileMenuOpen ? ' is-open' : '') + '" id="wallet-more-items">' +
@@ -3235,6 +3235,7 @@ function viewContact() {
   return '<div class="card support-card" aria-labelledby="supportContactTitle">' +
     '<h3 id="supportContactTitle">تواصل معنا والدعم الفني</h3>' +
     '<p class="hint">يسعدنا مساعدتك والإجابة عن استفساراتك. اختر وسيلة التواصل المناسبة.</p>' +
+    (getCurrentUser().role !== 'cashier' ? '<button type="button" class="btn-save green" data-act="walletTour">إعادة الجولة التعريفية</button>' : '') +
     '<div style="display:grid;gap:10px;margin-top:14px">' +
     '<a href="https://wa.me/201555560865" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:12px;min-height:58px;padding:12px 14px;border-radius:14px;background:var(--credit);color:#fff;text-decoration:none;font-weight:700"><span>◉</span><span>واتساب الدعم</span><span style="margin-inline-start:auto;direction:ltr">01555560865</span></a>' +
     '<a href="https://t.me/mohafzatypro_bot" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:12px;min-height:58px;padding:12px 14px;border-radius:14px;border:1px solid var(--border);background:var(--paper-raised);color:var(--ink);text-decoration:none;font-weight:700"><span>✈</span><span>دعم تليجرام</span><span style="margin-inline-start:auto;direction:ltr">@mohafzatypro_bot</span></a>' +
@@ -4057,6 +4058,7 @@ async function handleClick(e) {
   if (act === 'closeOverlay' && e.target !== el) return;
   switch (act) {
     case 'tab': return goTab(el.dataset.tab);
+    case 'walletTour': return startWalletTour();
     case 'mobileMore':
       state.mobileMenuOpen = !state.mobileMenuOpen;
       render();
@@ -4157,7 +4159,7 @@ async function handleClick(e) {
 async function tryUnlock() {
   const inp = $('lockPw'); if (!inp) return;
   if (Date.now() < state.lockoutUntil) { $('lockErr').textContent = 'استنى شوية وحاول تاني'; return; }
-  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); }
+  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); maybeStartWalletTour(); }
   else {
     state.failCount++;
     if (state.failCount >= 5) { state.lockoutUntil = Date.now() + 30000; state.failCount = 0; }
@@ -4348,6 +4350,96 @@ async function onSignedIn(u) {
     } catch (e) { console.warn('first-link fetch failed', e); syncSt.err = friendlySyncError(e); }
   }
 }
+// The tour is queued only when the Wallet account is actually created.
+const WALLET_TOUR_STEPS = [
+  ['connect', 'الاستقبال التلقائي',
+    'من هنا بتربط حساب الاستقبال بالدفتر، وبتتابع حالة الربط وصندوق الوارد.',
+    'على أندرويد افتح «تفعيل الإشعارات وحالة الاستقبال» واتبع خطوات الربط. بعد الربط راجع المعاملات في صندوق الوارد قبل ما تسجّلها. الجولة نفسها مش بتفعّل أي صلاحية.'],
+  ['home', 'الرئيسية', 'هنا بتشوف ملخص الأرصدة وحركة اليوم في الدفتر المفتوح.'],
+  ['wallets', 'إدارة الخطوط', 'ضيف رقم المحفظة أو حساب البنك، اختار الشركة، وتابع الأرصدة والحدود. على الموبايل هتلاقيها تحت «المزيد».'],
+  ['ops', 'العمليات', 'هنا سجل العمليات اللي اتقيّدت في الدفتر. تقدر تبحث وتفلتر وتراجع التفاصيل.'],
+  ['cust', 'العملاء', 'هنا تتابع أرصدة العملاء والمديونيات وتراجع حركة كل عميل.'],
+  ['rep', 'التقارير', 'هنا تراجع ملخص النشاط لفترة تختارها وتشوف حركة الدفتر والعمولات.']
+];
+let walletRegistration = null;
+let walletTourUid = '';
+let walletTourDialog = null;
+function walletTourKey(uid) { return 'wl:intro-v1:' + uid; }
+async function registerWalletAccount(email, password) {
+  let settle;
+  walletRegistration = new Promise(resolve => { settle = resolve; });
+  try {
+    const cred = await fbAuth.createUserWithEmailAndPassword(email, password);
+    walletTourUid = cred.user.uid;
+    lsSet(walletTourKey(walletTourUid), 'pending');
+    return cred;
+  } finally {
+    settle();
+    walletRegistration = null;
+  }
+}
+function maybeStartWalletTour() {
+  if (!captureApprovalReady || !cloudUser || state.locked || walletTourDialog ||
+      location.hash === '#inbox' || /^#capture-approval=/.test(location.hash)) return;
+  if (walletTourUid === cloudUser.uid || lsGet(walletTourKey(cloudUser.uid)) === 'pending') startWalletTour();
+}
+function startWalletTour() {
+  if (state.loading || state.locked || getCurrentUser().role === 'cashier' || walletTourDialog ||
+      typeof HTMLDialogElement === 'undefined' || typeof HTMLDialogElement.prototype.showModal !== 'function') return;
+  const uid = cloudUser?.uid;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'wallet-intro noprint';
+  dialog.setAttribute('dir', 'rtl');
+  dialog.setAttribute('aria-labelledby', 'wallet-intro-title');
+  dialog.setAttribute('aria-describedby', 'wallet-intro-description');
+  dialog.innerHTML = '<p class="wallet-intro-count"></p><h2 id="wallet-intro-title" tabindex="-1"></h2>' +
+    '<div id="wallet-intro-description"><p></p><p class="wallet-intro-tip" hidden></p></div>' +
+    '<div class="wallet-intro-actions"><button type="button" data-intro="skip">تخطي</button>' +
+    '<button type="button" data-intro="back">السابق</button>' +
+    '<button type="button" data-intro="next">التالي</button></div>';
+  document.body.append(dialog);
+  walletTourDialog = dialog;
+  let step = 0;
+  const get = selector => dialog.querySelector(selector);
+  const next = get('[data-intro="next"]'), back = get('[data-intro="back"]');
+  const focusTab = () => $('app').querySelector('.wallet-nav [aria-current="page"]')?.focus({preventScroll:true});
+  const finish = (status, openReception) => {
+    if (uid && (walletTourUid === uid || lsGet(walletTourKey(uid)) === 'pending')) {
+      lsSet(walletTourKey(uid), status);
+      if (walletTourUid === uid) walletTourUid = '';
+    }
+    dialog.close();
+    if (openReception) void goTab('connect').then(focusTab);
+    else focusTab();
+  };
+  const showStep = () => {
+    const [tab, title, description, tip] = WALLET_TOUR_STEPS[step];
+    void goTab(tab);
+    get('.wallet-intro-count').textContent = 'جولة محفظتي برو · ' + (step + 1) + ' من ' + WALLET_TOUR_STEPS.length;
+    get('h2').textContent = title;
+    get('#wallet-intro-description p').textContent = description;
+    const help = get('.wallet-intro-tip');
+    help.hidden = !tip;
+    help.textContent = tip && $('pilot-banner')
+      ? tip + ' نسخة التجربة بتستخدم معاملات تجريبية فقط.' : (tip || '');
+    back.hidden = step === 0;
+    next.textContent = step === WALLET_TOUR_STEPS.length - 1 ? 'إنهاء وفتح الاستقبال' : 'التالي';
+    if (!dialog.open) dialog.showModal();
+    get('h2').focus({preventScroll:true});
+  };
+  next.onclick = () => {
+    if (step === WALLET_TOUR_STEPS.length - 1) finish('complete', true);
+    else { step++; showStep(); }
+  };
+  back.onclick = () => { if (step > 0) { step--; showStep(); } };
+  get('[data-intro="skip"]').onclick = () => finish('skipped', false);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); finish('skipped', false); });
+  dialog.addEventListener('close', () => {
+    if (walletTourDialog === dialog) walletTourDialog = null;
+    dialog.remove();
+  }, {once:true});
+  showStep();
+}
 function authOverlay(inner) {
   let o = document.getElementById('authOv');
   if (!o) {
@@ -4383,19 +4475,19 @@ function showAuthForm(mode, note) {
   const msg = function (t, ok) { const m = q('#auMsg'); m.style.color = ok ? '#2F6F4E' : '#8C3A2E'; m.textContent = t; };
   const go = async function () {
     const email = q('#auEmail').value.trim(), pw = q('#auPw').value, name = reg ? q('#auName').value.trim() : '';
+    if (q('#auGo').disabled) return;
     if (!email || !pw) return msg('اكتب البريد وكلمة المرور');
     if (reg && !name) return msg('اكتب اسمك');
     q('#auGo').disabled = true; msg('جارِ التنفيذ…', true);
     try {
       if (reg) {
-        const cred = await fbAuth.createUserWithEmailAndPassword(email, pw);
+        const cred = await registerWalletAccount(email, pw);
         // Record a conversion only after Firebase confirms that the account was created.
         if (typeof window.gtag === 'function') {
           window.gtag('event', 'sign_up', { method: 'email' });
         }
         try { await cred.user.updateProfile({ displayName: name }); } catch (e) {}
         try { await cred.user.sendEmailVerification(); } catch (e) {}
-        lsSet('wl:welcome', '1');
       } else { await fbAuth.signInWithEmailAndPassword(email, pw); }
     } catch (e) { q('#auGo').disabled = false; msg(authMsg(e)); }
   };
@@ -4424,6 +4516,7 @@ function authGate() {
     fbAuth.onAuthStateChanged(async function (u) {
       if (u) {
         if (done) { cloudUser = u; return; }
+        if (walletRegistration) await walletRegistration;
         try { await onSignedIn(u); } catch (e) { console.error(e); }
         finish();
       } else {
@@ -4544,6 +4637,7 @@ async function approvePhoneCapture() {
 
 function openWalletDeepLink() {
   if (!captureApprovalReady || !cloudUser) return;
+  if ((location.hash === '#inbox' || /^#capture-approval=[a-f0-9]{64}$/.test(location.hash)) && walletTourDialog?.open) walletTourDialog.close();
   if (location.hash === '#inbox') {
     history.replaceState(null, '', location.pathname + location.search);
     goTab('bell');
@@ -4561,6 +4655,7 @@ Promise.resolve(window.firebaseSdkReady).catch(function () { return false; })
     captureApprovalReady = true;
     // Chrome may deliver the approval into the existing page. Don't wait on the inbox subscription.
     void connectBoot();
+    maybeStartWalletTour();
     return openWalletDeepLink();
   });
 

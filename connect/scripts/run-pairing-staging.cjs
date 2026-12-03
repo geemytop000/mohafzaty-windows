@@ -15,7 +15,7 @@ const sdk = path.dirname(require.resolve('firebase/package.json'));
 const mime = { '.js': 'application/javascript', '.css': 'text/css',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const sdkNames = new Set(['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js']);
-const apiPaths = new Set(['/api/pairing', '/api/pair/confirm', '/api/pair/request', '/api/pair/request-status']);
+const apiPaths = new Set(['/api/pairing', '/api/pair/scan-code', '/api/pair/confirm', '/api/pair/request', '/api/pair/request-status']);
 const productionProjects = new Set(['mohafzaty-41a32', 'mohafzaty-pro']);
 
 function config(prefix) {
@@ -50,6 +50,7 @@ function setup() {
   });
   const { server: api } = createApp({ members: {}, tokens: new Map(), orgs: [shop], ledgerPairing: {
     ...identity,
+    issueScanCode: process.env.STAGING_SCAN_RULES_READY === 'true' ? identity.issueScanCode : undefined,
     async verifyWallet(header) {
       const user = await identity.verifyWallet(header);
       return user?.uid === walletUid ? user : null;
@@ -63,6 +64,8 @@ function setup() {
   const original = fs.readFileSync(path.join(site, 'index.html'), 'utf8');
   const html = original
     .replace('name="connect-pairing-pilot" content="off"', 'name="connect-pairing-pilot" content="staging"')
+    .replace('name="wallet-scan-code" content="off"', 'name="wallet-scan-code" content="' +
+      (process.env.STAGING_SCAN_RULES_READY === 'true' ? 'on' : 'off') + '"')
     .replaceAll('https://www.gstatic.com/firebasejs/10.14.1/', '/pilot-sdk/')
     .replace(/const CONNECT_CFG = \{[^\n]+\};/, 'const CONNECT_CFG = ' + JSON.stringify(connect.web) + ';')
     .replace(/var FB_CONFIG = \{[\s\S]+?\n\};/, 'var FB_CONFIG = ' + JSON.stringify(wallet.web) + ';');

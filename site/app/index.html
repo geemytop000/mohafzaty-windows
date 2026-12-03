@@ -16,6 +16,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="wallet-shell.css">
 <meta name="connect-pairing-pilot" content="off">
+<meta name="wallet-scan-code" content="off">
 
 <title>محفظتي برو</title>
 <!-- Google tag (gtag.js): track the production app only, not preview deployments. -->
@@ -493,6 +494,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 
 <script src="connect-ledger.js"></script>
 <script src="connect-bell-view.js"></script>
+<script src="connect-qrcode.js"></script>
 <script>
 (function () {
 'use strict';
@@ -3711,6 +3713,59 @@ function viewCaptureSetupCard() {
 }
 const pilotPair = { uid: null, qr: '', requestId: '', expiresAt: 0, busy: false, message: '' };
 
+const walletScan = { user: null, ledgerId: null, busy: false, qr: '', message: '', timer: null };
+function canShowWalletScan() {
+  return document.querySelector('meta[name="wallet-scan-code"]').content === 'on' &&
+    location.protocol === 'https:' && cloudUser && getCurrentUser().role !== 'cashier';
+}
+function viewWalletScan() {
+  if (!canShowWalletScan()) return '';
+  const current = walletScan.user === cloudUser && walletScan.ledgerId === PROFILE;
+  return '<section class="card"><h3>ربط هاتف الاستقبال بالدفتر</h3>' +
+    '<p>افتح إعداد الالتقاط على الهاتف واضغط «اسكن كود الربط».</p>' +
+    '<button type="button" class="btn-save green" data-act="walletScanIssue"' +
+    (walletScan.busy ? ' disabled' : '') + '>اعرض رمز QR</button>' +
+    (current && walletScan.qr ? '<div style="max-width:15rem;background:white" role="img" aria-label="رمز ربط الهاتف">' + walletScan.qr + '</div>' : '') +
+    '<p role="status">' + (current ? esc(walletScan.message) : '') + '</p></section>';
+}
+async function issueWalletScan() {
+  if (!canShowWalletScan() || walletScan.busy) return;
+  const user = cloudUser, ledgerId = PROFILE;
+  clearTimeout(walletScan.timer);
+  Object.assign(walletScan, { user, ledgerId, busy: true, qr: '', message: '' });
+  render();
+  try {
+    if (typeof qrcode !== 'function') throw new Error('qr_unavailable');
+    const token = await user.getIdToken();
+    if (cloudUser !== user || PROFILE !== ledgerId) return;
+    const response = await fetch('/api/pair/scan-code', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ ledgerId }), redirect: 'error', cache: 'no-store'
+    });
+    if (response.status === 403) {
+      walletScan.message = 'الدفتر ده محتاج تعيين مالك لمحل الاستقبال.';
+      return;
+    }
+    if (!response.ok) throw new Error('qr_unavailable');
+    const data = await response.json();
+    if (cloudUser !== user || PROFILE !== ledgerId) return;
+    if (typeof data.payload !== 'string' || data.payload.length > 1024) throw new Error('invalid_qr');
+    const qr = qrcode(0, 'M');
+    qr.addData(data.payload);
+    qr.make();
+    walletScan.qr = qr.createSvgTag({ cellSize: 5, margin: 20, scalable: true });
+    walletScan.message = 'امسح الرمز خلال دقيقتين. الرمز يُستخدم مرة واحدة.';
+    walletScan.timer = setTimeout(() => {
+      walletScan.qr = '';
+      walletScan.message = 'انتهت صلاحية الرمز. اعرض رمزًا جديدًا.';
+      render();
+    }, 120000);
+  } catch (e) {
+    walletScan.message = 'تعذّر إصدار الرمز. تأكد من الاتصال وحاول تاني.';
+  } finally {
+    walletScan.busy = false; render();
+  }
+}
 function viewPilotPairing() {
   const mode = document.querySelector('meta[name="connect-pairing-pilot"]').content;
   const localPilot = mode === 'local' && ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -3786,7 +3841,7 @@ function viewConnectLink() {
     '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
-  const devices = viewCaptureSetupCard() + viewPilotPairing();
+  const devices = viewCaptureSetupCard() + viewWalletScan() + viewPilotPairing();
   if (linked) return head + devices + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
@@ -3903,6 +3958,7 @@ async function handleClick(e) {
     case 'openAssistant': return $('fabBot').click();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
+    case 'walletScanIssue': return issueWalletScan();
     case 'pilotIssue': return runPilotPairing(false);
     case 'pilotConfirm': return runPilotPairing(true);
     case 'connectRestore': return connectBoot();

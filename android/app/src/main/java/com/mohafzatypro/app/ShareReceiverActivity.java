@@ -61,18 +61,21 @@ public class ShareReceiverActivity extends Activity {
             }
         });
         setContentView(web);
+        captureBinding = CaptureState.binding(this);
         web.loadUrl("file:///android_asset/connect/share.html");
     }
 
     /** Per-organisation salt for the reference and balance hashes. Replaced by the paired device's salt later. */
     private String orgSalt() { return ""; }
 
+    private String captureBinding = "";
+
     private final class Bridge {
         @JavascriptInterface public void save(final String summaryJson, final String privateJson, final String key) {
             try {
                 // The key is the same one automatic capture computes, so sharing a message that was already
                 // captured does not create a second record.
-                boolean added = PendingStore.appendIfNew(ShareReceiverActivity.this, key, summaryJson, privateJson);
+                boolean added = PendingStore.appendIfNew(ShareReceiverActivity.this, captureBinding, key, summaryJson, privateJson);
                 // one route for every capture: the record goes to the shop's web inbox, where it is reviewed
                 if (added) ConnectClient.syncSoon(ShareReceiverActivity.this);
                 if (!added) {
@@ -91,7 +94,8 @@ public class ShareReceiverActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (web != null) {
-            web.loadUrl("about:blank"); // drops the page and the parsed values with it
+            captureBinding = CaptureState.binding(this);
+        web.loadUrl("about:blank"); // drops the page and the parsed values with it
             web.removeJavascriptInterface("AndroidBridge");
             web.destroy();
             web = null;

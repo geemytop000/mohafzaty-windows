@@ -88,6 +88,7 @@
   }
   var PAIR_ERR = {
     bad_code: 'الكود مش صالح. اطلب من المحل كود جديد.',
+    wrong_shop: 'التليفون مربوط بمحل تاني. راجع المالك وافصل الربط القديم قبل اختيار محل جديد.',
     wrong_project: 'الكود ده لمشروع تاني، مش لنسخة التطبيق دي.',
     not_configured: 'النسخة دي لسه مش متظبطة على المشروع.',
     code_refused: 'الكود اتستخدم قبل كده أو انتهى. اطلب من المحل كود جديد.',
@@ -122,6 +123,7 @@
     signin: 'تسجيل دخول التليفون فشل. افصل الربط واربط تاني',
     denied: 'السيرفر رفض حفظ بعض المعاملات. المعاملات المعلقة ما زالت على التليفون.',
     membership_unavailable: 'تعذّر التحقق من صلاحية التليفون لهذا المحل. خلي مالك المحل يراجع حالة الربط.',
+    scope_unverified: 'في معاملات محفوظة من ربط سابق أو غير معروف. اتوقّف إرسالها عشان ما تروحش لمحل تاني.',
     connect_disabled: 'خدمة ربط المعاملات متوقفة لهذا المحل. المعاملات المعلقة ما زالت على التليفون.',
     conflict_retry: 'حصل تعارض أثناء الحفظ. المعاملة ما زالت معلقة للمحاولة التالية.',
     rejected: 'السيرفر رفض شكل السجل',
@@ -159,15 +161,22 @@
   el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
     if (!bridge) { el('cfgstate').textContent = 'المعاينة بدون جهاز: الربط بيتحفظ على التليفون فقط.'; return; }
+    var org = el('org').value.trim();
+    if (!bridge.matchesBoundShop(org)) {
+      el('devpass').value = '';
+      el('code').value = '';
+      el('cfgstate').textContent = PAIR_ERR.wrong_shop;
+      return;
+    }
     var de = el('devemail').value.trim(), dp = el('devpass').value;
     if (de && dp) {
-      var ok2 = bridge.saveDevice(el('org').value.trim(), de, dp);
+      var ok2 = bridge.saveDevice(org, de, dp);
       el('devpass').value = '';
       el('cfgstate').textContent = ok2 ? 'تم حفظ حساب الجهاز.' : 'تعذر الحفظ.';
       setTimeout(load, 400);
       return;
     }
-    var org = el('org').value.trim(), code = el('code').value.trim().toLowerCase();
+    var code = el('code').value.trim().toLowerCase();
     el('code').value = '';
     el('cfgstate').textContent = 'بيتم الربط...';
     setTimeout(function () {

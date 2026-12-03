@@ -36,7 +36,7 @@ public final class ConnectClient {
     /** Up to 30 days, never more: the rules refuse an expiry later than server time + 30 days. */
     private static final long RETENTION_MS = 30 * DAY - 10 * 60000L;
     private static final String POLICY = "autosave-v1";
-    private static String idToken, idUid;
+    private static String idToken, idUid, signedBinding;
     private static long idTokenExpiresAt;
 
     private ConnectClient() {}
@@ -88,12 +88,16 @@ public final class ConnectClient {
 
     private static volatile String signInReason = "signin";
     private static synchronized boolean signIn(Context c) throws Exception {
-        if (idToken != null && System.currentTimeMillis() < idTokenExpiresAt - 60000) return true;
+        String binding = CaptureState.binding(c);
+        if (idToken != null && binding.equals(signedBinding)
+                && System.currentTimeMillis() < idTokenExpiresAt - 60000) return true;
         String key = FirebaseConfig.apiKey(c), email = CaptureState.deviceEmail(c), pass = CaptureState.devicePassword(c);
         if (key == null || email == null || pass == null) { signInReason = "not_paired"; return false; }
         JSONObject b = new JSONObject().put("email", email).put("password", pass).put("returnSecureToken", true);
         JSONObject r = http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + key, null, b);
         if (r.optInt("_status") != 200) { idToken = null; signInReason = "signin"; return false; }
+        if (!binding.equals(CaptureState.binding(c))) { signInReason = "not_paired"; return false; }
+        signedBinding = binding;
         idToken = r.getString("idToken");
         idUid = r.getString("localId");
         idTokenExpiresAt = System.currentTimeMillis() + Long.parseLong(r.optString("expiresIn", "3600")) * 1000L;
@@ -219,15 +223,17 @@ public final class ConnectClient {
     public static boolean pair(Context c, String orgId, String code) { return "ok".equals(pairWithReason(c, orgId, code, null)); }
 
     /**
-     * Same pairing, with a reason for the screen: ok | bad_code | wrong_project | not_configured | code_refused | network.
+     * Same pairing, with a reason for the screen: ok | bad_code | wrong_project | wrong_shop | not_configured | code_refused | network.
      * The QR also carries the project id; a QR for another project is refused before anything is sent.
      */
-    public static String pairWithReason(Context c, String orgId, String code, String project) {
+    public static synchronized String pairWithReason(Context c, String orgId, String code, String project) {
         try {
             String key = FirebaseConfig.apiKey(c);
             if (key == null) return "not_configured";
             if (project != null && !project.equals(FirebaseConfig.projectId(c))) return "wrong_project";
             if (orgId == null || code == null || !orgId.matches("[A-Za-z0-9_-]{1,64}") || !code.matches("[0-9a-f]{32}")) return "bad_code";
+            String currentOrg = CaptureState.orgId(c);
+            if (currentOrg != null && !currentOrg.equals(orgId)) return "wrong_shop";
             SecureRandom rnd = new SecureRandom();
             byte[] pw = new byte[24], id = new byte[8];
             rnd.nextBytes(pw); rnd.nextBytes(id);
@@ -238,6 +244,7 @@ public final class ConnectClient {
             JSONObject r = http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + key, null,
                     new JSONObject().put("email", email).put("password", password).put("returnSecureToken", true));
             if (r.optInt("_status") != 200) return "network";
+            signedBinding = null;
             idToken = r.getString("idToken"); idUid = r.getString("localId");
             idTokenExpiresAt = System.currentTimeMillis() + Long.parseLong(r.optString("expiresIn", "3600")) * 1000L;
             String hash = sha256(code);
@@ -267,36 +274,47 @@ public final class ConnectClient {
      * Asks the server whether this phone is still an active member. A revoked flag, or a missing member or login,
      * means revoked. Offline or a server error leaves the last known state. Blocks: call it off the UI thread.
      */
-    public static void refreshPairState(Context c) {
+    public static synchronized void refreshPairState(Context c) {
         try {
+            String binding = CaptureState.binding(c);
             String org = CaptureState.orgId(c);
-            if (org == null || !signIn(c)) return;
+            if (binding.isEmpty() || org == null || !signIn(c) || !binding.equals(signedBinding)) return;
             JSONObject response = http("GET", docs(c) + "/orgs/" + org + "/members/" + idUid, idToken, null);
             int status = response.optInt("_status");
-            if (status == 404) { CaptureState.setPairState(c, "revoked"); return; }
+            if (status == 404) { CaptureState.setPairState(c, binding, "revoked"); return; }
             if (status != 200) return; // a transient HTTP failure is not evidence of revocation
             JSONObject fields = response.optJSONObject("fields");
             JSONObject revoked = fields == null ? null : fields.optJSONObject("revoked");
-            CaptureState.setPairState(c, revoked != null && revoked.optBoolean("booleanValue") ? "revoked" : "paired");
+            CaptureState.setPairState(c, binding, revoked != null && revoked.optBoolean("booleanValue") ? "revoked" : "paired");
         } catch (Exception ignored) { }
     }
 
     // ---------- Submit ----------
 
     /** Returns 200 when the record is stored (or was already), or the failing status, or -1 when not paired or offline. */
-    public static int submit(Context c, JSONObject entry) {
+    public static synchronized int submit(Context c, JSONObject entry) {
         try {
             if (!CaptureState.configured(c) || FirebaseConfig.projectId(c) == null) { lastReason = "not_paired"; return -1; }
             if ("revoked".equals(CaptureState.pairState(c))) { lastReason = "revoked"; return -1; }   // the shop removed this phone: keep the queue, send nothing
+            final String binding = CaptureState.binding(c);
+            final String org = CaptureState.orgId(c);
+            if (binding.isEmpty() || !binding.equals(entry.optString("binding"))) {
+                lastReason = "scope_unverified";
+                return -1;
+            }
             if (!signIn(c)) { lastReason = signInReason; return -1; }
+            if (org == null || !binding.equals(CaptureState.binding(c)) || !binding.equals(signedBinding)) {
+                lastReason = "scope_unverified";
+                return -1;
+            }
             // a stub for an unreadable message can never auto-commit: it always lands as needing review
             boolean stub = entry.optBoolean("stub");
-            JSONObject first = send(c, entry, !stub, System.currentTimeMillis());
+            JSONObject first = send(c, org, entry, !stub, System.currentTimeMillis());
             int code = first.optInt("status");
-            if ((code == 403 || code == 409) && alreadyStored(c, entry.optString("key"))) code = 200;
+            if ((code == 403 || code == 409) && alreadyStored(c, org, entry.optString("key"))) code = 200;
             if (code == 403 || code == 409) {
                 // Confirm that the current member can read the shop before attempting a review-only retry.
-                JSONObject shop = http("GET", docs(c) + "/orgs/" + CaptureState.orgId(c), idToken, null);
+                JSONObject shop = http("GET", docs(c) + "/orgs/" + org, idToken, null);
                 if (shop.optInt("_status") == 200) {
                     JSONObject fields = shop.optJSONObject("fields");
                     JSONObject flagsField = fields == null ? null : fields.optJSONObject("flags");
@@ -310,8 +328,8 @@ public final class ConnectClient {
                     long serverTime = shop.optLong("_serverTimeMs");
                     if (serverTime <= 0) serverTime = System.currentTimeMillis();
                     // Use server time for retention only. The original transaction and capture times stay intact.
-                    code = send(c, entry, false, serverTime).optInt("status");
-                    if ((code == 403 || code == 409) && alreadyStored(c, entry.optString("key"))) code = 200;
+                    code = send(c, org, entry, false, serverTime).optInt("status");
+                    if ((code == 403 || code == 409) && alreadyStored(c, org, entry.optString("key"))) code = 200;
                 } else if (shop.optInt("_status") == 403 || shop.optInt("_status") == 404) {
                     lastReason = "membership_unavailable";
                     return 403;
@@ -319,8 +337,7 @@ public final class ConnectClient {
             }
             if (code == 200) {
                 // A conflict alone does not prove this exact record exists.
-                String key = entry.optString("key");
-                PendingStore.remove(c, key);
+                PendingStore.remove(c, entry.optString("id"));
                 CaptureState.bump(c, "submitted");
                 lastReason = "";
                 return 200;
@@ -340,17 +357,17 @@ public final class ConnectClient {
      * the phone cannot tell it from a real refusal by the status alone. A device may read its own record, so a
      * successful read of it means "already stored": the queue entry is done.
      */
-    private static boolean alreadyStored(Context c, String localKey) {
+    private static boolean alreadyStored(Context c, String org, String localKey) {
         try {
             String id = docId(localKey);
             if (id == null) return false;
-            JSONObject r = http("GET", docs(c) + "/orgs/" + CaptureState.orgId(c) + "/items/" + id, idToken, null);
+            JSONObject r = http("GET", docs(c) + "/orgs/" + org + "/items/" + id, idToken, null);
             return r.optInt("_status") == 200;
         } catch (Exception e) { return false; }
     }
 
-    private static JSONObject send(Context c, JSONObject entry, boolean allowAuto, long retentionBaseMs) throws Exception {
-        String orgId = CaptureState.orgId(c), key = docId(entry.optString("key"));
+    private static JSONObject send(Context c, String orgId, JSONObject entry, boolean allowAuto, long retentionBaseMs) throws Exception {
+        String key = docId(entry.optString("key"));
         JSONObject summary = entry.optJSONObject("summary"), priv = entry.optJSONObject("private");
         if (summary == null || key == null) return new JSONObject().put("status", 400).put("itemStatus", "");
         for (String f : new String[]{"rawText", "text", "body", "message"}) if (summary.has(f)) return new JSONObject().put("status", 400).put("itemStatus", "");
@@ -461,10 +478,12 @@ public final class ConnectClient {
      * Deletes records whose 30 days are up. The rules already refuse to fetch them or their personal block from the
      * second they expire; this is the physical delete, and it runs whenever the phone syncs.
      */
-    public static void purgeExpired(Context c) {
+    public static synchronized void purgeExpired(Context c) {
         try {
-            if (!CaptureState.configured(c) || !signIn(c)) return;
-            String orgId = CaptureState.orgId(c), base = "orgs/" + orgId;
+            String binding = CaptureState.binding(c);
+            String orgId = CaptureState.orgId(c);
+            if (binding.isEmpty() || orgId == null || !signIn(c) || !binding.equals(signedBinding)) return;
+            String base = "orgs/" + orgId;
             JSONObject q = new JSONObject().put("structuredQuery", new JSONObject()
                     .put("from", new JSONArray().put(new JSONObject().put("collectionId", "expiry")))
                     .put("where", new JSONObject().put("fieldFilter", new JSONObject()
@@ -528,7 +547,11 @@ public final class ConnectClient {
         final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         syncNow(c, done::countDown);
         try { done.await(60, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
-        try { return !PendingStore.list(c).isEmpty(); } catch (Throwable t) { return true; }
+        try {
+            String binding = CaptureState.binding(c);
+            return !binding.isEmpty() && !"revoked".equals(CaptureState.pairState(c))
+                    && PendingStore.hasBinding(c, binding);
+        } catch (Throwable t) { return true; }
     }
 
     /**
@@ -560,6 +583,10 @@ public final class ConnectClient {
                         if (submit(app, o) == 200) { sent++; continue; }
                         String failure = lastReason.isEmpty() ? "network" : lastReason;
                         // A retained malformed or refused item must not indefinitely block the rest of the queue.
+                        if ("scope_unverified".equals(failure)) {
+                            if (reason.isEmpty()) reason = failure;
+                            continue;
+                        }
                         if ("rejected".equals(failure) || "denied".equals(failure) || "conflict_retry".equals(failure)) {
                             if (reason.isEmpty()) reason = failure;
                             if (++refused < 3) continue;

@@ -22,11 +22,7 @@ import java.util.TimeZone;
 final class CaptureSink {
     private CaptureSink() {}
 
-    static void handle(Context context, String json, String sender) {
-        handle(context, json, sender, null);
-    }
-
-    static void handle(Context context, String json, String sender, String smsLine) {
+    static void handle(Context context, String binding, String json, String sender, String smsLine) {
         if (json == null) { CaptureState.bump(context, "unknown"); CaptureState.recordReject(context, "bridge:no_result"); return; }
         JSONObject o;
         try { o = new JSONObject(json); } catch (org.json.JSONException bad) {
@@ -46,7 +42,7 @@ final class CaptureSink {
                 String provider = o.optString("reviewProvider");
                 if ("unknown".equals(status) && "financial_template".equals(reason)
                         && WalletSenders.isWalletSender(context, sender)
-                        && provider.matches("[a-z_]{1,40}")) stub(context, provider);
+                        && provider.matches("[a-z_]{1,40}")) stub(context, binding, provider);
                 return;
             }
             CaptureState.markCaptured(context);
@@ -63,7 +59,7 @@ final class CaptureSink {
                 }
             }
             // The same key is used by every path and by a manual share, so one transaction is one record.
-            boolean added = PendingStore.appendIfNew(context, key,
+            boolean added = PendingStore.appendIfNew(context, binding, key,
                     summary == null ? "{}" : summary.toString(), priv == null ? "{}" : priv.toString());
             if (!added) { CaptureState.bump(context, "duplicates"); return; }
             CaptureState.bump(context, "captured");
@@ -75,7 +71,7 @@ final class CaptureSink {
     }
 
     /** A validated financial source with unknown content yields only a review stub. */
-    private static void stub(Context context, String provider) {
+    private static void stub(Context context, String binding, String provider) {
         try {
             if (!CaptureState.configured(context)) return;
             String key = java.util.UUID.randomUUID().toString();
@@ -83,7 +79,7 @@ final class CaptureSink {
             s.put("provider", provider).put("kind", "unknown").put("direction", "none").put("amountMinor", 0)
                     .put("receivedAt", now()).put("confidence", 0).put("confidenceBand", "low")
                     .put("ruleId", "unparsed:financial_template");
-            if (!PendingStore.appendIfNew(context, key, s.toString(), "{}")) return;
+            if (!PendingStore.appendIfNew(context, binding, key, s.toString(), "{}")) return;
             CaptureState.bump(context, "stub");
             CaptureState.bump(context, "queued");
             ConnectClient.syncSoon(context);

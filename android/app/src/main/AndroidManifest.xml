@@ -59,6 +59,8 @@
         <!-- Opened from inside the wallet (menu: capture setup) by a link; it has no launcher icon of its own. -->
         <activity
             android:name=".NotificationAccessActivity"
+            android:taskAffinity="${applicationId}.wallet"
+            android:launchMode="singleTop"
             android:exported="true"
             android:label="@string/connect_capture_label">
             <intent-filter>

@@ -245,3 +245,6 @@ body.dark-mode #auMsg { color: #ffa39a !important; }
   text-align: start;
 }
 #app .wallet-customers .cust a.link { display: inline-flex; min-height: 44px; align-items: center; }
+
+.wallet-pairing-qr { width: min(100%, 15rem); margin-block: 1rem; background: #fff; }
+.wallet-pairing-qr svg { display: block; width: 100%; height: auto; }

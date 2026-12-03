@@ -6,16 +6,16 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { createWalletSession } = require('./wallet-session');
 
-function projectApp(env, projectId, name) {
-  const credentials = JSON.parse(process.env[env]);
-  if (credentials.project_id !== projectId) throw new Error(`Unexpected project for ${env}`);
-  return initializeApp({ credential: cert(credentials), projectId }, name);
-}
+const { readPilotConfig } = require('./wallet-session-pilot');
 
-const wallet = projectApp('WALLET_ADMIN_JSON', 'mohafzaty-41a32', 'wallet');
-const connect = projectApp('CONNECT_ADMIN_JSON', 'mohafzaty-pro', 'connect');
-const session = createWalletSession({ walletAuth: getAuth(wallet), connectAuth: getAuth(connect), db: getFirestore(connect) });
-const origin = 'https://mohafzatypro.com';
+const config = readPilotConfig(process.env);
+const wallet = initializeApp({ credential: cert(config.wallet.credentials), projectId: config.wallet.projectId }, 'wallet');
+const connect = initializeApp({ credential: cert(config.connect.credentials), projectId: config.connect.projectId }, 'connect');
+const session = createWalletSession({
+  walletAuth: getAuth(wallet), connectAuth: getAuth(connect), db: getFirestore(connect),
+  pilotScope: config.scope
+});
+const origin = 'https://pilot.mohafzatypro.com';
 
 createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');

@@ -5,13 +5,19 @@ const { createHash } = require('node:crypto');
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const ROLES = new Set(['owner', 'reviewer']);
 
-function createWalletSession({ walletAuth, connectAuth, db }) {
+function createWalletSession({ walletAuth, connectAuth, db, pilotScope }) {
+  function isPilotMatch(walletUid, ledgerId, orgId) {
+    return !pilotScope || (walletUid === pilotScope.walletUid && ledgerId === pilotScope.ledgerId &&
+      (orgId === undefined || orgId === pilotScope.orgId));
+  }
+
   async function scopeFor(walletUid, ledgerId) {
     if (typeof ledgerId !== 'string' || !ID.test(ledgerId)) return null;
-    if (!ID.test(walletUid)) return null;
+    if (!ID.test(walletUid) || !isPilotMatch(walletUid, ledgerId)) return null;
     const scope = (await db.doc(`walletPairingScopes/${walletUid}/ledgers/${ledgerId}`).get()).data();
     if (!scope || scope.revoked || !ID.test(scope.orgId || '') ||
-        !ID.test(scope.connectUid || '') || !ROLES.has(scope.role)) return null;
+        !ID.test(scope.connectUid || '') || !ROLES.has(scope.role) ||
+        !isPilotMatch(walletUid, ledgerId, scope.orgId)) return null;
     const org = db.doc(`orgs/${scope.orgId}`);
     const [shop, membership] = await db.getAll(org, org.collection('members').doc(scope.connectUid));
     const member = membership.data();
@@ -44,7 +50,8 @@ function createWalletSession({ walletAuth, connectAuth, db }) {
     const ref = handoff(challenge);
     const grant = await db.runTransaction(async tx => {
       const data = (await tx.get(ref)).data();
-      if (!data || data.used || data.expiresAt.toMillis() <= Date.now()) return null;
+      if (!data || data.used || data.expiresAt.toMillis() <= Date.now() ||
+          !isPilotMatch(data.walletUid, data.ledgerId, data.orgId ?? '')) return null;
       tx.update(ref, { used: true });
       return data;
     });

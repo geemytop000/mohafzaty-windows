@@ -72,27 +72,69 @@ and the other falls back to review (the record is kept, never dropped). The cap 
    everywhere. The phone checks its own member document after each sync and shows the revoked state in Arabic.
 Limit to know: with rules only there is no wrong-code rate limit. A guess has to hit a 128-bit code within 10 minutes.
 
-### Wallet-account inbox session
+### Isolated wallet-account inbox pilot
 
-On Railway, use a separate service with the repository root as its build context and
-`/connect/railway.wallet-session.toml` as its config file path. For another HTTPS host, use
-`connect/Dockerfile.wallet-session` from the repository root, or run `npm ci --omit=dev`
-and `npm run start:wallet-session` from `connect`.
-Set `WALLET_ADMIN_JSON` and `CONNECT_ADMIN_JSON` with the service credentials for
-`mohafzaty-41a32` and `mohafzaty-pro`, respectively. The service accepts browser requests from
-`https://mohafzatypro.com`. Set the site's `wallet-inbox-endpoint` meta tag to the HTTPS service
-origin when the service and associated Connect Firestore rules are live.
+The wallet-session HTTP service requires explicit `WALLET_SESSION_MODE=pilot`. It fails
+startup for either production project (`mohafzaty-41a32` or `mohafzaty-pro`), shared
+projects, mismatched credentials, or an unspecified pilot user, ledger, or shop.
 
-For each enabled ledger, the Connect project's server-managed
-`walletPairingScopes/{walletUid}/ledgers/{ledgerId}` document must contain the Connect shop's
-`orgId`, existing reviewer's `connectUid`, and `role` set to `owner` or `reviewer`.
-Firestore rechecks this mapping and the shop membership on each protected request. Set
-`revoked` to `true` on the mapping to remove access. This enables inbox review from the wallet
-page on desktop and mobile. The production Pages and APK workflows take the same HTTPS origin from the repository variable
-`WALLET_CAPTURE_API_ORIGIN`. For a local Android build, set the environment variable of that name.
-The capture setup screen opens a one-time authorization request in the wallet on the phone.
-Only the originating app can redeem the approval. Its background session can submit captures
-and read its own item summaries, and Firestore rechecks the enabled ledger and membership.
-Set Firestore's TTL policy on `walletCaptureGrants.expiresAt` for cleanup. Expiry is also enforced
-during redemption. When migrating a phone, send any unsent records before changing the capture
-session because queued records are kept under the binding that captured them.
+| Variable | Value |
+| --- | --- |
+| `PILOT_WALLET_PROJECT_ID` | Separate, synthetic-only wallet Firebase project |
+| `PILOT_CONNECT_PROJECT_ID` | Separate, synthetic-only Connect Firebase project |
+| `PILOT_WALLET_UID`, `PILOT_LEDGER_ID`, `PILOT_CONNECT_ORG_ID` | The one test user, ledger and shop |
+| `WALLET_ADMIN_JSON`, `CONNECT_ADMIN_JSON` | Dedicated credentials for those test projects only; store only in the pilot host |
+
+Confine both service identities to their test projects. The application allowlist is
+not an IAM boundary; a leaked service credential must not reach production.
+Seed only synthetic records and set the server-managed test mapping at
+`walletPairingScopes/{walletUid}/ledgers/{ledgerId}`, including `orgId`, `connectUid`
+and `role` (`owner` or `reviewer`). Set `revoked` to true to remove access.
+
+Use the repository root with Dockerfile `/connect/Dockerfile.wallet-session` on a
+separate Railway service and configure `/healthz`. A healthy server does not prove
+Firebase permissions, an active test mapping, or Android capture. The HTTP service
+allows browser calls from the proposed pilot origin `https://pilot.mohafzatypro.com` only.
+
+**Do not set the production `WALLET_CAPTURE_API_ORIGIN`.** The default website and
+official APK still use the production Firebase projects and cannot use this backend.
+Before any online pilot, wire a clearly labeled wallet page on the pilot subdomain
+and a test APK to the two test projects and the pilot origin. The official site can
+link to the pilot, but do not host the two wallets on the same origin: the wallet
+uses origin-wide browser storage. Keep the normal
+website, existing pairing, and official APK untouched. Do not send real messages,
+users, shop records, or authentic production credentials to the pilot.
+
+#### Generate isolated client builds
+
+Run from the repository root with a **public-config-only** JSON file (not a service-account
+key) and an unused destination outside the repository:
+
+```sh
+node connect/scripts/build-isolated-pilot.cjs /path/to/pilot-public-config.json /path/to/new-pilot-output
+cd /path/to/new-pilot-output/android
+gradle --no-daemon assembleManualDebug
+```
+
+The JSON has three top-level properties: `wallet` and `connect` contain the two pilot
+Firebase web app configs (project ID, auth domain, API key and app ID), and `apiOrigin`
+is the dedicated pilot Railway HTTPS origin, or `https://pilot-api.mohafzatypro.com`.
+Use only the test projects and the service you control. No production signing
+environment or production client API configuration is used.
+
+- The generated `web` directory is for a separate site at `pilot.mohafzatypro.com`.
+  Do not publish it using the normal Pages workflow. Authorize that hostname in the test
+  Firebase Auth projects. The app is opened at `/app/`. The copy includes no official APK,
+  update manifest, production analytics or legacy cloud sync.
+- The generated Android copy is debug-only, uses package
+  `com.mohafzatypro.app.pilot.preview`, and cannot replace the official APK. To enable a
+  verified TWA, publish an `assetlinks.json` on the pilot origin with that exact package and
+  the **pilot debug** certificate; do not reuse the production certificate. A distinct install
+  and origin also keep local data separate.
+- The pilot Android manifest removes real SMS and notification capture. Configure a synthetic
+  wallet line ending in `2222`, sufficient test drawer cash, and a nonzero commission for the receipt's ledger transaction type. Open the pilot capture settings,
+  authorize the phone from the same test wallet account, and choose **إرسال عينة اختبار**.
+  The fixed sample reuses its transaction reference deliberately; it parses as a received
+  transfer of EGP 50. Confirm it on phone and desktop as closely together as possible and
+  check for one ledger posting and its commission. Press the sample button again and recheck
+  after both views sync; no second posting should appear.

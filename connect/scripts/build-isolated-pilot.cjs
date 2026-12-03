@@ -1,0 +1,136 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname,'../..');
+const HOST = 'pilot.mohafzatypro.com';
+const ORIGIN = 'https://' + HOST;
+const PACKAGE = 'com.mohafzatypro.app.pilot.preview';
+const SCHEME = 'mohafzatypro-pilot-capture';
+const PROD = new Set(['mohafzaty-41a32','mohafzaty-pro']);
+const APP_FILES = ['index.html','connect-bell-view.js','connect-ledger.js','connect-qrcode.js','favicon.svg',
+  'icon-192.png','icon-512.png','icon-maskable-512.png','manifest.webmanifest','sw.js','wallet-shell.css'];
+const JAVA = 'app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java';
+
+function readConfig(raw) {
+  if (!raw || Object.keys(raw).some(k => !['wallet','connect','apiOrigin'].includes(k))) throw Error('Expected public client configuration only');
+  function project(o) {
+    if (!o || typeof o !== 'object') throw Error('Missing Firebase web app configuration');
+    const {projectId,apiKey,appId,authDomain,storageBucket,messagingSenderId}=o;
+    if (Object.keys(o).some(k => !['projectId','apiKey','appId','authDomain','storageBucket','messagingSenderId','measurementId'].includes(k)) ||
+        typeof projectId !== 'string' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId) || PROD.has(projectId) ||
+        typeof apiKey !== 'string' || !/^AIza[A-Za-z0-9_-]{30,60}$/.test(apiKey) ||
+        typeof appId !== 'string' || !/^1:[0-9]+:web:[a-f0-9]+$/.test(appId) ||
+        authDomain !== projectId+'.firebaseapp.com' ||
+        (storageBucket!==undefined && ![projectId+'.appspot.com',projectId+'.firebasestorage.app'].includes(storageBucket)) ||
+        (messagingSenderId!==undefined && messagingSenderId!==appId.split(':')[1])) throw Error('Invalid or production Firebase web app configuration');
+    return {projectId,apiKey,appId,authDomain,...(storageBucket?{storageBucket}:{}),...(messagingSenderId?{messagingSenderId}:{})};
+  }
+  const wallet=project(raw.wallet), connect=project(raw.connect);
+  if (wallet.projectId===connect.projectId || wallet.apiKey===connect.apiKey || wallet.appId===connect.appId)
+    throw Error('Pilot Firebase projects must be distinct');
+  if (typeof raw.apiOrigin!=='string' || !/^https:\/\/(?:pilot-api\.mohafzatypro\.com|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.up\.railway\.app)$/.test(raw.apiOrigin))
+    throw Error('Expected dedicated HTTPS pilot service origin, without path or query');
+  return {wallet,connect,apiOrigin:raw.apiOrigin};
+}
+
+function one(s, marker, replacement) {
+  const m = typeof marker === 'string' ? s.split(marker).length - 1 : [...s.matchAll(new RegExp(marker.source,marker.flags.includes('g')?marker.flags:marker.flags+'g'))].length;
+  if(m!==1) throw Error('Pilot source marker is missing or ambiguous: '+marker);
+  return s.replace(marker,()=>replacement);
+}
+function edit(file,fn) {fs.writeFileSync(file,fn(fs.readFileSync(file,'utf8')));}
+function build(raw,out) {
+  const c=readConfig(raw);
+  const target=path.join(fs.realpathSync(path.dirname(path.resolve(out))),path.basename(path.resolve(out)));
+  if (target===ROOT || target.startsWith(ROOT+path.sep) || fs.existsSync(target)) throw Error('Use a fresh output directory outside the repository');
+  const dest=fs.mkdtempSync(path.join(path.dirname(target),'.connect-pilot-'));
+  try {
+    const app=path.join(dest,'web/app');
+    fs.mkdirSync(app,{recursive:true});
+    for(const file of APP_FILES) fs.copyFileSync(path.join(ROOT,'site/app',file),path.join(app,file));
+    edit(path.join(app,'index.html'),s=>{
+      s=one(s,'<meta name="wallet-inbox-endpoint" content="">','<meta name="wallet-inbox-endpoint" content="'+c.apiOrigin+'">');
+      s=one(s, /<!-- Google tag \(gtag\.js\):[\s\S]*?<\/script>/, '');
+      s=one(s,'<title>محفظتي برو</title>','<title>محفظتي برو | تجربة معزولة</title>');
+      s=one(s,'<body style="margin:0;">','<body style="margin:0;"><div id="pilot-banner" role="status" style="padding:10px;text-align:center;background:#fff2bd;color:#251700">نسخة اختبار معزولة · استخدم بيانات تجريبية فقط</div>');
+      s=one(s,/var FB_CONFIG = \{[\s\S]*?\n\};/,'var FB_CONFIG = '+JSON.stringify(c.wallet)+';');
+      s=one(s,/const CONNECT_CFG = \{[^\n]+\};/,'const CONNECT_CFG = '+JSON.stringify(c.connect)+';');
+      s=one(s,/const DEFAULT_CLOUD_HUB = '[^']+';/,"const DEFAULT_CLOUD_HUB = '';");
+      s=one(s,/function getSyncCfg\(\) \{[^\n]+\}/,"function getSyncCfg() { return cloudUser ? { cloud:true, uid:cloudUser.uid } : null; }");
+      s=one(s,"'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;component=com.mohafzatypro.app/.NotificationAccessActivity;end'",
+        "'intent://setup#Intent;scheme="+SCHEME+";package="+PACKAGE+";component="+PACKAGE+"/com.mohafzatypro.app.NotificationAccessActivity;end'");
+      s=one(s,'window.firebaseSdkReady = (function () {', "window.firebaseSdkReady = (function () { if (location.origin !== '"+ORIGIN+"') return Promise.resolve(false);");
+      s=one(s,'async function connectBoot() {', "async function connectBoot() { if (location.origin !== '"+ORIGIN+"') return;");
+      s=one(s,'if (!window.firebase) return false;', "if (location.origin !== '"+ORIGIN+"' || !window.firebase) return false;");
+      return s;
+    });
+    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v1';"));
+    edit(path.join(app,'manifest.webmanifest'),s=>JSON.stringify({...JSON.parse(s),name:'محفظتي برو | تجربة معزولة',short_name:'محفظتي تجربة'},null,2)+'\n');
+    fs.writeFileSync(path.join(dest,'web/_headers'),'/app/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n');
+    const android=path.join(dest,'android');
+    fs.cpSync(path.join(ROOT,'android'),android,{recursive:true,filter:file=>!['build','.gradle','local.properties'].includes(path.basename(file))});
+    edit(path.join(android,'app/build.gradle'),s=>{
+      s=one(s,'applicationId "com.mohafzatypro.app"','applicationId "com.mohafzatypro.app.pilot"');
+      s=one(s,/def captureOrigin = System.getenv\("WALLET_CAPTURE_API_ORIGIN"\) \?: ""/,'def captureOrigin = "'+c.apiOrigin+'"');
+      s=s.replaceAll('https://mohafzatypro.com',ORIGIN).replaceAll('https://codex-transfer-notification.mohafzaty-pro.pages.dev',ORIGIN);
+      s=one(s,'resValue "string", "app_name", "محفظتي برو"','resValue "string", "app_name", "محفظتي برو · تجربة"');
+      s=one(s,/    signingConfigs \{[\s\S]*?(?=    buildTypes \{)/,'');
+      s=one(s,/            signingConfig signingConfigs\.release\r?\n/,'');
+      return s+'\nandroidComponents {\n    beforeVariants(selector().withBuildType("release")) { variant -> variant.enable = false }\n}\n';
+    });
+    edit(path.join(android,'app/src/main/AndroidManifest.xml'),s=>{
+      for(const p of ['RECEIVE_SMS','READ_SMS','READ_PHONE_NUMBERS','READ_PHONE_STATE','REQUEST_INSTALL_PACKAGES'])
+        s=one(s,new RegExp('    <uses-permission android:name="android.permission.'+p+'"[^>]* />\\r?\\n'),'');
+      s=one(s,/        <receiver\s+android:name="\.SmsCaptureReceiver"[\s\S]*?<\/receiver>\r?\n/,'');
+      s=one(s,/        <service\s+android:name="\.WalletNotificationListener"[\s\S]*?<\/service>\r?\n/,'');
+      s=one(s,/        <activity\s+android:name="\.ShareReceiverActivity"[\s\S]*?<\/activity>\r?\n/,'');
+      return s.replaceAll('android:host="mohafzatypro.com"','android:host="'+HOST+'"')
+        .replaceAll('android:scheme="mohafzatypro-capture"','android:scheme="'+SCHEME+'"');
+    });
+    fs.writeFileSync(path.join(android,'app/src/main/assets/connect/firebase-config.json'),JSON.stringify(c.connect,null,2)+'\n');
+    edit(path.join(android,'app/src/main/res/values/strings.xml'),s=>s.replaceAll('mohafzatypro.com',HOST).replaceAll('mohafzaty-pro.web.app',HOST));
+    edit(path.join(android,JAVA),s=>{
+      s=one(s,'static final String WEB_INBOX_URL = "https://mohafzaty-pro.web.app/";','static final String WEB_INBOX_URL = BuildConfig.WEB_BASE_URL + "/app/";');
+      s=one(s,'@JavascriptInterface public void syncNow()',`@JavascriptInterface public boolean sendPilotSample() {
+            if (!CaptureState.configured(NotificationAccessActivity.this)) return false;
+            final String binding = CaptureState.binding(NotificationAccessActivity.this);
+            final String sender = "VF-Cash";
+            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: 08:36 01-12-26 رقم العملية: 026000000001 تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
+            ParseBridge.get().parse(NotificationAccessActivity.this, sample, "", sender,
+                    json -> CaptureSink.handle(NotificationAccessActivity.this, binding, json, sender, "2222"));
+            return true;
+        }
+
+        @JavascriptInterface public void syncNow()`);
+      s=one(s,/        @JavascriptInterface public void checkUpdate\(boolean force\) \{[\s\S]*?(?=        \/\*\* Downloads the published build)/,
+        '        @JavascriptInterface public void checkUpdate(boolean force) { }\n\n');
+      s=one(s,'UpdateInstaller.start(NotificationAccessActivity.this);','/* Updates disabled in the pilot. */');
+      s=one(s,'return UpdateInstaller.launch(NotificationAccessActivity.this);','return false;');
+      return s;
+    });
+    edit(path.join(android,'app/src/main/assets/connect/notification-access.html'),s=>
+      one(s,'<main>','<main><style>#grant,#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. عيّن خط اختبار ينتهي بـ 2222، واحتفظ بمرجع العينة لتجربة منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة اختبار</button> <button class="btn ghost" onclick="document.getElementById(\'sync\').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>'));
+    edit(path.join(android,'app/src/main/assets/connect/notification-access.js'),s=>one(s,"  el('sync').onclick = function ()",`  el('pilotSample').onclick = function () {
+    el('pilotSampleStatus').textContent = bridge && bridge.sendPilotSample()
+      ? 'بدأت معالجة العينة. راجع حالة المزامنة ثم صندوق الوارد.'
+      : 'فعّل الالتقاط بحساب الاختبار أولًا.';
+    setTimeout(load, 2000);
+  };
+  el('sync').onclick = function ()`));
+    const icon=path.join(android,'app/src/main/res/mipmap-nodpi/ic_launcher.png');
+    fs.mkdirSync(path.dirname(icon),{recursive:true});
+    fs.writeFileSync(icon,Buffer.from(fs.readFileSync(path.join(android,'assets/mohafzatypro-icon-192.png.base64'),'ascii'),'base64'));
+    fs.renameSync(dest,target);
+  } catch(e) {fs.rmSync(dest,{recursive:true,force:true});throw e;}
+}
+if(require.main===module) {
+  try {
+    if(process.argv.length!==4) throw Error('Usage: node connect/scripts/build-isolated-pilot.cjs PUBLIC_CONFIG.json FRESH_OUTPUT_DIR');
+    let config;
+    try {config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));} catch {throw Error('Public config could not be read as JSON');}
+    build(config,process.argv[3]);
+    console.log('Generated separate pilot web and Android sources. Nothing was deployed.');
+  } catch(e) {console.error(e.message);process.exitCode=1;}
+}
+module.exports={readConfig,build};

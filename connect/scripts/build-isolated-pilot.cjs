@@ -7,6 +7,7 @@ const HOST = 'pilot.mohafzatypro.com';
 const ORIGIN = 'https://' + HOST;
 const { RAILWAY_PILOT_ORIGIN } = require('../server/wallet-session-web');
 const PACKAGE = 'com.mohafzatypro.app.pilot.preview';
+const APK_V2_PACKAGE = 'com.mohafzatypro.app.pilot.v2.preview';
 const SCHEME = 'mohafzatypro-pilot-capture';
 const PROD = new Set(['mohafzaty-41a32','mohafzaty-pro']);
 const APP_FILES = ['index.html','connect-bell-view.js','connect-ledger.js','connect-qrcode.js','favicon.svg',
@@ -62,35 +63,41 @@ function build(raw,out,{webOnly=false,railwayAndroid=false}={}) {
       s=one(s,/const CONNECT_CFG = \{[^\n]+\};/,'const CONNECT_CFG = '+JSON.stringify(c.connect)+';');
       s=one(s,/const DEFAULT_CLOUD_HUB = '[^']+';/,"const DEFAULT_CLOUD_HUB = '';");
       s=one(s,/function getSyncCfg\(\) \{[^\n]+\}/,"function getSyncCfg() { return cloudUser ? { cloud:true, uid:cloudUser.uid } : null; }");
-      const pilotLink = "'intent://setup#Intent;scheme="+SCHEME+";package="+PACKAGE+";component="+PACKAGE+"/com.mohafzatypro.app.NotificationAccessActivity;end'";
+      const captureLink = pkg => "'intent://setup#Intent;scheme="+SCHEME+";package="+pkg+";component="+pkg+"/com.mohafzatypro.app.NotificationAccessActivity;end'";
+      const pilotLink = captureLink(PACKAGE);
+      s=one(s,"const link = variant === 'preview' ? CAPTURE_PREVIEW_LINK : CAPTURE_SETUP_LINK;",
+        "const link = variant === 'pilot-v2' ? "+captureLink(APK_V2_PACKAGE)+" : CAPTURE_PREVIEW_LINK;");
       s=one(s,/var CAPTURE_SETUP_LINK = '[^']+';/,'var CAPTURE_SETUP_LINK = '+pilotLink+';');
       s=one(s,/var CAPTURE_PREVIEW_LINK = '[^']+';/,'var CAPTURE_PREVIEW_LINK = '+pilotLink+';');
       s=one(s,/function appShellVariant\(\) \{[\s\S]*?\n\}(?=\nfunction inAppShell)/,`function appShellVariant() {
   const marker = new URLSearchParams(location.search).get('walletAndroid');
-  const fromPilot = /^android-app:\\/\\/com\\.mohafzatypro\\.app\\.pilot\\.preview(?:\\/|$)/.test(document.referrer || '');
-  const isPilot = marker === 'pilot' || fromPilot;
+  const fromPilot = /^android-app:\\/\\/com\\.mohafzatypro\\.app\\.pilot(\\.v2)?\\.preview(?:\\/|$)/.exec(document.referrer || '');
+  const current = fromPilot ? (fromPilot[1] ? 'pilot-v2' : 'preview')
+    : marker === 'pilot-v2' ? 'pilot-v2' : marker === 'pilot' ? 'preview' : '';
   try {
-    if (isPilot) sessionStorage.setItem('wl:pilot-android-shell', '1');
-    return isPilot || sessionStorage.getItem('wl:pilot-android-shell') === '1' ? 'preview' : '';
-  } catch (e) { return isPilot ? 'preview' : ''; }
+    if (current) sessionStorage.setItem('wl:pilot-android-shell', current);
+    const saved = sessionStorage.getItem('wl:pilot-android-shell');
+    return saved === 'preview' || saved === 'pilot-v2' ? saved : current;
+  } catch (e) { return current; }
 }`);
       s=one(s,'window.firebaseSdkReady = (function () {', "window.firebaseSdkReady = (function () { if (location.origin !== '"+webOrigin+"') return Promise.resolve(false);");
       s=one(s,'async function connectBoot() {', "async function connectBoot() { if (location.origin !== '"+webOrigin+"') return;");
       s=one(s,'if (!window.firebase) return false;', "if (location.origin !== '"+webOrigin+"' || !window.firebase) return false;");
       return s;
     });
-    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v3';"));
+    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v4';"));
     edit(path.join(app,'manifest.webmanifest'),s=>JSON.stringify({...JSON.parse(s),name:'محفظتي برو | تجربة معزولة',short_name:'محفظتي تجربة'},null,2)+'\n');
     fs.writeFileSync(path.join(dest,'web/_headers'),'/app/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n');
     if (webOnly) { fs.renameSync(dest,target); return; }
     const android=path.join(dest,'android');
+    const marker = railwayAndroid ? 'pilot-v2' : 'pilot';
     fs.cpSync(path.join(ROOT,'android'),android,{recursive:true,filter:file=>!['build','.gradle','local.properties'].includes(path.basename(file))});
     edit(path.join(android,'app/build.gradle'),s=>{
-      s=one(s,'applicationId "com.mohafzatypro.app"','applicationId "com.mohafzatypro.app.pilot"');
+      s=one(s,'applicationId "com.mohafzatypro.app"','applicationId "'+(railwayAndroid ? 'com.mohafzatypro.app.pilot.v2' : 'com.mohafzatypro.app.pilot')+'"');
       s=one(s,/def captureOrigin = System.getenv\("WALLET_CAPTURE_API_ORIGIN"\) \?: ""/,'def captureOrigin = "'+c.apiOrigin+'"');
       s=s.replaceAll('https://mohafzatypro.com',webOrigin).replaceAll('https://codex-transfer-notification.mohafzaty-pro.pages.dev',webOrigin)
-        .replaceAll('walletAndroid=official','walletAndroid=pilot').replaceAll('walletAndroid=preview','walletAndroid=pilot');
-      s=one(s,'resValue "string", "app_name", "محفظتي برو"','resValue "string", "app_name", "محفظتي برو · تجربة"');
+        .replaceAll('walletAndroid=official','walletAndroid='+marker).replaceAll('walletAndroid=preview','walletAndroid='+marker);
+      s=one(s,'resValue "string", "app_name", "محفظتي برو"','resValue "string", "app_name", "محفظتي برو · تجربة'+(railwayAndroid?' ٢':'')+'"');
       s=one(s,/    signingConfigs \{[\s\S]*?(?=    buildTypes \{)/,'');
       s=one(s,/            signingConfig signingConfigs\.release\r?\n/,'');
       return s+'\nandroidComponents {\n    beforeVariants(selector().withBuildType("release")) { variant -> variant.enable = false }\n}\n';
@@ -109,8 +116,8 @@ function build(raw,out,{webOnly=false,railwayAndroid=false}={}) {
     edit(path.join(android,JAVA),s=>{
       s=one(s,'static final String WEB_INBOX_URL = "https://mohafzaty-pro.web.app/";','static final String WEB_INBOX_URL = BuildConfig.WEB_BASE_URL + "/app/";');
       s=one(s,'o.put("granted",', 'o.put("pilotSynthetic", true);\n                o.put("granted",');
-      s=one(s,'"/app/#inbox"', '"/app/?walletAndroid=pilot#inbox"');
-      s=one(s,'"/app/#capture-approval="', '"/app/?walletAndroid=pilot#capture-approval="');
+      s=one(s,'"/app/#inbox"', '"/app/?walletAndroid='+marker+'#inbox"');
+      s=one(s,'"/app/#capture-approval="', '"/app/?walletAndroid='+marker+'#capture-approval="');
       s=one(s,'@JavascriptInterface public void syncNow()',`@JavascriptInterface public boolean sendPilotSample() {
             if (!CaptureState.configured(NotificationAccessActivity.this)) return false;
             final String binding = CaptureState.binding(NotificationAccessActivity.this);

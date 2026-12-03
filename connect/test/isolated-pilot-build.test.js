@@ -120,14 +120,15 @@ test('Railway pilot APK opens the test origin and activates only synthetic recep
     assert.equal(run(''),'');
     assert.equal(run('?walletAndroid=official'),'');
     assert.match(run('?walletAndroid=pilot'),/package=com\.mohafzatypro\.app\.pilot\.preview;/);
+    assert.match(run('?walletAndroid=pilot-v2'),/package=com\.mohafzatypro\.app\.pilot\.v2\.preview;/);
     const gradle=read('android/app/build.gradle');
-    assert.ok(gradle.includes(RAILWAY_PILOT_ORIGIN+'/app/?notificationCapture=manual&walletAndroid=pilot'));
+    assert.ok(gradle.includes(RAILWAY_PILOT_ORIGIN+'/app/?notificationCapture=manual&walletAndroid=pilot-v2'));
     const manifest=read('android/app/src/main/AndroidManifest.xml');
     assert.match(manifest,/android:host="mohafzaty-windows-production\.up\.railway\.app"/);
     assert.doesNotMatch(manifest,/RECEIVE_SMS|READ_SMS|SmsCaptureReceiver|WalletNotificationListener|ShareReceiverActivity|REQUEST_INSTALL_PACKAGES/);
     const native=read('android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java');
     assert.match(native,/o\.put\("pilotSynthetic", true\)/);
-    assert.match(native,/walletAndroid=pilot#capture-approval/);
+    assert.match(native,/walletAndroid=pilot-v2#capture-approval/);
     assert.match(native,/026000000711/);
     assert.match(native,/checkUpdate\(boolean force\) \{ \}/);
   } finally {fs.rmSync(base,{recursive:true,force:true});}

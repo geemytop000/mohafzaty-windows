@@ -122,8 +122,10 @@ public final class ConnectClient {
         return true;
     }
 
-    static String redeemWalletCapture(Context c, String verifier, String previousBinding) throws Exception {
-        JSONObject grant = http("POST", BuildConfig.WALLET_CAPTURE_API_ORIGIN + "/api/wallet-capture/redeem", verifier, null);
+    static String redeemWalletCapture(Context c, CapturePairingRequest request) throws Exception {
+        if (!CapturePairingRequest.isCurrent(c, request)) return "cancelled";
+        JSONObject grant = http("POST", BuildConfig.WALLET_CAPTURE_API_ORIGIN + "/api/wallet-capture/redeem",
+                request.verifier, new JSONObject());
         if (grant.optInt("_status") == 403) return "pending";
         if (grant.optInt("_status") != 200) return "network";
         String org = grant.getString("orgId");
@@ -131,7 +133,7 @@ public final class ConnectClient {
         JSONObject response = http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=" + FirebaseConfig.apiKey(c),
                 null, new JSONObject().put("token", grant.getString("customToken")).put("returnSecureToken", true));
         if (response.optInt("_status") != 200) return "signin";
-        if (!CaptureState.saveCaptureSession(c, org, response.getString("refreshToken"), previousBinding)) return "wrong_shop";
+        if (!CapturePairingRequest.complete(c, request, org, response.getString("refreshToken"))) return "pair_failed";
         syncSoon(c);
         return "ok";
     }

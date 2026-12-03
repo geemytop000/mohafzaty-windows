@@ -73,3 +73,30 @@ test('native preview without a bridge shows no permission controls as actionable
   for(const id of ['grant','notifperm','sync']) assert.equal(ids.get(id).disabled,true,id);
   assert.match(ids.get('device-summary').innerHTML,/معاينة فقط/);
 });
+
+test('pending pairing shows foreground guidance, can be cancelled, and is not falsely marked linked', () => {
+  const p=nativePreview({walletPairPending:true,walletCaptureEnabled:true,configured:false});
+  assert.match(p.ids.get('pairstate').innerHTML,/جارٍ استلام موافقة الربط/);
+  assert.match(p.ids.get('pairmsg').textContent,/ارجع هنا/);
+  assert.equal(p.ids.get('pairscan').disabled,true);
+  assert.equal(p.ids.get('paircancel').hidden,false);
+  p.state.walletPairPending=false;
+  p.state.pairError='expired';
+  p.callbacks['capture-state-changed']();
+  assert.equal(p.ids.get('pairscan').disabled,false);
+  assert.equal(p.ids.get('paircancel').hidden,true);
+  assert.match(p.ids.get('pairmsg').textContent,/طلب الربط انتهى/);
+});
+
+test('native pairing persists the sealed request before navigation, retries only in foreground and uses an explicit POST body', () => {
+  const java='android/app/src/main/java/com/mohafzatypro/app/';
+  const activity=read(java+'NotificationAccessActivity.java');
+  const state=read(java+'CapturePairingRequest.java');
+  assert.match(activity,/super\.onResume\(\);\s*captureInForeground = true;\s*scheduleCaptureCheck\(0\)/);
+  assert.match(activity,/captureInForeground = false;\s*captureHandler.removeCallbacks\(captureCheck\)/);
+  assert.match(activity,/CapturePairingRequest\.save\(this, started\)[\s\S]*?startActivity\(intent\)/);
+  assert.match(activity,/captureWorkerBusy\.compareAndSet\(false, true\)/);
+  assert.match(state,/putString\(KEY, SecretBox\.seal\(c, data\.toString\(\)\)\)\.commit\(\)/);
+  assert.match(state,/!isCurrent\(c, request\) \|\| request\.expired\(System\.currentTimeMillis\(\)\)/);
+  assert.match(read(java+'ConnectClient.java'),/wallet-capture\/redeem",\s*request\.verifier, new JSONObject\(\)/);
+});

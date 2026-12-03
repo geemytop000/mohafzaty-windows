@@ -41,3 +41,40 @@ test('wallet session uses the verified UID and checks the live ledger and shop m
   scope = undefined;
   assert.equal(await walletSession('wallet-token', 'main'), null);
 });
+
+test('capture approval exchanges only the matching verifier once for a capture-only session', async () => {
+  const { createHash } = require('node:crypto');
+  const verifier = '0b'.repeat(32);
+  const challenge = createHash('sha256').update(verifier).digest('hex');
+  let grant;
+  const ref = {
+    async create(data) { assert.equal(grant, undefined); grant = data; },
+    async get() { return { data: () => grant && {...grant, expiresAt: {toMillis: () => grant.expiresAt.getTime()} } }; }
+  };
+  const session = createWalletSession({
+    walletAuth: {async verifyIdToken() { return {uid: 'wallet-owner'}; }},
+    connectAuth: {async createCustomToken(uid, claims) {
+      assert.equal(uid, 'wallet-capture-' + challenge);
+      assert.deepEqual(claims, {walletCapture: true, walletUid: 'wallet-owner', ledgerId: 'main', captureOrg: 'demo'});
+      return 'capture-token';
+    }},
+    db: {
+      doc(path) {
+        if (path.startsWith('walletCaptureGrants/')) return path.endsWith('/' + challenge) ? ref : {get: async () => ({data: () => null})};
+        if (path === 'orgs/demo') return {collection: () => ({doc: () => ({})})};
+        return {get: async () => ({data: () => ({orgId: 'demo', role: 'owner', connectUid: 'owner'})})};
+      },
+      async getAll() {
+        return [{data: () => ({flags: {connect: true}})}, {data: () => ({role: 'owner'})}];
+      },
+      async runTransaction(run) {
+        return run({get: doc => doc.get(), update: (doc, fields) => Object.assign(grant, fields)});
+      }
+    }
+  });
+  assert.equal(await session.redeemCapture(verifier), null);
+  assert.equal(await session.approveCapture('wallet-token', 'main', challenge), true);
+  assert.equal(await session.redeemCapture(challenge), null);
+  assert.deepEqual(await session.redeemCapture(verifier), {customToken: 'capture-token', orgId: 'demo'});
+  assert.equal(await session.redeemCapture(verifier), null);
+});

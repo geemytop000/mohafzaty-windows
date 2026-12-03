@@ -25,7 +25,9 @@ createServer(async (req, res) => {
     res.end(body ? JSON.stringify(body) : undefined);
   };
   const match = /^\/api\/wallet-session\/([A-Za-z0-9_-]{1,128})$/.exec(req.url);
-  if (!match) return send(404);
+  const approval = /^\/api\/wallet-capture\/([A-Za-z0-9_-]{1,128})\/([a-f0-9]{64})$/.exec(req.url);
+  const redeem = req.url === '/api/wallet-capture/redeem';
+  if (!match && !approval && !redeem) return send(404);
   if (req.headers.origin && req.headers.origin !== origin) return send(403);
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -35,9 +37,10 @@ createServer(async (req, res) => {
   const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
   if (!bearer) return send(401);
   try {
-    const result = await session(bearer[1], match[1]);
+    if (approval) return send(await session.approveCapture(bearer[1], approval[1], approval[2]) ? 204 : 403);
+    const result = redeem ? await session.redeemCapture(bearer[1]) : await session(bearer[1], match[1]);
     return result ? send(200, result) : send(403);
   } catch (error) {
-    return send(error.code?.startsWith('auth/') ? 401 : 503);
+    return send(error.code === 6 ? 409 : error.code?.startsWith('auth/') ? 401 : 503);
   }
 }).listen(Number(process.env.PORT || 8788));

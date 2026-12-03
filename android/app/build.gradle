@@ -21,6 +21,11 @@ android {
 
     defaultConfig {
         applicationId "com.mohafzatypro.app"
+        def captureOrigin = System.getenv("WALLET_CAPTURE_API_ORIGIN") ?: ""
+        if (captureOrigin && !(captureOrigin ==~ /https:\/\/[A-Za-z0-9.-]+/)) {
+            throw new GradleException("WALLET_CAPTURE_API_ORIGIN must be an HTTPS origin")
+        }
+        buildConfigField "String", "WALLET_CAPTURE_API_ORIGIN", "\"$captureOrigin\""
         minSdk 23
         targetSdk 36
         manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/"]

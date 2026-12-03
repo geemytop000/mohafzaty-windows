@@ -99,7 +99,10 @@
     var st = s.pairBusy ? 'جارٍ الربط…' : state === 'paired' ? 'مربوط بالمحل' : state === 'revoked' ? 'الربط اتلغى من المحل' : 'مش مربوط';
     var cls = s.pairBusy ? 'warn' : state === 'paired' ? 'ok' : state === 'revoked' ? 'bad' : '';
     el('pairstate').innerHTML = row('الحالة', st, cls) + (s.pairedAt && state !== 'none' ? row('وقت الربط', when(s.pairedAt)) : '');
-    el('pairscan').textContent = state === 'paired' ? 'اربط بكود جديد' : 'اسكن كود الربط';
+    var walletCapture = !!s.walletCaptureEnabled;
+    if (walletCapture) el('pairtext').textContent = 'فعّل الالتقاط بحساب المحفظة المفتوح على التليفون.';
+    el('pairscan').dataset.walletCapture = walletCapture ? 'yes' : '';
+    el('pairscan').textContent = walletCapture ? 'فعّل الالتقاط بحساب المحفظة' : state === 'paired' ? 'اربط بكود جديد' : 'اسكن كود الربط';
     el('pairscan').disabled = !!s.pairBusy;
     el('pairforget').style.display = state === 'none' ? 'none' : '';
     var m = s.pairError ? (PAIR_ERR[s.pairError] || 'تعذر الربط. حاول تاني.') : '';
@@ -116,7 +119,11 @@
   el('simgrant').onclick = function () { if (bridge && bridge.requestSimNumber) bridge.requestSimNumber(); };
   el('batterysettings').onclick = function () { if (bridge) bridge.openBatterySettings(); };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
-  el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
+  el('pairscan').onclick = function () {
+    if (!bridge) return;
+    if (this.dataset.walletCapture) bridge.authorizeWalletCapture();
+    else bridge.scanPair();
+  };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
   var REASONS = {
     network: 'مفيش اتصال بالنت أو السيرفر مردّش',

@@ -19,6 +19,7 @@ public final class CaptureState {
     private static final String BINDING = "capture_binding";
     private static final String ORG = "org_id";
     private static final String DEVICE_EMAIL = "device_email";
+    private static final String REFRESH = "wallet_capture_refresh_sealed";
     private static final String DEVICE_PASS = "device_password_sealed";
     private static final String[] COUNTERS = {"captured", "blocked", "unknown", "duplicates", "queued", "submitted", "failed", "stub", "stub_blocked"};
 
@@ -77,12 +78,31 @@ public final class CaptureState {
     }
     public static long pairedAt(Context c) { return p(c).getLong("paired_at", 0); }
     public static void markPaired(Context c) { p(c).edit().putString("pair_state", "paired").putLong("paired_at", System.currentTimeMillis()).apply(); }
-    public static boolean configured(Context c) { return orgId(c) != null && deviceEmail(c) != null && devicePassword(c) != null; }
+    public static boolean configured(Context c) {
+        return orgId(c) != null && (p(c).contains(REFRESH) || (deviceEmail(c) != null && devicePassword(c) != null));
+    }
+
+    static String captureRefresh(Context c) throws Exception {
+        String sealed = p(c).getString(REFRESH, null);
+        return sealed == null ? null : SecretBox.open(c, sealed);
+    }
+
+    static synchronized boolean saveCaptureSession(Context c, String org, String refresh, String previousBinding) throws Exception {
+        if (!previousBinding.equals(binding(c)) || (orgId(c) != null && !orgId(c).equals(org))) return false;
+        return p(c).edit().putString(ORG, org).putString(REFRESH, SecretBox.seal(c, refresh))
+                .putString(BINDING, java.util.UUID.randomUUID().toString()).remove(DEVICE_EMAIL)
+                .remove(DEVICE_PASS).putString("pair_state", "paired")
+                .putLong("paired_at", System.currentTimeMillis()).commit();
+    }
+
+    static synchronized boolean rotateCaptureRefresh(Context c, String binding, String refresh) throws Exception {
+        return binding.equals(binding(c)) && p(c).edit().putString(REFRESH, SecretBox.seal(c, refresh)).commit();
+    }
 
     /** Local binding identifier. The encrypted queue never contains credentials. */
     public static synchronized String binding(Context c) {
         SharedPreferences prefs = p(c);
-        if (orgId(c) == null || deviceEmail(c) == null || !prefs.contains(DEVICE_PASS)) return "";
+        if (orgId(c) == null || (!prefs.contains(REFRESH) && (deviceEmail(c) == null || !prefs.contains(DEVICE_PASS)))) return "";
         String value = prefs.getString(BINDING, "");
         if (value.isEmpty()) {
             value = java.util.UUID.randomUUID().toString();
@@ -100,7 +120,7 @@ public final class CaptureState {
         if (orgId != null && existing != null && !existing.equals(orgId)) {
             throw new IllegalStateException("wrong_shop");
         }
-        SharedPreferences.Editor ed = p(c).edit();
+        SharedPreferences.Editor ed = p(c).edit().remove(REFRESH);
         if (orgId == null || orgId.isEmpty()) ed.remove(ORG); else ed.putString(ORG, orgId);
         if (email == null || email.isEmpty()) ed.remove(DEVICE_EMAIL); else ed.putString(DEVICE_EMAIL, email);
         if (password == null || password.isEmpty()) ed.remove(DEVICE_PASS); else ed.putString(DEVICE_PASS, SecretBox.seal(c, password));

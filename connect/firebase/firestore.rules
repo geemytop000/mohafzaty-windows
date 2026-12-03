@@ -26,18 +26,23 @@ service cloud.firestore {
         && member.role in ['owner', 'reviewer'] && member.get('revoked', false) != true;
     }
     function isMember(orgId) { return signedIn() && exists(memberDoc(orgId)) && get(memberDoc(orgId)).data.get('revoked', false) != true; }
+    function isWalletCapture() { return signedIn() && request.auth.token.get('walletCapture', false) == true; }
+    function captureMember(orgId) {
+      return isWalletCapture() && request.auth.token.captureOrg == orgId && walletMember(orgId, walletScope());
+    }
+    function deviceMember(orgId) { return (isMember(orgId) && role(orgId) == 'device') || captureMember(orgId); }
     function role(orgId) { return get(memberDoc(orgId)).data.role; }
     function isWalletReviewer(orgId) { return walletInbox() && walletMember(orgId, walletScope()); }
     function isReviewer(orgId) { return (isMember(orgId) && role(orgId) in ['owner', 'reviewer']) || isWalletReviewer(orgId); }
     function isOwner(orgId) { return isMember(orgId) && role(orgId) == 'owner'; }
-    function canSubmit(orgId) { return isMember(orgId) && role(orgId) in ['owner', 'reviewer', 'staff', 'device']; }
+    function canSubmit(orgId) { return (isMember(orgId) && role(orgId) in ['owner', 'reviewer', 'staff', 'device']) || captureMember(orgId); }
     function canReadItems(orgId) { return (isMember(orgId) && role(orgId) in ['owner', 'reviewer', 'staff']) || isWalletReviewer(orgId); }
     function connectOn(orgId) { return get(path(base(orgId))).data.flags.connect == true; }
     function nullOrStr(v) { return v == null || (v is string && v.size() <= 64); }
     function ledgerWord(s) { return s in ['Pending Review', 'Conflict', 'Reviewed', 'Matched', 'Rejected']; }
 
     match /orgs/{orgId} {
-      allow read: if isMember(orgId) || isWalletReviewer(orgId);
+      allow read: if isMember(orgId) || isWalletReviewer(orgId) || captureMember(orgId);
       allow write: if false; // org config changes through the seed script / console only
 
       // Membership. Written by the seed (owner), or by a phone that redeems a pairing code (below).
@@ -63,14 +68,14 @@ service cloud.firestore {
       // device can redeem it, once (the document id is the SHA-256 of the code, never the code itself).
       match /pairings/{pid} {
         allow read: if isReviewer(orgId);
-        allow create: if isReviewer(orgId) && !walletInbox() && connectOn(orgId) && pid.matches('^[0-9a-f]{64}$')
+        allow create: if isReviewer(orgId) && !walletInbox() && !isWalletCapture() && connectOn(orgId) && pid.matches('^[0-9a-f]{64}$')
           && request.resource.data.keys().hasOnly(['createdBy', 'createdAt', 'expiresAt', 'usedBy'])
           && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time
           && request.resource.data.usedBy == null
           && request.resource.data.expiresAt > request.time
           && request.resource.data.expiresAt <= request.time + duration.value(10, 'm');
         // redeem: unused and unexpired becomes used by the caller; nothing else may change
-        allow update: if signedIn() && !walletInbox() && connectOn(orgId)
+        allow update: if signedIn() && !walletInbox() && !isWalletCapture() && connectOn(orgId)
           && resource.data.usedBy == null && resource.data.expiresAt > request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy'])
           && request.resource.data.usedBy == request.auth.uid
@@ -90,7 +95,7 @@ service cloud.firestore {
         // A paired device may fetch its own record and nothing else: the confirm on the phone has to read the
         // current version before it writes, and it must not be able to look at another phone's records.
         allow get: if (canReadItems(orgId)
-            || (isMember(orgId) && role(orgId) == 'device' && resource.data.deviceUid == request.auth.uid))
+            || (deviceMember(orgId) && resource.data.deviceUid == request.auth.uid))
           && resource.data.expiresAt > request.time;
         // Listing: Firestore cannot prove a client-side time filter against request.time, so the rules cannot
         // drop expired rows from a LIST. The app always lists with expiresAt > now; the personal block (a
@@ -249,7 +254,7 @@ service cloud.firestore {
         // status Reviewed, version + 1, one decision authored by this device, and its audit entry.
         // No reject, no conflict resolution, no erase, no second confirm (version is already +1), and nothing
         // on a record another device submitted.
-        allow update: if isMember(orgId) && role(orgId) == 'device' && connectOn(orgId)
+        allow update: if deviceMember(orgId) && connectOn(orgId)
           && resource.data.expiresAt > request.time
           && resource.data.deviceUid == request.auth.uid
           && resource.data.status == 'Pending Review'
@@ -300,7 +305,7 @@ service cloud.firestore {
           return r.expiresAt == it.expiresAt && r.hasPrivate == it.hasPrivate
             && !exists(path(base(orgId) + '/items/' + itemId));
         }
-        allow read: if isMember(orgId);
+        allow read: if isMember(orgId) || captureMember(orgId);
         allow create: if canSubmit(orgId)
           && request.resource.data.keys().hasOnly(['expiresAt', 'hasPrivate', 'refKey'])
           && expiryOk(orgId, itemId, request.resource.data);
@@ -311,7 +316,7 @@ service cloud.firestore {
       // Strong duplicate keys: one document per (reference hash, kind). Create-only, so a second record with
       // the same reference cannot claim the key and has to go in as a Conflict.
       match /refs/{key} {
-        allow read: if isMember(orgId);
+        allow read: if isMember(orgId) || captureMember(orgId);
         function refOk(orgId, key, r) {
           let it = getAfter(path(base(orgId) + '/items/' + r.itemId)).data;
           return r.keys().hasOnly(['itemId', 'expiresAt'])
@@ -325,7 +330,7 @@ service cloud.firestore {
 
       // Counterparties a person has reviewed. Written only with a review decision on a record that has that hash.
       match /knownNumbers/{hash} {
-        allow read: if isMember(orgId);
+        allow read: if isMember(orgId) || captureMember(orgId);
         function knownOk(orgId, hash, r) {
           let it = getAfter(path(base(orgId) + '/items/' + r.itemId)).data;
           return r.keys().hasOnly(['addedAt', 'by', 'itemId'])
@@ -340,7 +345,7 @@ service cloud.firestore {
 
       // Daily auto-save counters. Moved only together with an auto-saved record, by exactly that record's amount.
       match /usage/{day} {
-        allow read: if isMember(orgId);
+        allow read: if isMember(orgId) || captureMember(orgId);
         allow create, update: if canSubmit(orgId)
           && request.resource.data.keys().hasOnly(['count', 'amountMinor', 'lastItemId'])
           && request.resource.data.count is int && request.resource.data.amountMinor is int
@@ -350,7 +355,7 @@ service cloud.firestore {
       }
 
       match /settings/{doc} {
-        allow read: if isMember(orgId);
+        allow read: if isMember(orgId) || captureMember(orgId);
         // Turning auto-save on: owner only, the exact policy version, their own uid and the server time.
         allow create, update: if doc == 'autosave' && connectOn(orgId)
           && (

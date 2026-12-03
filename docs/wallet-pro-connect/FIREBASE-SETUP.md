@@ -85,5 +85,11 @@ For each enabled ledger, the Connect project's server-managed
 `orgId`, existing reviewer's `connectUid`, and `role` set to `owner` or `reviewer`.
 Firestore rechecks this mapping and the shop membership on each protected request. Set
 `revoked` to `true` on the mapping to remove access. This enables inbox review from the wallet
-page on desktop and mobile. The Android background notification sender still uses its existing
-device credentials.
+page on desktop and mobile. The production Pages and APK workflows take the same HTTPS origin from the repository variable
+`WALLET_CAPTURE_API_ORIGIN`. For a local Android build, set the environment variable of that name.
+The capture setup screen opens a one-time authorization request in the wallet on the phone.
+Only the originating app can redeem the approval. Its background session can submit captures
+and read its own item summaries, and Firestore rechecks the enabled ledger and membership.
+Set Firestore's TTL policy on `walletCaptureGrants.expiresAt` for cleanup. Expiry is also enforced
+during redemption. When migrating a phone, send any unsent records before changing the capture
+session because queued records are kept under the binding that captured them.

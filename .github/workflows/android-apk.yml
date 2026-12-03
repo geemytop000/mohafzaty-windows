@@ -81,6 +81,7 @@ jobs:
       - name: Build signed APK and AAB
         working-directory: android
         env:
+          WALLET_CAPTURE_API_ORIGIN: ${{ vars.WALLET_CAPTURE_API_ORIGIN }}
           ANDROID_VERSION_CODE: ${{ github.run_number }}
           ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mohafzaty-release.jks

@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=compact-tour-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=pointer-tour-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -4404,13 +4404,25 @@ const WALLET_TOUR_ANCHORS = {
 let walletTourAnchor = '';
 function paintWalletTourTarget(scroll = false) {
   const app = $('app');
-  const target = walletTourAnchor ? app.querySelector(walletTourAnchor) : null;
-  const old = app.querySelector('.wallet-tour-highlight');
-  if (old && old !== target) old.classList?.remove('wallet-tour-highlight');
+  const open = walletTourDialog?.open;
+  const target = open && walletTourAnchor ? app.querySelector(walletTourAnchor) : null;
+  const marker = 'wallet-tour-pointer-target';
+  const old = app.querySelector('.' + marker);
+  if (old && old !== target) old.classList?.remove(marker);
   app.classList?.toggle('wallet-tour-active', Boolean(target));
   if (!target) return;
-  target.classList?.add('wallet-tour-highlight');
+  target.classList?.add(marker);
   if (scroll) target.scrollIntoView?.({block:'start', inline:'nearest', behavior:'instant'});
+}
+function layoutWalletTour(scroll = true) {
+  const app = $('app');
+  const dialog = walletTourDialog;
+  // When the card moves up, leave room for both the pointer and its target.
+  const upper = dialog?.open && dialog.dataset?.dock === 'top';
+  const bounds = upper ? dialog.getBoundingClientRect?.() : null;
+  if (bounds) app.style?.setProperty('--wallet-tour-top-reserve', Math.ceil(bounds.bottom) + 'px');
+  else app.style?.removeProperty('--wallet-tour-top-reserve');
+  paintWalletTourTarget(scroll);
 }
 let walletRegistration = null;
 let walletTourUid = '';
@@ -4419,7 +4431,8 @@ function dismissWalletTour(dialog = walletTourDialog) {
   if (!dialog || walletTourDialog !== dialog) return;
   walletTourDialog = null;
   walletTourAnchor = '';
-  paintWalletTourTarget();
+  dialog.disconnectTourSize?.();
+  layoutWalletTour(false);
   if (dialog.open) dialog.close();
   dialog.remove();
 }
@@ -4457,10 +4470,18 @@ function startWalletTour() {
     '<p class="wallet-intro-note" hidden></p><div class="wallet-intro-details" id="wallet-intro-details" hidden><p class="wallet-intro-full"></p>' +
     '<p class="wallet-intro-tip" hidden></p><p class="wallet-intro-pilot" hidden></p></div></div>' +
     '<div class="wallet-intro-actions"><button type="button" data-intro="skip">تخطي</button>' +
-    '<button type="button" data-intro="back">السابق</button>' +
+    '<button type="button" data-intro="move">↑ انقل لفوق</button><button type="button" data-intro="back">السابق</button>' +
     '<button type="button" data-intro="next">التالي</button></div>';
   document.body.append(dialog);
   walletTourDialog = dialog;
+  dialog.dataset.dock = 'bottom';
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => {
+      if (walletTourDialog === dialog && dialog.open && dialog.dataset.dock === 'top') layoutWalletTour();
+    });
+    observer.observe(dialog);
+    dialog.disconnectTourSize = () => observer.disconnect();
+  }
   let step = 0;
   let settingsDenied = false;
   const get = selector => dialog.querySelector(selector);
@@ -4472,6 +4493,13 @@ function startWalletTour() {
     more.textContent = open ? 'إخفاء التفاصيل' : 'تفاصيل';
   };
   more.onclick = () => setDetails(details.hidden);
+  const move = get('[data-intro="move"]');
+  move.onclick = () => {
+    const top = dialog.dataset.dock !== 'top';
+    dialog.dataset.dock = top ? 'top' : 'bottom';
+    move.textContent = top ? '↓ انقل لتحت' : '↑ انقل لفوق';
+    layoutWalletTour();
+  };
   const focusTab = () => $('app').querySelector('.wallet-nav [aria-current="page"]')?.focus({preventScroll:true});
   const finish = (status, openReception) => {
     if (uid && (walletTourUid === uid || lsGet(walletTourKey(uid)) === 'pending')) {
@@ -4488,6 +4516,7 @@ function startWalletTour() {
       if (state.tab !== 'set' && !settingsDenied) {
         // The password prompt must not sit behind the tour's modal dialog.
         if (dialog.open) dialog.close();
+        layoutWalletTour(false);
         try { settingsDenied = !(await goTab(tab, () => walletTourDialog === dialog)); }
         catch (e) { settingsDenied = true; }
         if (walletTourDialog !== dialog) return;
@@ -4525,7 +4554,7 @@ function startWalletTour() {
     next.textContent = last ? 'إنهاء' : 'التالي';
     next.setAttribute('aria-label', last ? 'إنهاء وفتح الاستقبال' : 'التالي');
     if (!dialog.open) dialog.showModal();
-    paintWalletTourTarget(true);
+    layoutWalletTour();
     get('h2').focus({preventScroll:true});
   };
   next.onclick = () => {

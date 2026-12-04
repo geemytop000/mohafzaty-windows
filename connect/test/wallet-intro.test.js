@@ -18,14 +18,14 @@ function setup() {
     return nodes.get(key);
   };
   const dialog={
-    open:false, classList:{toggle(){}}, setAttribute(){}, querySelector:get, addEventListener(type,fn){events[type]=fn;},
+    open:false, dataset:{}, classList:{toggle(){}}, setAttribute(){}, querySelector:get, addEventListener(type,fn){events[type]=fn;},
     showModal(){this.open=true;}, close(){this.open=false;}, remove(){}
   };
   const c=vm.createContext({
     document:{createElement:()=>dialog,body:{append(){}}},
     HTMLDialogElement:class { showModal(){} },
-    $:id=>id==='app'?{querySelector:key=>key==='.wallet-tour-highlight'
-      ? [...nodes.values()].find(node=>node.classList.has('wallet-tour-highlight')) : get(key),querySelectorAll:()=>groups}:null,
+    $:id=>id==='app'?{querySelector:key=>key==='.wallet-tour-pointer-target'
+      ? [...nodes.values()].find(node=>node.classList.has('wallet-tour-pointer-target')) : get(key),querySelectorAll:()=>groups}:null,
     captureApprovalReady:true,getCurrentUser:()=>({role:win.role||'owner'}),
     goTab:async (id,stillWanted)=>{
       tabs.push(id);
@@ -65,9 +65,17 @@ test('new account moves through the actual sections, can go back and ends on rec
   assert.equal(get('[data-intro="back"]').hidden,true);
   assert.equal(get('.wallet-intro-details').hidden,true);
   assert.match(get('#wallet-intro-brief').textContent,/السحب والإيداع/);
-  assert.ok(get('.connect-overview > h2').classList.has('wallet-tour-highlight'));
+  assert.ok(get('.connect-overview > h2').classList.has('wallet-tour-pointer-target'));
   get('.wallet-intro-more').onclick();
   assert.equal(get('.wallet-intro-details').hidden,false);
+  const move=get('[data-intro="move"]');
+  move.onclick();
+  assert.equal(dialog.dataset.dock,'top');
+  assert.match(move.textContent,/انقل لتحت/);
+  assert.equal(get('.wallet-intro-count').textContent,'1 / 12');
+  assert.equal(get('.wallet-intro-details').hidden,false);
+  move.onclick();
+  assert.equal(dialog.dataset.dock,'bottom');
   const next=get('[data-intro="next"]'), back=get('[data-intro="back"]');
   await next.onclick();
   assert.match(get('h2').textContent,/لِ?دفتر الكمبيوتر/);
@@ -79,14 +87,14 @@ test('new account moves through the actual sections, can go back and ends on rec
     assert.equal(group.open,true);
     const selector='.wallet-settings [data-settings-group="' + group.dataset.settingsGroup + '"] > summary';
     assert.equal(win.scrolled,selector);
-    assert.ok(get(selector).classList.has('wallet-tour-highlight'));
+    assert.ok(get(selector).classList.has('wallet-tour-pointer-target'));
     assert.equal(groups.filter(g=>g.open).length,1);
     await next.onclick();
   }
   assert.deepEqual(tabs,['connect','connect','connect','connect','home','wallets','ops','cust','rep','set','connect']);
   assert.equal(dialog.open,false);
   assert.equal(storage.get('wl:intro-v1:fresh'),'complete');
-  assert.ok(!get('.wallet-settings [data-settings-group="audit"] > summary').classList.has('wallet-tour-highlight'));
+  assert.ok(!get('.wallet-settings [data-settings-group="audit"] > summary').classList.has('wallet-tour-pointer-target'));
   c.maybeStartWalletTour();
   assert.equal(dialog.open,false);
 });

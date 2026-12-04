@@ -104,6 +104,33 @@ public final class ConnectClient {
         return true;
     }
 
+    private static long contactTick = -1;
+    private static String contactBinding = "";
+
+    /** A scoped health signal only. A failed status write never stops or repeats a receipt upload. */
+    private static synchronized void reportCaptureContact(Context c) {
+        if (!"com.mohafzatypro.app".equals(c.getPackageName())
+                || !"paired".equals(CaptureState.pairState(c))) return;
+        final String binding = CaptureState.binding(c);
+        final String org = CaptureState.orgId(c);
+        if (binding.isEmpty() || org == null || !org.matches("[A-Za-z0-9_-]{1,128}")) return;
+        final long tick = android.os.SystemClock.elapsedRealtime();
+        if (binding.equals(contactBinding) && contactTick >= 0 && tick - contactTick < 5 * 60000L) return;
+        contactTick = tick;
+        contactBinding = binding;
+        try {
+            if (!signIn(c) || !binding.equals(CaptureState.binding(c))) return;
+            String name = docName(c, "orgs/" + org + "/captureHealth/latest");
+            // Idempotent upsert; the Rules require a server timestamp and this device's own UID.
+            JSONObject write = new JSONObject()
+                    .put("update", new JSONObject().put("name", name).put("fields",
+                        fields(new JSONObject().put("deviceUid", idUid))))
+                    .put("updateTransforms", new JSONArray().put(new JSONObject()
+                        .put("fieldPath", "at").put("setToServerValue", "REQUEST_TIME")));
+            commit(c, java.util.Collections.singletonList(write));
+        } catch (Exception ignored) { }
+    }
+
     // ---------- Firestore values ----------
 
     private static final JSONObject SERVER_TIME_MARK = new JSONObject();
@@ -311,6 +338,7 @@ public final class ConnectClient {
             boolean stub = entry.optBoolean("stub");
             JSONObject first = send(c, org, entry, !stub, System.currentTimeMillis());
             int code = first.optInt("status");
+            JSONObject committed = first;
             if ((code == 403 || code == 409) && alreadyStored(c, org, entry.optString("key"))) code = 200;
             if (code == 403 || code == 409) {
                 // Confirm that the current member can read the shop before attempting a review-only retry.
@@ -328,7 +356,8 @@ public final class ConnectClient {
                     long serverTime = shop.optLong("_serverTimeMs");
                     if (serverTime <= 0) serverTime = System.currentTimeMillis();
                     // Use server time for retention only. The original transaction and capture times stay intact.
-                    code = send(c, org, entry, false, serverTime).optInt("status");
+                    committed = send(c, org, entry, false, serverTime);
+                    code = committed.optInt("status");
                     if ((code == 403 || code == 409) && alreadyStored(c, org, entry.optString("key"))) code = 200;
                 } else if (shop.optInt("_status") == 403 || shop.optInt("_status") == 404) {
                     lastReason = "membership_unavailable";
@@ -339,6 +368,13 @@ public final class ConnectClient {
                 // A conflict alone does not prove this exact record exists.
                 PendingStore.remove(c, entry.optString("id"));
                 CaptureState.bump(c, "submitted");
+                JSONObject summary = entry.optJSONObject("summary");
+                if (binding.equals(CaptureState.binding(c))
+                        && CaptureArrival.qualifies(committed.optInt("status"), committed.optString("itemStatus"),
+                            stub, summary == null ? "" : summary.optString("kind"),
+                            summary == null ? "" : summary.optString("direction"))) {
+                    CaptureNotice.arrived(c);
+                }
                 lastReason = "";
                 return 200;
             }
@@ -596,6 +632,7 @@ public final class ConnectClient {
                 }
                 purgeExpired(app);
                 refreshPairState(app);
+                reportCaptureContact(app);
             } catch (Throwable t) {
                 reason = reason.isEmpty() ? "network" : reason;
             } finally {

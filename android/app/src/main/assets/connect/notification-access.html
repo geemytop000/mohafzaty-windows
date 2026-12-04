@@ -8,91 +8,109 @@
 <link rel="stylesheet" href="notification-access.css">
 </head>
 <body>
-<div class="top"><div class="brand"><span class="logo">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>الاستقبال التلقائي للرسائل</small></div></div><span class="chip" id="device">معاينة بدون جهاز</span></div>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 7V5.8A1.8 1.8 0 0 0 16.2 4L5.7 7A2.3 2.3 0 0 0 4 9.2v8.3A2.5 2.5 0 0 0 6.5 20h11A2.5 2.5 0 0 0 20 17.5V9.7A2.7 2.7 0 0 0 17.3 7H6"/><path d="M20 11h-4.5a2.5 2.5 0 0 0 0 5H20m-4.5-2.5h.1"/></svg></span><div class="brandtext"><strong>محفظتي برو</strong><small>إعدادات الموبايل</small></div></div>
+  <span class="chip" id="device" hidden></span>
+</header>
 <main>
-  <section class="card" aria-labelledby="receptiontitle">
-    <h1 id="receptiontitle">الاستقبال التلقائي على التليفون ده</h1>
-    <p class="muted">قراءة إشعارات التحويلات غير تنبيهات محفظتي برو. الأول للاستقبال، والتاني لتنبيهك بحالة التشغيل أو تأخر المزامنة.</p>
-    <div class="kv" id="device-summary" aria-live="polite"></div>
-    <div class="actions">
-      <button class="btn primary" id="grant" type="button">افتح إعدادات الوصول للإشعارات</button>
-      <button class="btn ghost" id="notifperm" type="button">إدارة تنبيهات التطبيق</button>
-      <button class="btn ghost" id="sync" type="button">مزامنة الآن</button>
+  <section class="reception-hero" aria-labelledby="receptiontitle">
+    <div class="hero-intro">
+      <span class="hero-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.3"/><path d="M10 17.8h4m-3.5-7.3 1.1 1.1 2.4-2.4"/></svg></span>
+      <h1 id="receptiontitle">الاستقبال التلقائي</h1>
     </div>
-    <p class="hint" id="notifhint"></p>
-    <p class="hint" id="syncline"></p>
+    <div id="hero-state" class="hero-state" aria-live="polite">
+      <strong id="hero-status">جارِ التحقق من حالة الاستقبال…</strong>
+      <p id="hero-next"></p>
+    </div>
+    <div class="actions hero-actions">
+      <button class="btn primary" id="hero-action" type="button" hidden></button>
+      <button class="btn ghost" id="paircancel" type="button" hidden>إلغاء طلب الربط</button>
+      <button class="btn ghost" id="openreview" type="button">فتح صندوق الوارد</button>
+    </div>
+    <p class="hint" id="pairmsg" role="status" hidden></p>
   </section>
-  <div class="card" id="reviewcard">
-    <h2>المراجعة على الويب</h2>
-    <p class="muted">كل تحويل بيتقري على التليفون بيروح لصندوق الوارد على الويب على طول: الواضح بيتسجل مؤكد تلقائيًا لو إعداد المحل بيسمح، والمشكوك فيه بيستنى مراجعتك هناك. مفيش شاشة مراجعة على التليفون، ومفيش إشعار لكل تحويل.</p>
-    <div class="kv" id="reviewstate"></div>
-    <div class="actions"><button class="btn primary" id="openreview">افتح صندوق الوارد</button></div>
-  </div>
-  <div class="card" id="paircard">
-    <h2>ربط التليفون بالمحل</h2>
-    <p class="muted" id="pairtext">الطريقة: على كمبيوتر المحل افتح صفحة محفظتي برو على الويب واضغط «اعرض كود ربط»، وبعدين دوس «اسكن كود الربط» هنا ووجّه الكاميرا على الكود. الكود بيشتغل مرة واحدة وبيخلص بعد ١٠ دقايق. التليفون بيعمل لنفسه حساب مخفي، ومفيش باسورد بتكتبه ولا بتشوفه.</p>
-    <div class="kv" id="pairstate"></div>
-    <div class="actions"><button class="btn primary" id="pairscan">اسكن كود الربط</button><button class="btn ghost" id="paircancel" type="button" hidden>إلغاء طلب الربط</button><button class="btn ghost" id="pairforget">إلغاء الربط على التليفون</button><button class="btn ghost" id="openapp">افتح صندوق الوارد</button></div>
-    <p class="hint" id="pairmsg"></p>
-    <details><summary>ربط يدوي من غير كاميرا</summary>
-      <p class="muted">لو الكاميرا مش متاحة: على شاشة المحل افتح «مش قادر تمسح؟» تحت الكود، واكتب اللي يظهر لك هنا.</p>
-      <label>رقم المتجر<input id="org" dir="ltr" placeholder="demo" autocomplete="off"></label>
-      <label>كود الربط<input id="code" dir="ltr" placeholder="32 حرف" autocomplete="off"></label>
-      <details><summary>ربط يدوي بحساب جهاز</summary>
-        <label>إيميل الجهاز<input id="devemail" dir="ltr" autocomplete="off"></label>
-        <label>باسورد الجهاز<input id="devpass" dir="ltr" type="password" autocomplete="off"></label>
-      </details>
-      <div class="actions"><button class="btn primary" id="save">اربط التليفون يدويًا</button></div>
-      <p class="hint" id="cfgstate"></p>
-    </details>
-  </div>
-  <div class="card">
-    <h1>من غير مشاركة ومن غير ضغطة</h1>
-    <p class="muted">لما تشغّل الاستقبال التلقائي، رسائل المحافظ اللي بتوصل على التليفون بتتقري أول ما توصل، وتظهر في صندوق الوارد على طول. مش محتاج تعمل مشاركة لكل رسالة.</p>
-    <div class="grid">
-      <div class="pane"><h3>اللي بنقراه</h3><ul><li>رسائل SMS من المرسلين الموثوقين للمحافظ والبنوك فقط، بعد التحقق من المرسل</li><li>إشعارات الرسائل من تطبيقات الرسائل والمحافظ المصرح لها فقط</li><li>اسم المرسل ونص الإشعار، في الذاكرة، لحظة القراءة</li><li>الحقول المالية فقط بعد القراءة</li></ul></div>
-      <div class="pane no"><h3>اللي مش بنحفظه ولا بنسجله</h3><ul><li>نص الرسالة، ولا نسخة منه على التليفون أو على السيرفر</li><li>أي سجل فيه نص رسالة</li><li>رسائل الأكواد والأرقام السرية: بتترفض قبل القراءة</li><li>أي إرسال لطرف تالت أو تحليلات</li></ul></div>
-    </div>
-    <p class="note">القراءة على التليفون نفسه بمحرك القراءة نفسه اللي الاختبارات بتغطيه، وصفحة القراءة مقطوعة عن الشبكة تمامًا.</p>
-    <p class="hint">اختار «محفظتي برو» من قائمة التطبيقات في شاشة أندرويد، وشغّل الوصول. تقدر تقفله من نفس الشاشة في أي وقت.</p>
-  </div>
 
-  <div class="card">
-    <h2>استقبال الرسائل القصيرة: الطريق الأدق</h2>
-    <p class="muted">إذن الرسائل بيخلينا نتأكد إن الرسالة جاية من المرسل الرسمي للمحفظة أو البنك قبل أي قراءة. مش بنقرا رسائلك الشخصية: أي رسالة مش من مرسل موثوق بتتجاهل فورًا، من غير ما تتقري ولا تتحفظ. ولو الإذن مش مفعّل، الاستقبال بيكمل بالإشعارات لو شغالة.</p>
-    <p class="note">المرسلين الموثوقين حاليًا: فودافون كاش، e& money، أورنج كاش، WE Pay، إنستاباي.</p>
-    <div id="simsetup" hidden>
-      <p>اقتراح الخط من الشريحة اختياري. عند توفر رقم الشريحة التي استقبلت الرسالة، يستخدم التطبيق آخر ٤ أرقام للمراجعة فقط.</p>
-      <button class="btn" id="simgrant" type="button">السماح باقتراح خط الشريحة</button>
-      <span id="simstatus" role="status"></span>
+  <!-- PILOT_SAMPLE -->
+
+  <section class="card" aria-labelledby="status-title">
+    <div class="section-head"><h2 id="status-title">حالة الموبايل</h2><button class="btn ghost compact" id="sync" type="button">مزامنة الآن</button></div>
+    <div class="kv" id="device-summary"></div>
+    <p class="hint" id="syncline" role="status" hidden></p>
+  </section>
+
+  <section class="card" id="permissions" aria-labelledby="permissions-title">
+    <h2 id="permissions-title">الإشعارات على الموبايل</h2>
+    <div class="setting-row" id="notification-reader">
+      <div><h3>قراءة إشعارات التحويلات</h3><p class="muted">عشان ترسل بيانات التحويلات المدعومة للوارد.</p></div>
+      <button class="btn ghost compact" id="grant" type="button">إعدادات القراءة</button>
     </div>
-    <div id="capturehealth" role="status" hidden></div>
-    <button class="btn" id="batterysettings" type="button" hidden>افتح إعدادات البطارية</button>
-    <div class="actions"><button class="btn primary" id="smsgrant">فعّل إذن الرسائل القصيرة</button></div>
-    <p class="hint">أندرويد نفسه هو اللي بيعرض طلب الإذن، وتقدر تسحبه في أي وقت من إعدادات التطبيق.</p>
-  </div>
+    <div class="setting-row">
+      <div><h3>تنبيهات محفظتي برو</h3><p class="muted" id="notifhint"></p></div>
+      <button class="btn ghost compact" id="notifperm" type="button">إدارة التنبيهات</button>
+    </div>
+    <details id="extra-permissions" class="subdetails">
+      <summary>الرسائل القصيرة والبطارية</summary>
+      <p class="muted">إذن اختياري للرسائل من جهات مدعومة زي فودافون كاش، أورنج كاش، إي آند موني، وي باي وإنستاباي. التطبيق بيتجاهل الرسائل الشخصية والمرسلين خارج القائمة.</p>
+      <button class="btn ghost" id="smsgrant" type="button">إذن الرسائل القصيرة</button>
+      <div id="simsetup" class="status-extra" hidden>
+        <p class="muted">لو رقم الشريحة متاح، التطبيق يستخدم آخر ٤ أرقام عشان يقترح الخط للمراجعة.</p>
+        <button class="btn ghost" id="simgrant" type="button">السماح باقتراح الخط</button>
+        <span id="simstatus" class="hint" role="status"></span>
+      </div>
+      <div id="capturehealth" class="note status-extra" hidden></div>
+      <button class="btn ghost status-extra" id="batterysettings" type="button" hidden>إعدادات البطارية</button>
+    </details>
+  </section>
+
+  <details class="card disclosure" id="paircard">
+    <summary>إعدادات ربط الموبايل</summary>
+    <p class="muted" id="pairtext">افتح «الاستقبال التلقائي» على الكمبيوتر واعرض كود الربط، ثم امسحه من الموبايل.</p>
+    <div class="kv" id="pairstate"></div>
+    <div class="actions">
+      <button class="btn ghost" id="pairscan" type="button">مسح كود الربط</button>
+      <button class="btn danger" id="pairforget" type="button" hidden>فصل الموبايل</button>
+    </div>
+    <div id="unpair-confirm" class="note status-extra" hidden>
+      <p>لو فصلت الموبايل، هتحتاج تربطه تاني قبل إرسال عمليات جديدة.</p>
+      <div class="actions">
+        <button class="btn danger" id="unpair-confirm-yes" type="button">تأكيد الفصل</button>
+        <button class="btn ghost" id="unpair-confirm-no" type="button">إلغاء</button>
+      </div>
+    </div>
+    <details id="pairmanual" class="subdetails">
+      <summary>الربط اليدوي</summary>
+      <p class="muted">اكتب معرّف المحل وكود الربط الظاهرين على الكمبيوتر.</p>
+      <label>معرّف المحل<input id="org" dir="ltr" autocomplete="off"></label>
+      <label>كود الربط<input id="code" dir="ltr" autocomplete="off"></label>
+      <details class="subdetails"><summary>الربط بحساب جهاز موجود</summary>
+        <label>بريد الجهاز<input id="devemail" dir="ltr" autocomplete="off"></label>
+        <label>كلمة سر الجهاز<input id="devpass" dir="ltr" type="password" autocomplete="off"></label>
+      </details>
+      <div class="actions"><button class="btn primary" id="save" type="button">اربط الموبايل</button></div>
+      <p class="hint" id="cfgstate" role="status"></p>
+    </details>
+  </details>
+
+  <details class="card disclosure">
+    <summary>المزامنة واختبار الاستقبال</summary>
+    <p class="muted">حالة المعاملات على الموبايل. افتح صندوق الوارد على نفس الدفتر لمراجعة اللي وصل.</p>
+    <div class="kv" id="reviewstate"></div>
+    <div class="kv status-extra" id="status"></div>
+    <div class="actions"><button class="btn ghost" id="selftest" type="button">اختبار القراءة بعينة</button></div>
+  </details>
+
+  <details class="card disclosure" id="capture-privacy">
+    <summary>الخصوصية وحدود الاستقبال</summary>
+    <ul class="limits">
+      <li>التطبيق بيقرأ الرسائل والإشعارات المدعومة على الموبايل. التطبيق ما بيحفظش نص الرسالة الكامل ولا بيبعته للدفتر؛ اللي بيتبعت هو بيانات العملية.</li>
+      <li>رسائل أكواد التحقق وكلمات السر بتتستبعد قبل تحليل العملية. الرسائل القديمة قبل التفعيل مش بتتجاب.</li>
+      <li>تقدر توقف إذن القراءة من إعدادات أندرويد في أي وقت.</li>
+      <li>اسم المرسل في الإشعار مش إثبات إن الفلوس وصلت. اتأكد من تطبيق المحفظة أو البنك قبل تأكيد العملية أو تسليم مبلغ.</li>
+    </ul>
+  </details>
 
   <div class="card" id="updcard"></div>
-
-  <div class="card">
-    <h2>تفاصيل تشخيص الاستقبال</h2>
-    <div class="kv" id="status"><div class="row"><span>جارٍ القراءة…</span><b>—</b></div></div>
-    <div class="actions"><button class="btn ghost" id="selftest">جرّب القارئ</button></div>
-  </div>
-
-  <div class="card">
-    <h2>الحدود اللي لازم تعرفها</h2>
-    <ul class="limits">
-      <li>لو قفلت الوصول، أو أوقفت التطبيق من إعدادات أندرويد، الاستقبال بيقف لحد ما تفتح التطبيق تاني. الشاشة دي بتوريك آخر استقبال ووقت الانقطاع.</li>
-      <li>بعض أجهزة أندرويد (MIUI وEMUI وColorOS وأمثالها) بتوقف تطبيقات في الخلفية. استثني التطبيق من توفير البطارية لو الاستقبال اتأخر.</li>
-      <li>الرسائل اللي وصلت قبل التشغيل مش بتتقري. بنبدأ من لحظة التشغيل.</li>
-      <li>التحقق من المرسل فلتر أولي مش دليل نهائي: اسم المرسل ممكن ينتحل من ناحية الشبكة، عشان كده كل سجل بيعدي على نفس البوابات مهما كان مصدره.</li>
-      <li>الاستقبال التلقائي مش بيمنع النصب بنفسه: كل سجل بيعدي على نفس البوابات، وإعداد الحفظ التلقائي هو اللي بيقرر لو هيتحفظ ولا هيستنى مراجعتك.</li>
-    </ul>
-  </div>
-
 </main>
-<p class="foot">النص الكامل للرسالة لا يُحفظ ولا يُرسل ولا يظهر في هذه الشاشة.</p>
 <script src="update.js"></script>
 <script src="notification-access.js"></script>
 </body>

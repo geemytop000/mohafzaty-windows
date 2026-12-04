@@ -171,7 +171,16 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
     });
     if (freshSample) {
       edit(path.join(android,'app/src/main/assets/connect/notification-access.html'),s=>
-        one(s,'<main>',`<main><style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. لو خط الاختبار مش موجود، ضيف خط ينتهي بـ 2222. العينة الجديدة لها مرجع جديد، وإعادة آخر عينة تستخدم نفس المرجع لاختبار منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة جديدة</button> <button class="btn ghost" id="pilotRepeat">إعادة آخر عينة</button> <button class="btn ghost" onclick="document.getElementById('sync').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>`));
+        one(s,'<!-- PILOT_SAMPLE -->',`<style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style>
+<section class="card reception-sample" id="pilot-sample-section" hidden>
+  <h2>جرّب بعينة</h2>
+  <p class="muted">استخدم خط التجربة اللي آخره ٢٢٢٢.</p>
+  <div class="actions">
+    <button type="button" class="btn primary" id="pilotSample">إرسال عينة جديدة</button>
+    <button type="button" class="btn ghost" id="pilotRepeat" title="نفس رقم العملية لاختبار منع التكرار">إعادة آخر عينة</button>
+  </div>
+  <p id="pilotSampleStatus" class="hint" role="status"></p>
+</section>`));
       edit(path.join(android,'app/src/main/assets/connect/notification-access.js'),s=>one(s,"  el('sync').onclick = function ()",`  function pilotSend(repeat) {
     const primary = el('pilotSample'), retry = el('pilotRepeat');
     primary.disabled = retry.disabled = true;
@@ -179,9 +188,9 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
       const ref = bridge && bridge.sendPilotSample(repeat);
       el('pilotSampleStatus').textContent = ref
         ? (repeat ? 'بدأت إعادة العينة بنفس المرجع: ' : 'بدأ إرسال عينة جديدة. المرجع: ') + ref
-        : (repeat ? 'مفيش عينة سابقة قابلة للإعادة. اتأكد من الربط وابعت عينة جديدة.' : 'فعّل الالتقاط بحساب الاختبار أولًا.');
+        : (repeat ? 'مفيش عينة سابقة قابلة للإعادة. اتأكد من الربط وابعت عينة جديدة.' : 'اربط الموبايل بحساب التجربة الأول.');
     } catch (ex) {
-      el('pilotSampleStatus').textContent = 'ما بدأش إرسال العينة. افتح إعدادات الاستقبال وحاول تاني.';
+      el('pilotSampleStatus').textContent = 'العينة ما اتبعتتش. جرّب تاني.';
     } finally {
       setTimeout(function () { primary.disabled = retry.disabled = false; load(); }, 1500);
     }
@@ -191,11 +200,17 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
   el('sync').onclick = function ()`));
     } else {
       edit(path.join(android,'app/src/main/assets/connect/notification-access.html'),s=>
-        one(s,'<main>','<main><style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. عيّن خط اختبار ينتهي بـ 2222، واحتفظ بمرجع العينة لتجربة منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة اختبار</button> <button class="btn ghost" onclick="document.getElementById(\'sync\').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>'));
+        one(s,'<!-- PILOT_SAMPLE -->',`<style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style>
+<section class="card reception-sample" id="pilot-sample-section" hidden>
+  <h2>جرّب بعينة</h2>
+  <p class="muted">استخدم خط التجربة اللي آخره ٢٢٢٢.</p>
+  <div class="actions"><button type="button" class="btn primary" id="pilotSample">إرسال عينة اختبار</button></div>
+  <p id="pilotSampleStatus" class="hint" role="status"></p>
+</section>`));
       edit(path.join(android,'app/src/main/assets/connect/notification-access.js'),s=>one(s,"  el('sync').onclick = function ()",`  el('pilotSample').onclick = function () {
       el('pilotSampleStatus').textContent = bridge && bridge.sendPilotSample()
         ? 'بدأت معالجة العينة. راجع حالة المزامنة ثم صندوق الوارد.'
-        : 'فعّل الالتقاط بحساب الاختبار أولًا.';
+        : 'اربط الموبايل بحساب التجربة الأول.';
       setTimeout(load, 2000);
     };
     el('sync').onclick = function ()`));

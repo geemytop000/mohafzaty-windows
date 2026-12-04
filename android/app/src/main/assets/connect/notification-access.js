@@ -8,7 +8,7 @@
   }) : { render: function () {} };
   var el = function (id) { return document.getElementById(id); };
   function when(ms) {
-    if (!ms) return '—';
+    if (!ms) return 'لسه مفيش';
     var d = new Date(ms);
     return '<span dir="ltr">' + d.toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) + '</span>';
   }
@@ -30,48 +30,99 @@
       records: { total: 0, pending: 0 } };
   }
   function render(s) {
-    el('device').textContent = bridge ? 'جهاز حقيقي' : 'معاينة بدون جهاز';
-    var rows = '';
-    rows += row('إذن الرسائل القصيرة', s.smsGranted ? 'ممنوح' : 'غير ممنوح', s.smsGranted ? 'ok' : '');
-    var pathText = s.path === 'sms' ? 'الرسائل القصيرة' : s.path === 'notifications' ? 'الإشعارات' : 'مفيش: الاستقبال واقف';
-    rows += row('مسار الاستقبال', pathText, s.path === 'none' ? 'bad' : 'ok');
-    rows += row('الوصول للإشعارات', s.granted ? 'ممنوح' : 'غير ممنوح', s.granted ? 'ok' : 'bad');
-    rows += row('خدمة الإشعارات', s.connected === true ? 'متصلة' : s.connected === false ? 'مش متصلة' : 'الحالة مش معروفة', s.connected === true ? 'ok' : 'warn');
-    rows += row('مزامنة الخلفية', s.backgroundScheduled === true ? 'مجدولة' : s.backgroundScheduled === false ? 'مش مجدولة' : 'الحالة مش معروفة');
-    rows += row('آخر استقبال', when(s.lastCaptureAt));
-    rows += row('آخر انقطاع', s.disconnectedAt ? when(s.disconnectedAt) : 'مفيش انقطاع مسجل', s.disconnectedAt ? 'warn' : '');
-    rows += row('سجلات استُقبلت', String(s.counts.captured));
-    rows += row('مرفوضة كأكواد أو أرقام سرية', String(s.counts.blocked));
-    rows += row('غير معروفة (مش تحويل)', String(s.counts.unknown));
-    rows += rowWide('آخر سبب رفض', s.lastReject ? '<span dir="ltr">' + esc(s.lastReject) + '</span> · ' + when(s.lastRejectAt) : 'مفيش', s.lastReject ? 'warn' : '');
-    rows += rowWide('اختبار القارئ على التليفون', selfTestText(s.selfTest), s.selfTest ? (s.selfTest.indexOf('ok:') === 0 ? 'ok' : 'bad') : 'warn');
-    rows += row('نسخة WebView', s.webView ? '<span dir="ltr">' + esc(s.webView) + '</span>' : '—');
-    rows += row('مكررة (اتقفلت)', String(s.counts.duplicates));
-    rows += row('في الطابور على التليفون', String(s.pending), s.pending ? 'warn' : '');
-    rows += row('اتبعتت للسيرفر', String(s.counts.submitted), s.counts.submitted ? 'ok' : '');
-    rows += row('فشل الإرسال', String(s.counts.failed), s.counts.failed ? 'bad' : '');
-    rows += row('ربط المتجر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn');
-    el('status').innerHTML = rows;
-    var health = el('capturehealth'), battery = el('batterysettings'), sy = s.sync || {};
-    health.hidden = !bridge;
-    battery.hidden = !bridge || s.batteryExempt !== false;
-    if (bridge) {
-      var summary = !s.smsGranted && !s.granted ? 'فعّل صلاحية الرسائل أو الوصول للإشعارات'
-        : !s.smsGranted && s.connected === false ? 'خدمة استقبال الإشعارات مش متصلة'
-        : sy.reason ? 'في مشكلة في المزامنة'
-        : s.pending ? 'في معاملات مستنية المزامنة'
-        : (s.smsGranted || s.connected === true) && s.lastCaptureAt && sy.lastSuccessAt ? 'في استقبال ومزامنة مسجلين'
-        : 'حالة الاستقبال مش مؤكدة لسه';
-      health.textContent = summary + ' · آخر مزامنة ناجحة: ' + when(sy.lastSuccessAt)
-        + (s.batteryExempt === false ? ' · اسمح للتطبيق يشتغل في الخلفية' : '');
+    el('device').hidden = !!bridge && !s.pilotSynthetic;
+    el('device').textContent = s.pilotSynthetic ? 'نسخة تجربة' : 'معاينة';
+    el('notification-reader').hidden = !!s.pilotSynthetic;
+    el('extra-permissions').hidden = !!s.pilotSynthetic;
+    el('capture-privacy').hidden = !!s.pilotSynthetic;
+    el('pairmanual').hidden = !!s.pilotSynthetic;
+    el('updcard').hidden = !!s.pilotSynthetic;
+    var sampleCard = el('pilot-sample-section');
+    if (sampleCard) sampleCard.hidden = !s.pilotSynthetic || !linked(s);
+    var c = s.counts || {};
+    var rows = rowWide('اختبار القراءة', selfTestText(s.selfTest), s.selfTest ? (s.selfTest.indexOf('ok:') === 0 ? 'ok' : 'bad') : '');
+    if (!s.pilotSynthetic) {
+      var pathText = s.path === 'sms' ? 'الرسائل القصيرة' : s.path === 'notifications' ? 'الإشعارات' : 'متوقف';
+      rows += row('الاستقبال من', pathText, s.path === 'none' ? 'warn' : 'ok');
+      if (s.disconnectedAt) rows += row('آخر انقطاع', when(s.disconnectedAt));
+      rows += row('رسائل غير مدعومة', String(c.unknown || 0));
+      rows += row('رسائل مرفوضة للحماية', String(c.blocked || 0));
     }
+    el('status').innerHTML = rows;
+    el('capturehealth').hidden = !bridge || s.batteryExempt !== false;
+    el('capturehealth').textContent = 'لو الاستقبال بيتأخر (خصوصًا على موبايلات MIUI)، اسمح للتطبيق يشتغل في الخلفية.';
+    el('batterysettings').hidden = !bridge || s.batteryExempt !== false;
     renderDeviceSummary(s);
     renderReview(s);
     renderSync(s);
     renderPair(s);
     updateCard.render(s.update);
-    el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
+    renderHero(s);
+    el('cfgstate').textContent = linked(s) ? 'الموبايل مربوط.' : '';
   }
+  function linked(s) { return s.pairState === 'paired' || (!s.pairState && !!s.configured); }
+  function renderHero(s) {
+    var heading, hint, action = '', caption = '', tone = 'wait', sy = s.sync || {};
+    var paired = linked(s);
+    if (!bridge) {
+      heading = 'معاينة شاشة الاستقبال';
+      hint = 'افتح الشاشة من تطبيق أندرويد عشان تشوف الحالة وتغيّر الإعدادات.';
+    } else if (s.walletPairPending || s.pairBusy) {
+      heading = 'الربط لسه ما اكتملش';
+      hint = s.walletPairPending ? 'وافق من صفحة الدفتر وارجع هنا عشان الربط يكمّل.' : 'استنى لحظات لحد ما الربط يكمّل.';
+    } else if (!paired) {
+      heading = s.pairState === 'revoked' ? 'ربط الموبايل اتلغى' : 'الموبايل مش مربوط';
+      hint = 'اربط الموبايل عشان المعاملات تظهر في صندوق الوارد.';
+      action = 'pairscan';
+      caption = s.walletCaptureEnabled ? 'ربط الموبايل' : 'مسح كود الربط';
+    } else if (s.pilotSynthetic) {
+      heading = 'الموبايل مربوط للتجربة';
+      hint = 'النسخة دي بتستخدم عينات بس، ومش بتقرأ إشعارات حقيقية.';
+      action = s.pending ? 'sync' : 'pilotSample';
+      caption = s.pending ? 'مزامنة الآن' : 'إرسال عينة اختبار';
+      tone = 'ready';
+    } else if (!s.smsGranted && !s.granted) {
+      heading = 'الربط تم، القراءة مش مفعّلة';
+      hint = 'اسمح لمحفظتي برو يقرأ إشعارات التحويلات من إعدادات أندرويد.';
+      action = 'grant';
+      caption = 'تفعيل قراءة الإشعارات';
+    } else if (!s.smsGranted && s.connected !== true) {
+      heading = 'الربط تم، خدمة القراءة مش متصلة';
+      hint = 'راجع إذن قراءة الإشعارات على الموبايل.';
+      action = 'grant';
+      caption = 'إعدادات القراءة';
+    } else if (sy.reason) {
+      heading = 'راجع المزامنة';
+      hint = 'آخر محاولة مزامنة ما اكتملتش. شوف التفاصيل تحت «حالة الموبايل».';
+      action = 'sync';
+      caption = 'إعادة المزامنة';
+      tone = 'problem';
+    } else if (s.pending) {
+      heading = 'في معاملات مستنية المزامنة';
+      hint = 'اتصل بالإنترنت وابعتها للدفتر.';
+      action = 'sync';
+      caption = 'مزامنة الآن';
+    } else {
+      heading = 'الموبايل مربوط والاستقبال مفعّل';
+      hint = 'المعاملات المدعومة بتظهر في صندوق الوارد لما الموبايل يتصل بالنت.';
+      tone = 'ready';
+    }
+    el('hero-state').dataset.tone = tone;
+    setText(el('hero-status'), heading);
+    setText(el('hero-next'), hint);
+    var btn = el('hero-action'), target = action ? el(action) : null;
+    btn.hidden = !target;
+    btn.disabled = !!(target && target.disabled);
+    btn.dataset.target = target ? action : '';
+    if (target) setText(btn, caption);
+    var inbox = el('openreview');
+    inbox.hidden = !bridge || !paired || s.walletPairPending;
+    inbox.className = 'btn ' + (target ? 'ghost' : 'primary');
+  }
+  function setText(node, value) {
+    if (node.textContent !== value) node.textContent = value;
+  }
+
   function renderDeviceSummary(s) {
     var label = !bridge ? 'معاينة فقط'
       : s.pilotSynthetic ? 'متوقفة في نسخة الاختبار'
@@ -81,25 +132,25 @@
     el('device-summary').innerHTML =
       row('قراءة إشعارات التحويلات', label, s.granted && s.connected ? 'ok' : 'warn') +
       row('تنبيهات محفظتي برو', !bridge ? 'معاينة فقط' : s.notifyGranted ? 'مسموح بها' : 'متوقفة', s.notifyGranted ? 'ok' : 'warn') +
-      row('الربط بالدفتر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn') +
-      row('آخر استقبال', when(s.lastCaptureAt)) +
-      row('آخر مزامنة ناجحة', when((s.sync || {}).lastSuccessAt)) +
+      row('الربط بالدفتر', linked(s) ? 'مربوط' : 'غير مربوط', linked(s) ? 'ok' : 'warn') +
+      row(s.pilotSynthetic ? 'آخر عينة' : 'آخر استقبال', when(s.lastCaptureAt)) +
+      row('آخر إرسال ناجح', when((s.sync || {}).lastSuccessAt)) +
       row('معاملات في الانتظار', String(s.pending || 0), s.pending ? 'warn' : '');
-    el('grant').textContent = s.granted ? 'إدارة الوصول للإشعارات' : 'افتح إعدادات الوصول للإشعارات';
+    el('grant').textContent = s.granted ? 'إعدادات القراءة' : 'تفعيل القراءة';
     el('notifperm').textContent = s.notifyGranted ? 'إدارة تنبيهات التطبيق' : 'فعّل تنبيهات التطبيق';
     el('grant').disabled = !bridge || !!s.pilotSynthetic;
     el('notifperm').disabled = !bridge;
-    el('notifhint').textContent = s.pilotSynthetic ? 'النسخة دي بتستخدم عينات وهمية فقط ومش بتقرأ إشعارات أو رسائل حقيقية.' : s.notifyGranted
-      ? 'التنبيهات لحالة تشغيل الاستقبال وتأخر المزامنة، مش إشعار لكل تحويل.'
-      : 'إيقاف تنبيهات محفظتي برو لا يوقف قراءة التحويلات طالما صلاحية القراءة مفعّلة.';
+    el('notifhint').textContent = s.pilotSynthetic ? 'تقدر تفعّل تنبيه عند وصول عينة.' : s.notifyGranted
+      ? 'بتوصلك تنبيهات عند وصول معاملات أو تأخر المزامنة.'
+      : 'إيقاف التنبيهات لا يوقف قراءة التحويلات.';
   }
   function renderReview(s) {
     var c = s.counts || {};
     el('reviewstate').innerHTML =
-      row('رسائل اتقرت واتبعتت', String(c.captured || 0), c.captured ? 'ok' : '') +
-      row('في الطابور على التليفون', String(s.pending || 0), s.pending ? 'warn' : '') +
-      row('مش مفهومة · مستنية المراجعة', String(c.stub || 0), c.stub ? 'warn' : '') +
-      row('مش مفهومة · مستنية تحديث السيرفر', String(c.stub_blocked || 0), c.stub_blocked ? 'warn' : '');
+      row(s.pilotSynthetic ? 'عينات اتعالجت' : 'معاملات اتقرت', String(c.captured || 0)) +
+      row('اتبعتت للدفتر', String(c.submitted || 0), c.submitted ? 'ok' : '') +
+      row('إرسال ما تمّش', String(c.failed || 0), c.failed ? 'warn' : '') +
+      row('عمليات متكررة', String(c.duplicates || 0));
     el('simsetup').hidden = !s.simSupported;
     el('simgrant').hidden = !!s.simPermission;
     el('simstatus').textContent = s.simPermission ? 'إذن قراءة رقم الشريحة مفعّل' : '';
@@ -118,25 +169,32 @@
     pair_failed: 'التليفون ما قدرش يحفظ الربط. ابدأ طلب ربط جديد.'
   };
   function renderPair(s) {
-    var state = s.pairState || 'none';
-    var st = s.walletPairPending ? 'جارٍ استلام موافقة الربط…' : s.pairBusy ? 'جارٍ الربط…' : state === 'paired' ? 'مربوط بالمحل' : state === 'revoked' ? 'الربط اتلغى من المحل' : 'مش مربوط';
+    var state = s.pairState || (s.configured ? 'paired' : 'none');
+    var st = s.walletPairPending ? 'جارٍ استلام موافقة الربط…' : s.pairBusy ? 'جارٍ الربط…' : state === 'paired' ? 'مربوط بالدفتر' : state === 'revoked' ? 'الربط اتلغى من المحل' : 'مش مربوط';
     var cls = s.pairBusy ? 'warn' : state === 'paired' ? 'ok' : state === 'revoked' ? 'bad' : '';
     el('pairstate').innerHTML = row('الحالة', st, cls) + (s.pairedAt && state !== 'none' ? row('وقت الربط', when(s.pairedAt)) : '');
     var walletCapture = !!s.walletCaptureEnabled;
-    if (walletCapture) el('pairtext').textContent = 'فعّل الالتقاط بحساب المحفظة المفتوح على التليفون.';
+    if (walletCapture) el('pairtext').textContent = 'الربط بيتم من حساب محفظتي برو، من غير كود.';
     el('pairscan').dataset.walletCapture = walletCapture ? 'yes' : '';
-    el('pairscan').textContent = walletCapture ? 'فعّل الالتقاط بحساب المحفظة' : state === 'paired' ? 'اربط بكود جديد' : 'اسكن كود الربط';
-    el('pairscan').disabled = !!s.pairBusy || !!s.walletPairPending;
+    el('pairscan').textContent = walletCapture ? 'ربط الموبايل' : 'مسح كود الربط';
+    el('pairscan').disabled = !bridge || !!s.pairBusy || !!s.walletPairPending;
+    el('pairscan').hidden = state === 'paired' && !s.walletPairPending;
     el('paircancel').hidden = !s.walletPairPending;
-    el('pairforget').style.display = state === 'none' ? 'none' : '';
+    el('pairforget').hidden = !bridge || state === 'none' || !!s.walletPairPending;
+    if (el('pairforget').hidden) el('unpair-confirm').hidden = true;
     var m = s.walletPairPending ? 'بعد التأكيد على صفحة المحفظة، ارجع هنا وسيب الشاشة مفتوحة لحظات.' : (s.pairError ? (PAIR_ERR[s.pairError] || 'تعذر الربط. حاول تاني.') : '');
-    if (state === 'revoked') m = 'المحل شال الجهاز ده. السجلات الجديدة بتتخزن مشفّرة على التليفون ومش هتتبعت لحد ما تتربط بكود جديد.';
-    el('pairmsg').textContent = m;
+    if (state === 'revoked' && !s.walletPairPending) m = 'المعاملات المعلّقة هتفضل على الموبايل. ابدأ الربط من جديد.';
+    el('pairmsg').hidden = !m || !!s.walletPairPending;
+    setText(el('pairmsg'), m);
   }
   function load() {
     if (!bridge) { render(demoStatus()); return; }
     try { render(JSON.parse(bridge.status())); } catch (e) { render(demoStatus()); }
   }
+  el('hero-action').onclick = function () {
+    var target = el(this.dataset.target);
+    if (target && !target.disabled) target.click();
+  };
   el('grant').onclick = function () { if (bridge) bridge.openSettings(); };
   el('openreview').onclick = function () { if (bridge) bridge.openApp(); };
   el('notifperm').onclick = function () { if (bridge) { bridge.requestNotifications(); bridge.refreshStanding(); } };
@@ -149,7 +207,17 @@
     else bridge.scanPair();
   };
   el('paircancel').onclick = function () { if (bridge && bridge.cancelWalletPairing) bridge.cancelWalletPairing(); };
-  el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
+  el('pairforget').onclick = function () {
+    if (bridge) { el('unpair-confirm').hidden = false; el('unpair-confirm-no').focus(); }
+  };
+  el('unpair-confirm-no').onclick = function () { el('unpair-confirm').hidden = true; el('pairforget').focus(); };
+  el('unpair-confirm-yes').onclick = function () {
+    if (!bridge) return;
+    el('unpair-confirm').hidden = true;
+    bridge.unpair();
+    load();
+    if (!el('hero-action').hidden) el('hero-action').focus();
+  };
   var REASONS = {
     network: 'مفيش اتصال بالنت أو السيرفر مردّش',
     signin: 'تسجيل دخول التليفون فشل. افصل الربط واربط تاني',
@@ -168,13 +236,18 @@
   function z(n) { return (n < 10 ? '0' : '') + n; }
   function renderSync(s) {
     var sy = s.sync || {}, line = el('syncline'), btn = el('sync');
-    if (sy.running) { line.textContent = 'بيزامن…'; btn.disabled = true; return; }
-    btn.disabled = !bridge;
-    if (!sy.at) { line.textContent = s.pending ? 'لسه ما اتزامنش. دوس مزامنة.' : ''; return; }
+    line.hidden = false;
+    if (sy.running) { setText(line, 'جارِ المزامنة…'); btn.disabled = true; return; }
+    btn.disabled = !bridge || !linked(s);
+    if (!sy.at) {
+      line.hidden = !s.pending;
+      setText(line, s.pending ? 'في معاملات على الموبايل لسه ما اتبعتتش.' : '');
+      return;
+    }
     var t = new Date(sy.at);
-    var txt = 'آخر مزامنة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + sy.sent + ' · فاضل ' + sy.left;
-    if (sy.reason) txt += ' · السبب: ' + (REASONS[sy.reason] || ('خطأ ' + sy.reason));
-    line.textContent = txt;
+    var txt = 'آخر محاولة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + (sy.sent || 0) + ' · فاضل ' + (sy.left || 0);
+    if (sy.reason) txt += '. ' + (REASONS[sy.reason] || 'المزامنة ما اكتملتش. جرّب تاني.');
+    setText(line, txt);
   }
   function pollSync(n) {
     load();
@@ -190,7 +263,6 @@
     setTimeout(load, 1500); setTimeout(load, 6000);
     setTimeout(function () { el('selftest').disabled = false; load(); }, 13000);
   };
-  el('openapp').onclick = function () { if (bridge) bridge.openApp(); };
   el('save').onclick = function () {
     if (!bridge) { el('cfgstate').textContent = 'المعاينة بدون جهاز: الربط بيتحفظ على التليفون فقط.'; return; }
     var org = el('org').value.trim();

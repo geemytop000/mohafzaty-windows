@@ -37,12 +37,17 @@ test('web hides Android controls; APK markers and exact referrers open the right
 
 function nativePreview(overrides, bridgeOn=true) {
   const ids = new Map([...markup.matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,{style:{},dataset:{}}]));
+  for (const node of ids.values()) {
+    node.click=()=>node.onclick?.call(node);
+    node.focus=()=>{};
+  }
   const callbacks={};
   const hits=[];
   const state={granted:true,connected:true,configured:true,smsGranted:false,notifyGranted:false,pending:2,
     counts:{},sync:{},...overrides};
   const bridge={status:()=>JSON.stringify(state),openSettings:()=>hits.push('listen'),
-    requestNotifications:()=>hits.push('post'),refreshStanding:()=>{},syncNow:()=>hits.push('sync')};
+    requestNotifications:()=>hits.push('post'),refreshStanding:()=>{},syncNow:()=>hits.push('sync'),
+    authorizeWalletCapture:()=>hits.push('pair'),unpair:()=>hits.push('unpair')};
   vm.runInNewContext(script,{...(bridgeOn?{AndroidBridge:bridge}:{}),window:{},setTimeout:()=>{},
     document:{getElementById:id=>ids.get(id),addEventListener:(event,f)=>{callbacks[event]=f;}}});
   return {ids,state,callbacks,hits};
@@ -86,6 +91,43 @@ test('pending pairing shows foreground guidance, can be cancelled, and is not fa
   assert.equal(p.ids.get('pairscan').disabled,false);
   assert.equal(p.ids.get('paircancel').hidden,true);
   assert.match(p.ids.get('pairmsg').textContent,/طلب الربط انتهى/);
+});
+
+test('hero picks the next real Android action, without treating permission or pairing as a completed sync', () => {
+  const p=nativePreview({walletCaptureEnabled:true,configured:false,granted:false,connected:false});
+  const get=id=>p.ids.get(id);
+  assert.match(get('hero-status').textContent,/مش مربوط/);
+  assert.equal(get('hero-action').dataset.target,'pairscan');
+  get('hero-action').click();
+  assert.deepEqual(p.hits,['pair']);
+  p.state.configured=true;
+  p.state.pairState='paired';
+  p.callbacks['capture-state-changed']();
+  assert.equal(get('hero-action').dataset.target,'grant');
+  get('hero-action').click();
+  assert.deepEqual(p.hits,['pair','listen']);
+  Object.assign(p.state,{granted:true,connected:true,sync:{at:Date.now(),reason:'network'}});
+  p.callbacks['capture-state-changed']();
+  assert.equal(get('hero-action').dataset.target,'sync');
+  assert.match(get('hero-status').textContent,/راجع المزامنة/);
+});
+
+test('pilot hides real capture permissions and separating the phone requires a second explicit action', () => {
+  const p=nativePreview({pairState:'paired',pilotSynthetic:true,pending:0});
+  const get=id=>p.ids.get(id);
+  assert.match(get('hero-status').textContent,/مربوط للتجربة/);
+  assert.equal(get('notification-reader').hidden,true);
+  assert.equal(get('extra-permissions').hidden,true);
+  assert.equal(get('grant').disabled,true);
+  get('pairforget').click();
+  assert.equal(get('unpair-confirm').hidden,false);
+  assert.deepEqual(p.hits,[]);
+  get('unpair-confirm-no').click();
+  assert.equal(get('unpair-confirm').hidden,true);
+  assert.deepEqual(p.hits,[]);
+  get('pairforget').click();
+  get('unpair-confirm-yes').click();
+  assert.deepEqual(p.hits,['unpair']);
 });
 
 test('native pairing persists the sealed request before navigation, retries only in foreground and uses an explicit POST body', () => {

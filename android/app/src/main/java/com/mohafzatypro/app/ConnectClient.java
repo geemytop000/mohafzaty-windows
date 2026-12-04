@@ -70,6 +70,11 @@ public final class ConnectClient {
             conn.setReadTimeout(12000);
             conn.setRequestMethod(method);
             if (bearer != null) conn.setRequestProperty("authorization", "Bearer " + bearer);
+            if (url.equals(BuildConfig.WALLET_CAPTURE_API_ORIGIN + "/api/wallet-capture-status")) {
+                String model = (android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+                        .replaceAll("[^A-Za-z0-9 ._()+-]", "").trim();
+                conn.setRequestProperty("X-Capture-Model", model.substring(0, Math.min(model.length(), 64)));
+            }
             if (body != null) {
                 conn.setDoOutput(true);
                 conn.setRequestProperty("content-type", contentType);
@@ -136,6 +141,25 @@ public final class ConnectClient {
         if (!CapturePairingRequest.complete(c, request, org, response.getString("refreshToken"))) return "pair_failed";
         syncSoon(c);
         return "ok";
+    }
+
+    private static long lastContactTick;
+    private static String lastContactBinding = "";
+
+    /** Best-effort status only. Never blocks or changes the outcome of a transaction upload. */
+    private static synchronized void reportPilotContact(Context c) {
+        if (!c.getPackageName().equals("com.mohafzatypro.app.pilot.v5.preview")
+                || BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty()
+                || !"paired".equals(CaptureState.pairState(c))) return;
+        String binding = CaptureState.binding(c);
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (binding.equals(lastContactBinding) && now - lastContactTick < 5 * 60 * 1000L) return;
+        lastContactTick = now;
+        lastContactBinding = binding;
+        try {
+            if (CaptureState.captureRefresh(c) == null || !signIn(c) || !binding.equals(CaptureState.binding(c))) return;
+            http("POST", BuildConfig.WALLET_CAPTURE_API_ORIGIN + "/api/wallet-capture-status", idToken, new JSONObject());
+        } catch (Exception ignored) { }
     }
 
     // ---------- Firestore values ----------
@@ -651,6 +675,7 @@ public final class ConnectClient {
                 }
                 purgeExpired(app);
                 refreshPairState(app);
+                reportPilotContact(app);
             } catch (Throwable t) {
                 reason = reason.isEmpty() ? "network" : reason;
             } finally {

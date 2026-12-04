@@ -28,7 +28,7 @@ function setup(storage=new Map()) {
     $:id=>views[id]||null, lsGet:key=>storage.get(key),lsSet:(key,value)=>storage.set(key,value),
     getCurrentUser:()=>({role:'owner'}),walletTourDialog:null,captureApprovalBusy:false,
     goTab:id=>tabs.push(id), render:()=>{},connectLoadPrivate:async()=>false,connectUpdateBadge:()=>{},
-    connectBellCount:()=>({toPost:[]})
+    paintCaptureStatus:()=>{},connectBellCount:()=>({toPost:[]})
   });
   vm.runInContext(src+ingest,c);
   c.state.connect.noticeScope=c.makeConnectNoticeScope('first','main','shop');

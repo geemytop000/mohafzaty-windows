@@ -93,7 +93,8 @@ test('Railway serves the web-only pilot and no APK, config or repository files',
     assert.equal(association.status,200);
     assert.equal(association.headers.get('content-type'),'application/json');
     const linked=await association.json();
-    assert.deepEqual(linked.map(x=>x.target.package_name),['com.mohafzatypro.app.pilot.preview','com.mohafzatypro.app.pilot.v2.preview','com.mohafzatypro.app.pilot.v3.preview','com.mohafzatypro.app.pilot.v4.preview']);
+    assert.deepEqual(linked.map(x=>x.target.package_name),['com.mohafzatypro.app.pilot.preview','com.mohafzatypro.app.pilot.v2.preview','com.mohafzatypro.app.pilot.v3.preview','com.mohafzatypro.app.pilot.v4.preview','com.mohafzatypro.app.pilot.v5.preview']);
+    assert.equal(linked[4].target.sha256_cert_fingerprints.length, 1);
     assert.deepEqual(linked[0].relation,['delegate_permission/common.handle_all_urls']);
     assert.match(linked[0].target.sha256_cert_fingerprints[0],/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 

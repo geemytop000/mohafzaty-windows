@@ -64,6 +64,47 @@ function createWalletSession({ walletAuth, connectAuth, db, pilotScope }) {
     });
     return { customToken, orgId: grant.orgId };
   };
+  // Pilot only: one small status document per wallet and ledger. No phone numbers, notification
+  // payloads, account identifiers in the response, or write access for browser/inbox sessions.
+  const statusDoc = (uid, ledger) => db.doc(`walletPairingScopes/${uid}/ledgers/${ledger}/captureStatus/latest`);
+  const ms = stamp => typeof stamp?.toMillis === 'function' ? stamp.toMillis() : 0;
+  walletSession.readCaptureStatus = async (idToken, ledger) => {
+    if (!pilotScope) return null;
+    const {uid} = await walletAuth.verifyIdToken(idToken, true);
+    const scope = await scopeFor(uid, ledger);
+    if (!scope) return null;
+    const status = (await statusDoc(uid, ledger).get()).data();
+    const serverNow = Date.now();
+    if (!status || status.orgId !== scope.orgId || status.connectUid !== scope.connectUid) return {serverNow};
+    return {serverNow, lastContact: ms(status.at), label: status.label};
+  };
+
+  walletSession.reportCaptureStatus = async (idToken, label) => {
+    if (!pilotScope) return false;
+    // The capture issuer has no Auth user-administration grant. Validate the signed, nonexpired
+    // Connect token, then check the consumed device grant and current membership/scope explicitly.
+    const device = await connectAuth.verifyIdToken(idToken);
+    const challenge = /^wallet-capture-([a-f0-9]{64})$/.exec(device.uid || '')?.[1];
+    if (!challenge || device.walletCapture !== true || device.walletInbox === true ||
+        !isPilotMatch(device.walletUid, device.ledgerId, device.captureOrg)) return false;
+    const {walletUid, ledgerId, captureOrg} = device;
+    const scope = await scopeFor(walletUid, ledgerId);
+    if (!scope || scope.orgId !== captureOrg) return false;
+    const grant = (await handoff(challenge).get()).data();
+    if (grant?.used !== true || grant.walletUid !== walletUid || grant.ledgerId !== ledgerId || grant.orgId !== captureOrg) return false;
+
+    // Android sends the manufacturer and model, not a user-edited device name.
+    const clean = (typeof label === 'string' ? label : '').replace(/[^A-Za-z0-9 ._()+-]/g, '').replace(/ +/g, ' ').trim().slice(0, 64);
+    const ref = statusDoc(walletUid, ledgerId);
+    await db.runTransaction(async tx => {
+      const old = (await tx.get(ref)).data();
+      const now = Date.now();
+      if (old?.orgId === captureOrg && old.connectUid === scope.connectUid && now - ms(old.at) < 2 * 60 * 1000) return;
+      tx.set(ref, {orgId: captureOrg, connectUid: scope.connectUid, label: clean || 'Android', at: new Date(now)});
+    });
+    return true;
+  };
+
   return walletSession;
 }
 

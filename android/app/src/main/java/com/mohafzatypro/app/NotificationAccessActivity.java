@@ -48,6 +48,7 @@ public class NotificationAccessActivity extends Activity {
         super.onResume();
         captureInForeground = true;
         scheduleCaptureCheck(0);
+        if (getPackageName().equals("com.mohafzatypro.app.pilot.v5.preview")) ConnectClient.syncSoon(this);
         reload();
         try { CaptureNotice.standing(this); } catch (Throwable ignored) { }
     }

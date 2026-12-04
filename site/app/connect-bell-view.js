@@ -7,7 +7,7 @@ function connectBellChip({state, getCurrentUser, connectBellCount}) {
   const route = linked ? 'data-act="bell"' : 'data-act="tab" data-tab="connect"';
   const icon = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg>';
   return '<button type="button" class="wallet-shortcut wallet-shortcut--bell" ' + route +
-    '><span class="wallet-shortcut-icon">' + icon +
+    (state.tab === (linked ? 'bell' : 'connect') ? ' aria-current="page"' : '') + '><span class="wallet-shortcut-icon">' + icon +
     (linked ? '<span id="bellBadge" class="wallet-bell-badge"' + (n ? '' : ' hidden') + '>' + (n > 99 ? '99+' : n) + '</span>' : '') +
     '</span><span class="wallet-shortcut-copy"><strong>الإشعارات</strong><small>' +
     (linked ? 'صندوق الوارد' : 'ربط الاستقبال') + '</small></span></button>';
@@ -20,15 +20,16 @@ function receiptDetails(fields, esc) {
 }
 function viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectReceiptFields, connectDraftFor, getCurrentUser, active}) {
   const manual = getCurrentUser().role === 'cashier' ? '' : '<div class="card"><button type="button" class="btn-save" data-act="bellManual">إضافة تحويل يدويًا</button></div>';
-  if (!state.connect.source) return manual + '<div class="card"><h3>عمليات من الإشعارات</h3><p>اربط حساب الاستقبال عشان تظهر المعاملات الواردة هنا.</p><button class="btn-save" data-act="tab" data-tab="connect">إعداد الاستقبال</button></div>';
+  const heading = '<h3 id="wallet-inbox-start" tabindex="-1">صندوق الوارد من الإشعارات</h3>';
+  if (!state.connect.source) return '<div class="card">' + heading + '<p>اربط حساب الاستقبال عشان تظهر المعاملات الواردة هنا.</p><button class="btn-save" data-act="tab" data-tab="connect">إعداد الاستقبال</button></div>' + manual;
   const feed = state.connect.feed;
   if (feed === 'denied' || feed === 'unavailable') {
     const reason = feed === 'denied' ? 'السيرفر رفض قراءة صندوق الوارد. تأكد إن حساب الاستقبال تابع للمحل وله دور مالك أو مراجع.' : 'تعذّر تحميل صندوق الوارد. تأكد من الاتصال وحاول مرة أخرى.';
-    return manual + '<div class="card"><h3>عمليات من الإشعارات</h3><p role="status">' + reason + '</p><button class="btn-save" data-act="connectRetry">إعادة تحميل صندوق الوارد</button></div>';
+    return '<div class="card">' + heading + '<p role="status">' + reason + '</p><button class="btn-save" data-act="connectRetry">إعادة تحميل صندوق الوارد</button></div>' + manual;
   }
   if (feed === 'loading' || feed === 'offline') {
-    return manual + '<div class="card"><h3>عمليات من الإشعارات</h3><p role="status">' +
-      (feed === 'offline' ? 'مستني اتصال بصندوق الوارد عشان أتأكد من حالة المعاملات.' : 'جارِ تحميل صندوق الوارد…') + '</p></div>';
+    return '<div class="card">' + heading + '<p role="status">' +
+      (feed === 'offline' ? 'مستني اتصال بصندوق الوارد عشان أتأكد من حالة المعاملات.' : 'جارِ تحميل صندوق الوارد…') + '</p></div>' + manual;
   }
   const c = connectBellCount();
   const rows = [].concat(
@@ -56,7 +57,7 @@ function viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLe
       '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-save green" data-act="bellConfirm" data-id="' + esc(it.id) + '">تأكيد وتسجيل في الدفتر</button><button class="btn-save danger" style="background:#8C2F2B" data-act="bellReject" data-id="' + esc(it.id) + '">مش عملية / رفض</button>' + match + '</div></div>';
   }).join('');
   const note = state.connect.justPosted ? '<div class="banner noprint"><span>✅ اترحّل ' + state.connect.justPosted + ' عملية للدفتر أوتوماتيك من وقت ما فتحت التطبيق.</span></div>' : '';
-  return manual + '<div class="card"><h3 style="margin:0 0 4px">🔔 عمليات من الإشعارات</h3><p style="margin:0;color:var(--ink-soft);font-size:13px;">العمليات المؤكدة بتتسجل في الدفتر لوحدها. اللي هنا محتاج منك خط أو تأكيد.</p></div>' + note +
+  return '<div class="card">' + heading + '<p style="margin:0;color:var(--ink-soft);font-size:13px;">العمليات المؤكدة بتتسجل في الدفتر لوحدها. اللي هنا محتاج منك خط أو تأكيد.</p></div>' + manual + note +
     (cards || '<div class="card" style="text-align:center;color:var(--ink-soft)">مفيش عمليات محتاجة مراجعة في القائمة الحالية.</div>');
 }
 

@@ -555,3 +555,17 @@ body.dark-mode .wallet-auto-post-warning { background: #302716; color: #ffdfa3; 
 
 .connect-receipt, .wallet-reception-details dl { overflow-wrap: anywhere; }
 .connect-receipt dd bdi, .wallet-reception-details dd bdi { font-variant-numeric: tabular-nums; }
+
+/* Connection health is deliberately separate from successful transaction delivery. */
+.capture-health #capture-health-details { display:grid; gap:.5rem; margin-block:.75rem; overflow-wrap:anywhere; }
+.capture-health #capture-health-details > span:first-child { justify-self:start; font-weight:700; border:1px solid currentColor; border-radius:.65rem; padding:.25rem .65rem; }
+.capture-health #capture-health-details > .capture-health-recent { color:#01734f; }
+.capture-health #capture-health-details > .capture-health-unknown { color:#946018; }
+body.dark-mode .capture-health #capture-health-details > .capture-health-recent { color:#77deb5; }
+body.dark-mode .capture-health #capture-health-details > .capture-health-unknown { color:#ffca81; }
+
+/* On explicit navigation, bring the destination into view and briefly mark it. */
+#wallet-section-start, #wallet-inbox-start { scroll-margin-block-start: 14px; }
+#wallet-inbox-start { margin: 0 0 .4rem; border-radius: 8px; }
+.wallet-section-revealed { outline: 2px solid var(--wallet-accent); outline-offset: 3px; border-radius: 10px; }
+#app .wallet-shortcut--bell[aria-current="page"] { background:var(--wallet-active); border-color:var(--wallet-accent); }

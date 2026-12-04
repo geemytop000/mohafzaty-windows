@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=receipt-parties-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=capture-health-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -493,7 +493,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 </style>
 
 <script src="connect-ledger.js"></script>
-<script src="connect-bell-view.js?v=receipt-parties-20261204"></script>
+<script src="connect-bell-view.js?v=capture-health-20261204"></script>
 <script src="connect-qrcode.js"></script>
 <script>
 (function () {
@@ -3431,11 +3431,13 @@ function connectAttach(source) {
     if (state.connect.source !== source) return;
     state.connect.feed = error && error.code === 'permission-denied' ? 'denied' : 'unavailable';
     state.connect.items = []; state.connect.priv = {}; state.connect.noticeItems = [];
+    captureStatusCheck = null;
     render();
   });
   render();
 }
 function connectDetach() {
+  captureStatusCheck = null;
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
   clearTimeout(devicePairing.timer);
   Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
@@ -3703,6 +3705,7 @@ async function connectLoadPrivate(items) {
 async function connectApply(items, meta) {
   state.connect.items = Array.isArray(items) ? items : [];
   const accepted = !(meta && meta.fromCache);
+  paintCaptureStatus();
   if (accepted) {
     state.connect.noticeItems = state.connect.items;
     const visible = new Set(state.connect.items.filter(it => it.hasPrivate && !it.privateErasedAt && it.expiresAt > Date.now()).map(it => it.id));
@@ -4260,6 +4263,81 @@ async function showWalletAutoPost() {
     status.textContent = 'تعذّر معرفة الحالة من الخادم. ما اتغيّرش أي إعداد.';
   }
 }
+// The phone's last contact is independent from inbox connectivity or transaction volume.
+const CAPTURE_CONTACT_STALE_MS = 90 * 60 * 1000;
+let captureStatusCheck = null;
+function captureStatusContext() {
+  if (!$('pilot-banner') || state.locked || state.loading || getCurrentUser().role === 'cashier' ||
+      !state.connect.walletInbox || !state.connect.source || !cloudUser?.uid || fbAuth?.currentUser?.uid !== cloudUser.uid ||
+      state.connect.noticeScope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, state.connect.source.noticeOrg)) return null;
+  return {source: state.connect.source, uid: cloudUser.uid, ledger: PROFILE};
+}
+function sameCaptureStatusScope(a, b) {
+  return !!a && !!b && a.source === b.source && a.uid === b.uid && a.ledger === b.ledger;
+}
+function latestCaptureOperation(items, now) {
+  return items.reduce((latest, item) => {
+    if (!Number.isFinite(item.createdAt) || item.createdAt <= 0 || item.createdAt > now ||
+        !(item.expiresAt > now) || !['in','out'].includes(item.summary?.direction) || !(item.summary?.amountMinor > 0)) return latest;
+    return Math.max(latest, item.createdAt);
+  }, 0);
+}
+function formatCaptureAge(at, now) {
+  const minutes = Math.max(0, Math.floor((now - at) / 60000));
+  if (!minutes) return 'الآن';
+  const [unit, n] = minutes >= 1440 ? ['day', Math.floor(minutes / 1440)]
+    : minutes >= 60 ? ['hour', Math.floor(minutes / 60)] : ['minute', minutes];
+  return new Intl.RelativeTimeFormat('ar-EG').format(-n, unit);
+}
+function viewCaptureStatusCard() {
+  if (!captureStatusContext()) return '';
+  return '<section class="card connect-overview capture-health" aria-labelledby="capture-health-title">' +
+    '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3><p id="capture-health-details" role="status">جارِ التحقق من حالة الموبايل…</p>' +
+    '<p class="hint">وقت الاتصال مش معناه إن الإشعارات مفعّلة. في نسخة التجربة الموبايل بيبعت عينات بس.</p></section>';
+}
+function paintCaptureStatus() {
+  const el = $('capture-health-details'), scope = captureStatusContext(), check = captureStatusCheck;
+  if (!el || !scope) return;
+  const ready = sameCaptureStatusScope(check?.scope, scope) && check.data;
+  const now = ready ? check.data.serverNow + Math.max(0, performance.now() - check.received) : Date.now();
+  const at = ready ? check.data.lastContact : 0;
+  const fresh = at > 0 && now - at <= CAPTURE_CONTACT_STALE_MS;
+  const phone = at > 0 ? (fresh ? 'الموبايل اتصل مؤخرًا' : 'مفيش اتصال حديث من الموبايل')
+    : ready ? 'لسه مفيش اتصال مسجّل. افتح إعدادات الاستقبال على موبايل تجربة ٥ واتأكد من الربط.'
+      : check?.error && sameCaptureStatusScope(check.scope, scope) ? 'تعذّر التحقق حاليًا.' : 'جارِ التحقق…';
+  const last = latestCaptureOperation(state.connect.feed === 'ready' ? state.connect.items : [], now);
+  const date = value => esc(new Intl.DateTimeFormat('ar-EG', {dateStyle:'medium', timeStyle:'short', timeZone:'Africa/Cairo'}).format(value)) + ' (' + esc(formatCaptureAge(value, now)) + ')';
+  el.innerHTML = '<span class="capture-health-' + (fresh ? 'recent' : 'unknown') + '">' + phone + '</span>' +
+    '<span><strong>آخر موبايل اتصل:</strong> ' + (at ? '<bdi>' + esc(check.data.label || 'Android') + '</bdi>' : 'غير معروف لسه') + '</span>' +
+    '<span><strong>آخر اتصال:</strong> ' + (at ? date(at) : 'غير متاح') + '</span>' +
+    '<span><strong>آخر عملية وصلت للوارد:</strong> ' + (state.connect.feed !== 'ready' ? 'الوارد مش متاح للتحقق'
+      : last ? date(last) : 'مفيش عملية ظاهرة في الوارد') + '</span>';
+}
+async function refreshCaptureStatus() {
+  if (!$('capture-health-details') || document.hidden) return;
+  const scope = captureStatusContext(), previous = captureStatusCheck;
+  if (!scope) return;
+  paintCaptureStatus();
+  if (sameCaptureStatusScope(previous?.scope, scope) && performance.now() - previous.started < 120000) return;
+  const check = captureStatusCheck = {scope, started: performance.now(), data: sameCaptureStatusScope(previous?.scope, scope) ? previous.data : null, received: previous?.received};
+  try {
+    const token = await fbAuth.currentUser.getIdToken();
+    if (!sameCaptureStatusScope(scope, captureStatusContext()) || check !== captureStatusCheck) return;
+    const res = await fetch('/api/wallet-capture-status/' + encodeURIComponent(scope.ledger), {
+      method:'POST', credentials:'omit', redirect:'error', cache:'no-store', headers:{Authorization:'Bearer ' + token}
+    });
+    if (!res.ok) throw new Error('capture_status_unavailable');
+    const data = await res.json();
+    if (!Number.isFinite(data.serverNow) || ('lastContact' in data && (!Number.isFinite(data.lastContact) || data.lastContact > data.serverNow))) throw new Error('capture_status_invalid');
+    check.data = data;
+    check.received = performance.now();
+  } catch (e) { check.data = null; check.error = true; }
+  if (check === captureStatusCheck && sameCaptureStatusScope(scope, captureStatusContext())) paintCaptureStatus();
+}
+if (typeof setInterval === 'function' && $('pilot-banner')) {
+  setInterval(refreshCaptureStatus, 60000);
+  document.addEventListener('visibilitychange', refreshCaptureStatus);
+}
 function viewConnectLink() {
   const f = state.connectForm;
   const awaitingSms = connectPhoneRequest?.walletUid === cloudUser?.uid && Boolean(connectPhoneRequest);
@@ -4282,8 +4360,8 @@ function viewConnectLink() {
     '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
-  const devices = viewCaptureSetupCard(), autoPost = viewWalletAutoPost();
-  if (linked && state.connect.walletInbox) return devices + head + autoPost;
+  const devices = viewCaptureSetupCard(), autoPost = viewWalletAutoPost(), health = viewCaptureStatusCard();
+  if (linked && state.connect.walletInbox) return devices + health + head + autoPost;
   if (linked) return devices + head + autoPost + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
@@ -4320,9 +4398,12 @@ function render() {
   if (state.loading) { app.innerHTML = '<div class="boot">جارِ فتح الدفتر…</div>'; return; }
   if (state.locked) { app.innerHTML = lockHtml(); const p = $('lockPw'); if (p) p.focus(); return; }
   const views = { home: viewHome, legacyReview: viewLegacyReview, bell: viewBell, connect: viewConnectLink, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
+  const sectionName = state.tab === 'home' ? 'الرئيسية' : sectionTitles[state.tab]?.split(' | ')[0] || 'محتوى الدفتر';
   app.innerHTML = '<div class="wrap wallet-shell">' + headerHtml() + tabsHtml() +
-    '<main class="wallet-main">' + bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
+    '<main id="wallet-section-start" class="wallet-main" tabindex="-1" aria-label="' + esc(sectionName) + '">' +
+    bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
   paintWalletTourTarget();
+  refreshCaptureStatus();
   updatePreviews();
   renderConnectNotice();
 }
@@ -4383,7 +4464,19 @@ function onInput(e) {
   updatePreviews();
 }
 
-async function goTab(t, stillWanted = () => true) {
+function revealWalletSection(tab) {
+  window.requestAnimationFrame(() => {
+    if (state.tab !== tab || state.loading || state.locked || walletTourDialog?.open) return;
+    const target = (tab === 'bell' && $('wallet-inbox-start')) || $('wallet-section-start');
+    if (!target) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.focus({preventScroll:true});
+    target.classList.add('wallet-section-revealed');
+    target.scrollIntoView({behavior: reduce ? 'instant' : 'smooth', block:'start'});
+    window.setTimeout(() => target.classList.remove('wallet-section-revealed'), 1500);
+  });
+}
+async function goTab(t, stillWanted = () => true, reveal = true) {
   const isCashier = getCurrentUser().role === 'cashier';
   if (isCashier && t === 'set') {
     toast('شاشة الإعدادات مقفولة ومخصصة للمدير فقط');
@@ -4393,7 +4486,8 @@ async function goTab(t, stillWanted = () => true) {
   if (!stillWanted()) return false;
   state.tab = t; state.panel = null; state.err = ''; state.mobileMenuOpen = false;
   if (t === 'set') initSetDrafts();
-  render(); if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+  render();
+  if (reveal) revealWalletSection(t);
   return true;
 }
 
@@ -4896,7 +4990,7 @@ function startWalletTour() {
       if (walletTourUid === uid) walletTourUid = '';
     }
     dismissWalletTour(dialog);
-    if (openReception) void goTab('connect').then(focusTab);
+    if (openReception) void goTab('connect');
     else focusTab();
   };
   const showStep = async () => {
@@ -4906,7 +5000,7 @@ function startWalletTour() {
         // The password prompt must not sit behind the tour's modal dialog.
         if (dialog.open) dialog.close();
         paintWalletTourTarget();
-        try { settingsDenied = !(await goTab(tab, () => walletTourDialog === dialog)); }
+        try { settingsDenied = !(await goTab(tab, () => walletTourDialog === dialog, false)); }
         catch (e) { settingsDenied = true; }
         if (walletTourDialog !== dialog) return;
       }
@@ -4916,7 +5010,7 @@ function startWalletTour() {
       }
     } else {
       settingsDenied = false;
-      void goTab(tab);
+      void goTab(tab, undefined, false);
     }
     walletTourAnchor = tab === 'set'
       ? (state.tab === 'set' ? '.wallet-settings [data-settings-group="' + settingsId + '"] > summary' : '')

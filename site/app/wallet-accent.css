@@ -1,0 +1,117 @@
+/* The accent only affects affordances and the headline balance, never credit/debit colors. */
+#app .wallet-accent-panel {display:grid;gap:.75rem;color:var(--wallet-text,var(--ink));font-family:inherit}
+#app .wallet-accent-panel p {margin:0}
+#app .wallet-accent-presets {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+#app .wallet-accent-panel :is(button,input) {font-family:inherit;font-size:1rem;min-height:44px}
+#app .wallet-accent-preset {
+ display:flex;gap:.4rem;align-items:center;justify-content:center;min-width:0;padding:.42rem .22rem;
+ background:var(--wallet-surface,var(--paper-raised));color:inherit;
+ border:1px solid var(--wallet-border,var(--border));border-radius:10px;font-weight:700;cursor:pointer;
+}
+#app .wallet-accent-preset[aria-pressed=true] {border:2px solid currentColor}
+#app .wallet-accent-preset[aria-pressed=true]::after {content:"✓";font-size:.8em}
+#app .wallet-accent-preset span {width:1rem;height:1rem;flex:none;border-radius:50%;border:1px solid #77808d;background:var(--chip)}
+#app .wallet-accent-fields,#app .wallet-accent-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+#app .wallet-accent-fields label {display:grid;gap:.28rem;min-width:0}
+#app .wallet-accent-fields input {width:100%;padding:.35rem .5rem;border:1px solid var(--wallet-border,var(--border));border-radius:8px;color:inherit;background:var(--wallet-surface,var(--paper-raised))}
+#app .wallet-accent-fields input[aria-invalid=true] {border:2px solid var(--debit)}
+#app .wallet-accent-preview {text-align:center;padding:.65rem;border:1px solid var(--wallet-border,var(--border));border-radius:10px;font-weight:700;color:var(--accent-sample-fg,#fff);background:var(--accent-sample-bg,#16788A)}
+#app .wallet-accent-actions button {padding:.32rem .5rem;border:1px solid var(--wallet-border,var(--border));border-radius:10px;background:var(--wallet-surface,var(--paper-raised));color:inherit;font-weight:700;cursor:pointer}
+#app .wallet-accent-actions button[data-accent-save] {background:var(--user-accent-color,#16788A);color:var(--user-accent-on,#fff)}
+#app .wallet-accent-status:empty {display:none}
+html[data-user-accent] body #app {--user-active-bg:var(--user-accent-light);--user-active-ink:var(--user-accent-ink-light)}
+html[data-user-accent] body.dark-mode #app {--user-active-bg:var(--user-accent-dark);--user-active-ink:var(--user-accent-ink-dark)}
+html[data-user-accent] body #app .wallet-shell .wallet-capital,
+html[data-user-accent] body #app .wallet-shell .head-btns .btn-add:not(.alt),
+html[data-user-accent] body #app .wallet-shell .form-panel .form-actions .btn-save:not(.dark):not(.green),
+html[data-user-accent] body #app .wallet-shell .trial-register {
+ background:var(--user-accent-color)!important;color:var(--user-accent-on)!important;
+}
+html[data-user-accent] body #app .wallet-shell .wallet-capital {border-color:var(--user-active-ink);box-shadow:none}
+html[data-user-accent] body #app .wallet-shell .wallet-capital :is(.label,.cur,.amount:not(.neg)){color:var(--user-accent-on)!important}
+html[data-user-accent] body #app .wallet-shell .wallet-capital .amount.neg {color:var(--user-accent-on)!important;text-decoration:underline;text-decoration-style:dotted}
+html[data-user-accent] body #app .wallet-shell .wallet-capital .hint {color:var(--user-accent-on)!important}
+html[data-user-accent] body #app .wallet-shell .wallet-tab.on {background:var(--user-active-bg);color:var(--user-active-ink);box-shadow:inset 0 0 0 1px var(--user-active-ink)}
+html[data-user-accent] body #app .wallet-shell :is(button,a,input,select,textarea):focus-visible {outline-color:var(--user-active-ink)}
+@media(max-width:360px){#app .wallet-accent-presets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Apply graded color across the entire ledger. Keep status-specific knobs intact. */
+html[data-user-accent] {
+ --user-bg:var(--user-accent-light-bg);
+ --user-card:var(--user-accent-light-card);
+ --user-soft:var(--user-accent-light-soft);
+ --user-border:var(--user-accent-light-border);
+ --user-field:var(--user-accent-light-field);
+ --user-text:var(--user-accent-light-text);
+ --user-muted:var(--user-accent-light-muted);
+ --user-link:var(--user-accent-light-link);
+ background:var(--user-bg);
+}
+html[data-user-accent] body.dark-mode {
+ --user-bg:var(--user-accent-dark-bg);--user-card:var(--user-accent-dark-card);
+ --user-soft:var(--user-accent-dark-soft);--user-border:var(--user-accent-dark-border);
+ --user-field:var(--user-accent-dark-field);--user-text:var(--user-accent-dark-text);
+ --user-muted:var(--user-accent-dark-muted);--user-link:var(--user-accent-dark-link);
+}
+html[data-user-accent] body,html[data-user-accent] body #app .wallet-shell {
+ --wallet-bg:var(--user-bg);--wallet-surface:var(--user-card);--wallet-tile:var(--user-card);
+ --wallet-border:var(--user-border);--wallet-text:var(--user-text);
+ --wallet-muted:var(--user-muted);--wallet-accent:var(--user-link);--wallet-active:var(--user-soft);
+ --trial-base:var(--user-soft);--trial-deep:var(--user-text);--trial-muted:var(--user-muted);--trial-outline:var(--user-border);
+ --trial-paper:var(--user-card);--trial-callout:var(--user-soft);
+}
+html[data-user-accent] body,html[data-user-accent] body #app,html[data-user-accent] body #app .wallet-shell {
+ background:var(--user-bg)!important;color:var(--user-text);
+}
+html[data-user-accent] body #app {
+ --paper:var(--user-bg);--paper-raised:var(--user-card);--line:var(--user-border);
+ --line-soft:var(--user-soft);--border:var(--user-border);--ink:var(--user-text);
+ --ink-soft:var(--user-muted);--brass:var(--user-link);
+}
+html[data-user-accent] body #app .wallet-shell :is(.wallet-head,.wallet-nav,.wallet-extra.is-open,.wallet-shortcut,.form-panel,.head-btns,.wallet-pairing-panel,.wallet-settings-group) {
+ background:var(--user-card)!important;border-color:var(--user-border)!important;color:var(--user-text);
+}
+html[data-user-accent] body #app .wallet-shell :is(.card,.stat,.box):not(.credit):not(.debit):not(.alert):not(.err):not(.banner) {
+ background:var(--user-card)!important;border-color:var(--user-border)!important;color:var(--user-text);
+}
+html[data-user-accent] body #app .wallet-shell :is(.wallet-settings-group summary,.row-h,.tbl th,.wallet-list-tools,.trial-status,.trial-starter) {
+ background:var(--user-soft)!important;border-color:var(--user-border)!important;color:var(--user-text);
+}
+html[data-user-accent] body #app .wallet-shell :is(.wallet-settings-group summary,.trial-status,.trial-starter) {border-radius:inherit}
+html[data-user-accent] body #app .wallet-shell :is(.row,.sec-row,.ledger,.tbl td,.wallet-settings-group,.wallet-settings-content) {
+ border-color:var(--user-border)!important;
+}
+html[data-user-accent] body #app .wallet-shell :is(input,select,textarea):not([type=file]):not([type=checkbox]):not([type=radio]) {
+ background:var(--user-field)!important;border-color:var(--user-border)!important;color:var(--user-text)!important;
+}
+html[data-user-accent] body #app .wallet-shell :is(input,textarea)::placeholder {color:var(--user-muted);opacity:1}
+html[data-user-accent] body #app .wallet-shell :is(.head-btns .btn-add.alt,.wallet-extra .wallet-tab):not(.on):not(.active) {
+ background:var(--user-bg);color:var(--user-text);border-color:var(--user-border);
+}
+html[data-user-accent] body #app .wallet-shell :is(.row .desc,.sec-title,.wallet-home-today h4,.wallet-brand h1) {color:var(--user-text)}
+html[data-user-accent] body #app .wallet-shell :is(.row .date,.row .type,.stat .l,.box .l,.hint,.wallet-shortcut-copy small) {color:var(--user-muted)}
+html[data-user-accent] body #app .wallet-shell :is(.wallet-shortcut:not(.wallet-shortcut--bell) .wallet-shortcut-icon,.wallet-shortcut[aria-current=page],.wallet-settings-group[open] summary) {
+ color:var(--user-link);background:var(--user-soft);border-color:var(--user-border);
+}
+html[data-user-accent] body #app .wallet-shell .wallet-tab.on {background:var(--user-soft);color:var(--user-link);box-shadow:inset 0 0 0 1px var(--user-link)}
+html[data-user-accent] body #app .wallet-shell a.link {color:var(--user-link)}
+html[data-user-accent] body #app :is(.modal-card,.mdl,.bot-box,.bot-input-area,.bot-msg.bot,.bot-chips,.bot-input) {
+ background:var(--user-card)!important;border-color:var(--user-border)!important;color:var(--user-text)!important;
+}
+html[data-user-accent] body #app :is(.bot-msgs,.bot-chip,.mdl-row):not(.on) {background:var(--user-soft)!important;color:var(--user-text)!important;border-color:var(--user-border)!important}
+html[data-user-accent] body #app .wallet-shell .wallet-capital .amount.neg {
+ background:#FFE3E9;color:#8C2F38!important;border-radius:.5rem;padding-inline:.4rem;width:max-content;max-width:100%;text-decoration:none
+}
+html[data-user-accent] body #app .wallet-shell .wallet-capital .amount.neg .cur {color:inherit!important}
+#app .wallet-accent-preview{
+ --sample-shell:var(--accent-sample-light-bg,#e3edf0);--sample-card:var(--accent-sample-light-card,#fff);
+ --sample-border:var(--accent-sample-light-border,#c7dbe0);--sample-text:var(--accent-sample-light-text,#142236);--sample-muted:var(--accent-sample-light-muted,#46566a);
+ background:var(--sample-shell);border-color:var(--sample-border);color:var(--sample-text);padding:.7rem;text-align:start;
+}
+body.dark-mode #app .wallet-accent-preview {
+ --sample-shell:var(--accent-sample-dark-bg,#163041);--sample-card:var(--accent-sample-dark-card,#102331);
+ --sample-border:var(--accent-sample-dark-border,#325969);--sample-text:var(--accent-sample-dark-text,#f4f8ff);--sample-muted:var(--accent-sample-dark-muted,#b6c5d5);
+}
+#app .wallet-accent-preview-card {display:grid;gap:.2rem;border-radius:8px;padding:.55rem .7rem;background:var(--sample-card);border:1px solid var(--sample-border)}
+#app .wallet-accent-preview-card span {color:var(--sample-muted);font-size:.85rem}
+#app .wallet-accent-preview-card b {width:fit-content;border-radius:6px;margin-top:.25rem;padding:.2rem .55rem;color:var(--accent-sample-fg,#fff);background:var(--accent-sample-bg,#16788A)}

@@ -627,3 +627,7 @@ body.dark-mode .capture-health #capture-health-details > .capture-health-unknown
   background:var(--wallet-surface)!important; background-image:none!important;
 }
 .wallet-direct-actions :is(a,button):focus-visible { outline:2px solid var(--wallet-accent); outline-offset:2px; }
+
+/* Keep nav icons aligned and non-shrinking alongside longer labels. */
+#app .wallet-tab .tab-icon {inline-size:24px;block-size:24px;display:inline-grid;place-items:center;flex:0 0 24px;line-height:1}
+#app .wallet-tab .tab-icon svg,#app .wallet-shortcut-icon svg,.bot-title .ico svg,.bot-send svg {display:block;flex:none}

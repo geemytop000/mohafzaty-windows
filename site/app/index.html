@@ -14,7 +14,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=pairing-polish-1">
+<link rel="stylesheet" href="wallet-shell.css?v=icons1">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -62,6 +62,7 @@ window.firebaseSdkReady = (function () {
   });
 })();
 </script>
+<script src="wallet-accent.js?v=2"></script>
 </head>
 <body style="margin:0;">
 <div id="app" dir="rtl"><div class="boot boot-skel" role="status" aria-live="polite" aria-label="جارِ فتح الدفتر"><span class="sr-only">جارِ فتح الدفتر…</span><div class="sk sk-title"></div><div class="sk-grid"><div class="sk sk-stat"></div><div class="sk sk-stat"></div></div><div class="sk sk-tabs"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div></div></div>
@@ -2821,7 +2822,7 @@ function navIcon(name) {
     send: '<path d="M3 11.5 21 3l-5 18-4-8-9-1.5Z"/><path d="M12 13 21 3"/>',
     more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
   };
-  return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (paths[name] || paths.more) + '</svg>';
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (paths[name] || paths.more) + '</svg>';
 }
 
 function tabsHtml() {
@@ -3312,6 +3313,7 @@ function viewSettings() {
 
   return '<section class="wallet-settings" aria-labelledby="wallet-settings-title"><h2 id="wallet-settings-title">الإعدادات</h2>' +
     settingsGroup('business', 'المحل والموظفين والعمولات', 'بيانات المحل، أسماء العمليات والعمولات والتنبيهات', business) +
+    settingsGroup('appearance', 'لون الواجهة', 'اختار لون جاهز أو خصّص لون يناسبك', window.WalletAccent ? window.WalletAccent.settingsMarkup() : '') +
     settingsGroup('balances', 'الأرصدة', 'الرصيد الافتتاحي وتسجيل تعديل الرصيد', balances) +
     settingsGroup('security', 'كلمات السر والأمان', 'كلمة سر موحدة أو كلمات سر لكل إجراء', securitySettingsHtml()) +
     settingsGroup('backup', 'النسخ الاحتياطي والتصدير', 'حفظ نسخة، استرجاعها أو تنزيل ملفات الشهور', backup) +
@@ -5227,6 +5229,7 @@ const WALLET_TOUR_STEPS = [
   ['cust', 'العملاء', 'هنا تتابع أرصدة العملاء والمديونيات وتراجع حركة كل عميل.'],
   ['rep', 'التقارير', 'هنا تراجع ملخص النشاط لفترة تختارها وتشوف حركة الدفتر والعمولات.'],
   ['set', 'الإعدادات: المحل والموظفين والعمولات', 'عدّل اسم المحل وأسماء الموظفين، واختار تسميات السحب والإيداع. هنا بتحدد نسب العمولات والحد الأدنى، وتضبط أقسام الحسابات وتنبيه نقص الكاش، وتختار إظهار الأرصدة للكاشير أو قفل البرنامج عند الفتح.', 'التغييرات مش بتتطبق غير لما تضغط «حفظ الإعدادات».', 'business'],
+  ['set', 'اختار لون الدفتر', 'من «الإعدادات ← لون الواجهة» اختار لون جاهز أو اضغط على مربع اللون عشان تخصّص لونك. شوف المعاينة، وبعدها اضغط «حفظ اللون». الخلفية والكروت والقوائم بتاخد درجات من اختيارك في الفاتح والغامق.', 'الاختيار بيتحفظ على الجهاز ده بس. زر «الرجوع للون الأصلي» بيرجّع شكل الدفتر من غير ما يغيّر بياناته.', 'appearance'],
   ['set', 'الإعدادات: الأرصدة', 'حدد رصيد الدرج والموبايل اللي هتبدأ بيه. لو محتاج تصحّح الرصيد بعد كده، اختار الخانة أو الخط والمبلغ والتاريخ من «تعديل الرصيد».', 'تعديل الرصيد بيتسجّل كعملية منفصلة؛ الرصيد الافتتاحي مخصص لنقطة البداية.', 'balances'],
   ['set', 'الإعدادات: كلمات السر والأمان', 'اختار كلمة سر موحّدة أو كلمات سر منفصلة لحساب المدير، وفتح الإعدادات، وإلغاء العمليات وتعديل الأرصدة، والتبديل للكاشير. أي إجراء من غير كلمة سر مخصصة بيرجع لكلمة سر المدير العامة.', '', 'security'],
   ['set', 'الإعدادات: النسخ الاحتياطي والتصدير', 'نزّل نسخة JSON أو استرجع نسخة محفوظة. في المتصفحات اللي بتدعم الحفظ التلقائي تقدر تختار مجلد للنسخ، وتقدر تنزّل ملفات الشهور من نفس القسم.', 'قبل استرجاع أي نسخة، راجع تاريخها وخُد نسخة من بياناتك الحالية.', 'backup'],
@@ -5241,6 +5244,7 @@ const WALLET_TOUR_BRIEFS = [
   'تابع رصيد ومديونية كل عميل.',
   'راجع ملخص نشاطك وعمولاتك حسب الشهر.',
   'ظبط اسم المحل والموظفين والعمولات والتنبيهات.',
+  'اختار لون جاهز أو خصّص لونك، وبعد المعاينة اضغط «حفظ اللون».',
   'حدد رصيد البداية أو سجّل تعديل على الرصيد.',
   'اضبط كلمة سر المدير وحماية الإجراءات.',
   'احفظ نسخة أو نزّل ملفات الشهور.',
@@ -6999,5 +7003,6 @@ addBotFab();
 })();
 </script>
 <div id="thermalReceiptArea"></div>
+<link rel="stylesheet" href="wallet-accent.css?v=2">
 </body>
 </html>

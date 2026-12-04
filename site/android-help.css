@@ -1,0 +1,12 @@
+ .download-device-title{display:flex;align-items:center;gap:.6rem}
+.download-device-icon{display:block;inline-size:1.45rem;block-size:1.45rem;flex:none;color:var(--ap-accent,#087270)}
+.android-help,.android-warning{scroll-margin-top:6rem}
+.android-help-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-block:1rem .2rem}
+.android-help-actions .button,#android-download .button{min-block-size:44px}
+.android-warning{margin-block:1rem;padding:.95rem 1rem;background:#fff7df;border:1px solid #eccf90;border-radius:14px;color:#503606}
+.android-warning h3,.android-warning p,.android-warning a{color:inherit}
+.android-warning h3{margin:0 0 .3rem;font-size:1.05rem}
+.android-warning p{margin:0 0 .45rem}
+.android-warning a{text-decoration:underline}
+#android-video video{max-inline-size:100%;display:block}
+@media(max-width:520px){.android-help-actions{display:grid;grid-template-columns:minmax(0,1fr)}.android-help-actions .button{text-align:center;width:100%}}

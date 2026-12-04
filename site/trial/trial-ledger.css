@@ -1,0 +1,41 @@
+@font-face{font-family:Tajawal;src:url("/assets/fonts/tajawal-400-v12.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Tajawal;src:url("/assets/fonts/tajawal-700-v12.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:Tajawal;src:url("/assets/fonts/tajawal-900-v12.woff2") format("woff2");font-weight:900;font-display:swap}
+/* Changes scoped to the isolated browser ledger. */
+.browser-ledger-trial{margin:0;--trial-base:#f3f7f4;--trial-deep:#123b2d;--trial-muted:#486356;--trial-outline:#d7e5dd;--trial-paper:#fff}
+.browser-ledger-trial.dark-mode{--trial-base:#152721;--trial-deep:#d7f2e4;--trial-muted:#b9d0c5;--trial-outline:#36554a;--trial-paper:#1c322b}
+body.browser-ledger-trial #app .wallet-shell{font-family:Tajawal,Arial,sans-serif}
+#app .wallet-controls .trial-register{align-self:center;justify-self:center}
+#app .trial-register,#app .trial-start-actions .btn-save{background:#176149;color:#fff;display:inline-flex;align-items:center;justify-content:center;min-height:43px;border-radius:10px;padding:.6rem 1rem;text-align:center;font-weight:900;line-height:1.2;text-decoration:none;border:1px solid transparent;white-space:normal;width:auto}
+#app .trial-register:hover,#app .trial-start-actions .btn-save:hover{background:#104d3a}
+#app .trial-status,#app .trial-starter{box-sizing:border-box;border:1px solid var(--trial-outline);border-radius:13px;background:var(--trial-paper);color:var(--trial-deep);padding:.85rem 1rem;margin:0 0 .9rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+#app .trial-status div{display:grid;line-height:1.4;gap:.15rem}
+#app .trial-status strong{font-size:1rem}
+#app .trial-status span,#app .trial-starter p{font-size:.95rem;color:var(--trial-muted);margin:0}
+#app .trial-status a{white-space:nowrap;color:var(--trial-deep);text-decoration:underline;text-underline-offset:4px;font-weight:700}
+#app .trial-starter{background:var(--trial-base);padding:1.25rem}
+#app .trial-starter h2{font-size:1.55rem;margin:.18rem 0;color:var(--trial-deep)}
+#app .trial-start-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+#app .trial-start-actions .btn-save:not(:first-child){background:var(--trial-paper);color:var(--trial-deep);border-color:var(--trial-outline)}
+#app .trial-receive{background:var(--trial-paper);border-color:var(--trial-outline);color:var(--trial-deep);padding:clamp(1.3rem,4vw,2.6rem)}
+#app .trial-receive p{max-width:42rem;color:var(--trial-muted);font-size:1.05rem}
+#app .trial-receive .trial-kicker{font-weight:900;font-size:.95rem;margin:0}
+#app .trial-receive h2{font-weight:900;margin:.3rem 0}
+#app .trial-register:focus-visible,#app .trial-status a:focus-visible,#app .trial-start-actions button:focus-visible{outline:3px solid #298465;outline-offset:3px}
+@media(max-width:680px){#app .trial-status,#app .trial-starter{flex-direction:column;align-items:flex-start;gap:.6rem}#app .trial-status,#app .trial-starter{padding:.75rem}#app .trial-status a{white-space:normal}#app .trial-start-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}#app .trial-start-actions .btn-save{font-size:.9rem;padding:.55rem}}
+
+/* Enough room for six real ledger destinations and iOS-friendly entry fields. */
+@media(max-width:520px){
+ body.browser-ledger-trial #app .wallet-head{gap:8px;margin-bottom:.55rem}
+ body.browser-ledger-trial #app .wallet-controls{gap:.3rem}
+ body.browser-ledger-trial #app .wallet-controls .wallet-shortcut{min-height:46px;flex-direction:row;align-items:center;gap:.3rem;padding:.35rem}
+ body.browser-ledger-trial #app .wallet-shortcut-icon{width:23px;height:23px}
+ body.browser-ledger-trial #app .wallet-shortcut-icon svg{width:15px;height:15px}
+ body.browser-ledger-trial #app .wallet-shortcut-copy small{display:none}
+ body.browser-ledger-trial #app .wallet-controls .trial-register{width:100%;height:100%;padding:.4rem;font-size:.87rem}
+ body.browser-ledger-trial #app .wallet-primary.with-reception{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ body.browser-ledger-trial #app .wallet-primary .wallet-tab{min-height:46px;min-width:0;padding-inline:.22rem;font-size:.9rem}
+ body.browser-ledger-trial #app .wallet-primary .wallet-tab span{overflow-wrap:normal}
+ body.browser-ledger-trial input:not([type=checkbox]):not([type=radio]),body.browser-ledger-trial select,body.browser-ledger-trial textarea{font-size:max(16px,1rem)}
+ body.browser-ledger-trial #app .trial-start-actions button:last-child{grid-column:1/-1}
+}

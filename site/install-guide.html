@@ -1,60 +1,11 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
-<head>
-<!-- Google tag (gtag.js) -->
-<script>
-  // Collect production-site visits only; keep Cloudflare preview traffic out of reports.
-  if (["mohafzatypro.com", "www.mohafzatypro.com"].includes(window.location.hostname)) {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function(){window.dataLayer.push(arguments);};
-    window.gtag('js', new Date());
-    window.gtag('config', 'G-HTXW8HD2WT');
-    document.addEventListener('click', function(event) {
-      var clickedElement = event.target;
-      if (clickedElement && clickedElement.nodeType !== 1) clickedElement = clickedElement.parentElement;
-      var clickedLink = clickedElement && clickedElement.closest ? clickedElement.closest('a[href]') : null;
-      if (!clickedLink) return;
-
-      var destinationUrl;
-      try {
-        destinationUrl = new URL(clickedLink.href, window.location.href);
-      } catch (error) {
-        return;
-      }
-      if (destinationUrl.origin !== window.location.origin) return;
-
-      var eventName = null;
-      if (destinationUrl.pathname === '/register.html' || destinationUrl.pathname === '/register/') {
-        eventName = 'click_start_free';
-      } else if (destinationUrl.pathname === '/download.html' || destinationUrl.pathname === '/download' || destinationUrl.pathname === '/download/') {
-        eventName = 'click_download';
-      }
-      if (!eventName) return;
-
-      window.gtag('event', eventName, {
-        page_path: window.location.pathname,
-        link_text: (clickedLink.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
-        destination_path: destinationUrl.pathname
-      });
-    });
-
-    var googleAnalyticsScript = document.createElement('script');
-    googleAnalyticsScript.async = true;
-    googleAnalyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-HTXW8HD2WT';
-    document.head.appendChild(googleAnalyticsScript);
-  }
-</script>
-
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>شرح تثبيت محفظتي برو على أندرويد خطوة بخطوة</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f8f6">
+<title>شرح تثبيت محفظتي برو على أندرويد خطوة بخطوة</title><link rel="icon" href="/assets/brand-64.webp" type="image/webp">
+<link rel="stylesheet" href="/assets/web-shell-v8.css"><link rel="stylesheet" href="/assets/web-pages-v8.css"><script src="/assets/web-menu-v8.js" defer></script>
 <meta name="description" content="شرح مصوّر خطوة بخطوة لتحميل وتثبيت محفظتي برو على أندرويد (سامسونج، شاومي، أوبو، هواوي)، والصلاحيات، وربط المحل، وأول معاملة.">
-<meta name="theme-color" content="#2f4a39">
 <link rel="canonical" href="https://mohafzatypro.com/install-guide">
-<link rel="icon" href="/app/favicon.svg?v=20261107" type="image/svg+xml">
-<link rel="icon" href="/app/icon-192.png?v=20261107" type="image/png" sizes="192x192">
-<link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
-<link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ar_EG">
 <meta property="og:site_name" content="محفظتي برو">
@@ -69,148 +20,22 @@
 <meta name="twitter:title" content="تحميل محفظتي برو على Windows والموبايل">
 <meta name="twitter:description" content="محفظتي برو مجاني دون اشتراك أو رسوم. تعرّف على طريقة فتحه وتثبيته كتطبيق على Windows وأندرويد وآيفون.">
 <meta name="twitter:image" content="https://mohafzatypro.com/assets/og.png">
-<link rel="stylesheet" href="/style.css?v=perf-20261107b">
-<link rel="stylesheet" href="/home.css?v=1">
-<style>
-.guide .toc{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 28px;padding:0;list-style:none}
-.guide .toc a{display:inline-block;padding:8px 14px;border:1px solid var(--line);border-radius:999px;color:var(--dark);font-size:16px;text-decoration:none;background:#fff}
-.guide .step{margin:44px 0 0;padding-top:8px}
-.guide .step>h2{display:flex;align-items:center;gap:12px;margin-top:0}
-.guide .step>h2 .n{flex:none;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;background:var(--blue);color:#fff;font-size:22px}
-.guide figure{margin:22px 0;text-align:center}
-.guide figure svg{max-width:100%;height:auto;border-radius:22px}
-.guide figcaption{margin-top:6px;color:var(--muted);font-size:15px}
-.guide .row{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
-.guide .row>div{flex:3 1 380px;min-width:0}.guide .row>figure{flex:0 1 260px;margin:0}
-.guide .box{margin:20px 0;padding:18px 22px;border:1px solid var(--line);border-radius:20px;background:var(--soft-bg)}
-.guide .box.safe{border-color:#2f7d4f;background:#eef8f1}
-.guide .box.warn{border-color:#b7791f;background:#fff8e8}
-.guide .box h3{margin:0 0 8px;font-size:21px}
-.guide table{width:100%;border-collapse:collapse;margin:14px 0 22px;font-size:17px}
-.guide th,.guide td{padding:10px 12px;border:1px solid var(--line);text-align:right;vertical-align:top;line-height:1.7}
-.guide th{background:var(--soft-bg);white-space:nowrap}
-.guide .ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
-.guide .cta-row{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 4px}
-@media (max-width:600px){.guide th{white-space:normal}.guide table{font-size:15px}}
-</style>
-<script defer src="/home.js?v=1"></script>
 </head>
-<body class="marketing">
-<a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
-<header class="nav"><div class="wrap">
-<a class="brand" href="/"><img src="/app/icon-transparent-192.png" alt="" width="34" height="34">محفظتي برو</a>
-<a class="btn sm mobile-start" href="/register.html">ابدأ مجانًا</a>
-<div class="nav-actions"><button class="theme-toggle" type="button" id="themeToggle" aria-label="الوضع الداكن" aria-pressed="false" hidden><span aria-hidden="true">◐</span></button>
-<button class="menu-toggle" id="menuToggle" type="button" aria-label="فتح قائمة التنقل" aria-controls="primaryLinks" aria-expanded="false"><span class="menu-icon" aria-hidden="true"></span></button></div>
-<nav class="links" id="primaryLinks" aria-label="التنقل الرئيسي"><a class="hide-m" href="/#features">المميزات</a><a class="hide-m" href="/#how">طريقة الاستخدام</a><a class="hide-m" href="/#faq">أسئلة شائعة</a><a class="hide-m" href="/download.html">تحميل</a><a class="hide-m" href="/login.html">دخول</a><a class="btn sm desktop-start" href="/register.html">ابدأ مجانًا</a></nav>
-</div></header>
-<main class="doc guide" id="main-content" tabindex="-1">
-<h1>شرح تثبيت محفظتي برو على أندرويد</h1>
-<div class="meta">خطوة بخطوة، من التحميل لحد أول معاملة. بياخد حوالي ١٠ دقايق.</div>
-<p class="lead">الشرح ده لصاحب المحل اللي مش متعود على الإعدادات. اتبع الخطوات بالترتيب، ولو الاسم عندك مختلف شوية دوّر بنفس المعنى: أسماء القوائم بتتغير بين ماركات الموبايلات وإصدارات أندرويد. في أغلب الموبايلات فيه مربع بحث فوق في الإعدادات.</p>
-<div class="cta-row"><a class="btn" href="/download.html#android">⬇️ نزّل التطبيق (Android)</a></div>
-<ul class="toc" aria-label="محتويات الشرح"><li><a href="#s1">١ التحميل</a></li><li><a href="#s2">٢ مصادر غير معروفة</a></li><li><a href="#s3">٣ تحذير Google</a></li><li><a href="#s4">٤ الصلاحيات</a></li><li><a href="#s5">٥ ربط المحل</a></li><li><a href="#s6">٦ أول معاملة</a></li><li><a href="#safety">الأمان</a></li><li><a href="#help">لو حصلت مشكلة</a></li></ul>
-
-<div class="box safe" id="safety-short"><h3>اللي لازم تعرفه قبل ما تبدأ</h3>
-<p style="margin:0">التطبيق <b>بيقرا رسائل المحفظة بس</b> عشان يسجّل المعاملات الواردة. <b>مش بيحوّل فلوس ومش بيستقبل فلوس</b> ومش بيطلب أي بيانات بنكية. <a href="#safety">التفاصيل كاملة في قسم الأمان</a>.</p></div>
-
-<section class="step" id="s1"><h2><span class="n">١</span>تحميل التطبيق</h2>
-<div class="row"><div>
-<ol class="steplist"><li>افتح موقع <b class="ltr">mohafzatypro.com</b> من <b>Chrome</b> على موبايلك.</li><li>ادخل صفحة <a href="/download.html#android">التحميل</a> ودوس زرار <b>«نزّل التطبيق (Android)»</b>.</li><li>لو ظهر سؤال «هذا النوع من الملفات قد يضر بجهازك» دوس <b>«موافق»</b> أو <b>«تنزيل على أي حال»</b>: ده تحذير عام بيظهر لأي ملف تثبيت.</li><li>استنى لحد ما التنزيل يخلص (حوالي ٢.٤ ميجا، يعني لحظات).</li><li>دوس <b>«افتح»</b> على شريط التنزيل، أو افتح ملف <span class="ltr">mohafzaty-pro-…apk</span> من مجلد <b>التنزيلات (Downloads)</b>.</li></ol>
-<p class="note">نزّل التطبيق من موقعنا فقط، ومتثبّتوش من لينك وصلك من حد تاني.</p></div><figure><svg viewBox="0 0 250 420" width="250" role="img" aria-label="دوس زرار «نزّل التطبيق» وانتظر لحد ما التنزيل يخلص" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="412" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><text x="125" y="60" font-size="18" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">محفظتي برو</text><text x="125" y="92" font-size="13" fill="#59595f" text-anchor="middle" direction="rtl">تحميل التطبيق</text><rect x="18" y="110" width="214" height="120" rx="14" fill="#fff" stroke="#d2d2d7"/><rect x="34" y="150" width="182" height="44" rx="22.0" fill="#005ebd"/><text x="125.0" y="177.0" font-size="14" fill="#fff" text-anchor="middle" direction="rtl" font-weight="bold">نزّل التطبيق (Android)</text><rect x="29" y="145" width="192" height="54" rx="27.0" fill="none" stroke="#e5484d" stroke-width="3.5" stroke-dasharray="7 4"/><text x="125" y="218" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">الإصدار الأحدث · 2.4 ميجا</text><rect x="18" y="250" width="214" height="110" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="282" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl">بعد التنزيل هيظهر شريط:</text><text x="125" y="312" font-size="14" fill="#1d6b45" text-anchor="middle" direction="rtl" font-weight="bold">«اكتمل التنزيل · افتح»</text><text x="125" y="340" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">دوس عليه عشان تبدأ التثبيت</text></svg><figcaption>دوس زرار «نزّل التطبيق» وانتظر لحد ما التنزيل يخلص</figcaption></figure></div></section>
-
-<section class="step" id="s2"><h2><span class="n">٢</span>السماح بالتثبيت من «مصادر غير معروفة»</h2>
-<div class="row"><div>
-<p>أندرويد بيسألك مرة واحدة عن السماح بالتثبيت من المتصفح، لأن التطبيق جاي من الموقع مش من متجر Google Play. الرسالة بتقول تقريبًا: <b>«لأسباب أمنية، التثبيت من هذا المصدر غير مسموح»</b>.</p>
-<ol class="steplist"><li>دوس <b>«الإعدادات»</b> في الرسالة.</li><li>فعّل <b>«السماح من هذا المصدر»</b> للمتصفح اللي نزّلت منه (Chrome مثلًا).</li><li>ارجع بسهم الرجوع وكمّل التثبيت.</li></ol></div><figure><svg viewBox="0 0 250 420" width="250" role="img" aria-label="دوس «الإعدادات» وبعدين فعّل «السماح من هذا المصدر»" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="412" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><rect x="18" y="70" width="214" height="160" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="100" font-size="14" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">لأسباب أمنية، التثبيت من</text><text x="125" y="122" font-size="14" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">هذا المصدر غير مسموح</text><text x="125" y="150" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">(يظهر لمرة واحدة فقط)</text><rect x="40" y="168" width="80" height="38" rx="19.0" fill="#fff" stroke="#d2d2d7" stroke-width="2"/><text x="80.0" y="192.0" font-size="14" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">إلغاء</text><rect x="130" y="168" width="80" height="38" rx="19.0" fill="#005ebd"/><text x="170.0" y="192.0" font-size="14" fill="#fff" text-anchor="middle" direction="rtl" font-weight="bold">الإعدادات</text><rect x="125" y="163" width="90" height="48" rx="24.0" fill="none" stroke="#e5484d" stroke-width="3.5" stroke-dasharray="7 4"/><rect x="18" y="250" width="214" height="90" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="282" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">فعّل «السماح من هذا المصدر»</text><rect x="102" y="298" width="46" height="22" rx="11" fill="#1d6b45"/><circle cx="137" cy="309" r="9" fill="#fff"/></svg><figcaption>دوس «الإعدادات» وبعدين فعّل «السماح من هذا المصدر»</figcaption></figure></div>
-<p>لو الرسالة مظهرتش أو ضغطت إلغاء بالغلط، افتح الإعدادات بنفسك حسب نوع موبايلك:</p>
-<table><thead><tr><th>الموبايل</th><th>المسار في الإعدادات</th></tr></thead><tbody>
-<tr><th>Samsung (سامسونج)</th><td>الإعدادات ← الأمان والخصوصية ← إعدادات الأمان الأخرى (أو «المزيد من إعدادات الأمان») ← <b>تثبيت التطبيقات غير المعروفة</b> ← Chrome ← فعّل «السماح من هذا المصدر».</td></tr>
-<tr><th>Xiaomi / Redmi / POCO (شاومي)</th><td>الإعدادات ← الخصوصية ← إعدادات خاصة (أو «الأذونات الخاصة») ← <b>تثبيت التطبيقات غير المعروفة</b> ← Chrome ← السماح. وممكن يطلب منك الانتظار ثوانٍ أو تأكيد كلمة سر حسابك.</td></tr>
-<tr><th>OPPO / realme (أوبو / ريلمي)</th><td>الإعدادات ← إدارة التطبيقات (أو «التطبيقات») ← وصول خاص للتطبيقات ← <b>تثبيت التطبيقات غير المعروفة</b> ← Chrome ← السماح. أو من الإعدادات ← إعدادات إضافية ← الخصوصية. وممكن يظهر فحص أمان وتطلب «تثبيت» تاني مرة.</td></tr>
-<tr><th>Huawei / Honor (هواوي / هونر)</th><td>الإعدادات ← الأمان ← إعدادات أخرى (أو «المزيد من إعدادات الأمان») ← <b>تثبيت التطبيقات من مصادر خارجية</b> ← Chrome ← السماح. وقد تحتاج تقفل «الحماية الخلفية» لحظة التثبيت.</td></tr>
-<tr><th>أي أندرويد تاني</th><td>الإعدادات ← التطبيقات ← وصول خاص للتطبيقات ← <b>تثبيت تطبيقات غير معروفة</b> ← Chrome ← السماح. أو اكتب «غير معروفة» في مربع البحث.</td></tr></tbody></table>
-<p class="note">الأسماء دي حسب أغلب الإصدارات، وممكن تختلف شوية عندك. لو مش لاقيها اكتب «غير معروفة» أو «Install unknown apps» في بحث الإعدادات.</p></section>
-
-<section class="step" id="s3"><h2><span class="n">٣</span>تحذير Google Play Protect: «التثبيت على أي حال»</h2>
-<div class="row"><div>
-<p>ممكن تظهر رسالة <b>«تطبيق غير معروف»</b> أو <b>«Google Play Protect منع التثبيت»</b>.</p>
-<ol class="steplist"><li>دوس <b>«تفاصيل» (Details)</b>.</li><li>دوس <b>«التثبيت على أي حال» (Install anyway)</b>.</li><li>لو طلب بصمة أو رمز القفل، أكّد.</li></ol>
-<p><b>ليه بتظهر؟</b> لأن التطبيق بيتوزع من موقعنا مباشرة مش من متجر Google Play، وPlay Protect بينبّه عند أي تطبيق بالطريقة دي ولسه ما شافهوش كتير. ظهور الرسالة لوحده <b>مش معناه إن فيه فيروس أو مشكلة</b>. بس لازم تنزّل التطبيق من موقعنا الرسمي فقط.</p></div><figure><svg viewBox="0 0 250 420" width="250" role="img" aria-label="دوس «تفاصيل» ثم «التثبيت على أي حال»" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="412" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><rect x="18" y="60" width="214" height="300" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="92" font-size="30" fill="#1d1d1f" text-anchor="middle" direction="rtl">🛡</text><text x="125" y="128" font-size="15" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">Google Play Protect</text><text x="125" y="154" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl">تطبيق غير معروف</text><text x="125" y="176" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">لم نشاهد هذا التطبيق من قبل</text><text x="125" y="214" font-size="14" fill="#005ebd" text-anchor="middle" direction="rtl" font-weight="bold">تفاصيل</text><rect x="83" y="192" width="84" height="34" rx="17.0" fill="none" stroke="#e5484d" stroke-width="3.5" stroke-dasharray="7 4"/><rect x="40" y="240" width="170" height="38" rx="19.0" fill="#fff" stroke="#d2d2d7" stroke-width="2"/><text x="125.0" y="264.0" font-size="14" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">عدم التثبيت</text><rect x="40" y="292" width="170" height="38" rx="19" fill="#fff" stroke="#1d6b45" stroke-width="3"/><text x="125" y="316" font-size="13" fill="#1d6b45" text-anchor="middle" direction="rtl" font-weight="bold">التثبيت على أي حال</text></svg><figcaption>دوس «تفاصيل» ثم «التثبيت على أي حال»</figcaption></figure></div></section>
-
-<section class="step" id="s4"><h2><span class="n">٤</span>أول فتح: الصلاحيات ولماذا</h2>
-<p>في Android 1.5.0 افتح <b>محفظتي برو</b>، ثم تبويب <b>«الإذونات والاستقبال»</b> من داخل التطبيق. راجع الصلاحيات بحسب طريقة استقبال الرسائل على جهازك:</p>
-<div class="row"><div>
-<table><thead><tr><th>الصلاحية</th><th>ليه بنطلبها؟</th></tr></thead><tbody>
-<tr><th>الرسائل القصيرة (SMS)</th><td>عشان نشوف رسالة تحويل المحفظة لحظة وصولها. التطبيق بيتأكد الأول إن المرسل هو المحفظة أو البنك الرسمي، وأي رسالة تانية (من أهلك أو أصحابك مثلًا) بيتجاهلها فورًا من غير ما يقراها.</td></tr>
-<tr><th>الوصول إلى الإشعارات</th><td>نفس السبب: لو رسالة المحفظة وصلتك كإشعار من تطبيق (زي رسائل المحفظة) يقدر يلقطها. بيقرا الإشعارات الخاصة بالمحافظ بس.</td></tr>
-<tr><th>عرض التنبيهات (أندرويد ١٣ فأحدث)</th><td>عشان يظهرلك إشعار «تحويل وارد · افتح للمراجعة» أول ما تحويل يوصل.</td></tr>
-<tr><th>البطارية: «غير مقيّد»</th><td>بعض الموبايلات بتوقف التطبيقات في الخلفية لتوفير البطارية، فالتطبيق مش هيبعت المعاملات للمحل وانت مش فاتحه. اختار «غير مقيّد» عشان يفضل شغال.</td></tr></tbody></table></div><figure><svg viewBox="0 0 250 420" width="250" role="img" aria-label="اسمح بالرسائل، وفعّل الوصول للإشعارات" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="412" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><rect x="18" y="70" width="214" height="150" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="102" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">السماح لمحفظتي برو بقراءة</text><text x="125" y="124" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">الرسائل القصيرة (SMS)؟</text><rect x="34" y="150" width="86" height="40" rx="20.0" fill="#fff" stroke="#d2d2d7" stroke-width="2"/><text x="77.0" y="175.0" font-size="14" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">عدم السماح</text><rect x="130" y="150" width="86" height="40" rx="20.0" fill="#005ebd"/><text x="173.0" y="175.0" font-size="14" fill="#fff" text-anchor="middle" direction="rtl" font-weight="bold">السماح</text><rect x="125" y="145" width="96" height="50" rx="25.0" fill="none" stroke="#e5484d" stroke-width="3.5" stroke-dasharray="7 4"/><rect x="18" y="240" width="214" height="140" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="272" font-size="14" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">الوصول إلى الإشعارات</text><text x="125" y="298" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl">محفظتي برو</text><rect x="40" y="316" width="46" height="22" rx="11" fill="#1d6b45"/><circle cx="74" cy="327" r="9" fill="#fff"/><text x="125" y="364" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">فعّل المفتاح ووافق على التأكيد</text></svg><figcaption>اسمح بالرسائل، وفعّل الوصول للإشعارات</figcaption></figure></div>
-<p><b>لو الوصول للإشعارات باهت (مش بيتفعّل):</b> ده «الإعدادات المقيّدة» في أندرويد ١٣ فأحدث. افتح الإعدادات ← التطبيقات ← محفظتي برو ← دوس القائمة (⋮) فوق ← <b>«السماح بالإعدادات المقيّدة»</b> وأكّد، وبعدين فعّل الوصول للإشعارات. لو القائمة (⋮) مظهرتش افتح التطبيق مرة الأول.</p>
-<h3>إعداد البطارية حسب الموبايل</h3>
-<div class="row"><div>
-<table><thead><tr><th>الموبايل</th><th>اعمل إيه</th></tr></thead><tbody>
-<tr><th>Samsung</th><td>الإعدادات ← التطبيقات ← محفظتي برو ← البطارية ← <b>غير مقيّد</b>. وتأكد إن التطبيق مش مضاف في «التطبيقات النائمة».</td></tr>
-<tr><th>Xiaomi / Redmi</th><td>الإعدادات ← التطبيقات ← محفظتي برو ← توفير البطارية ← <b>بدون قيود</b>، وفعّل <b>«التشغيل التلقائي» (Autostart)</b>.</td></tr>
-<tr><th>OPPO / realme</th><td>الإعدادات ← البطارية ← محفظتي برو (أو «استخدام البطارية للتطبيق») ← فعّل <b>السماح بالنشاط في الخلفية</b> و<b>التشغيل التلقائي</b>. ولا تقفل التطبيق من «قفل التطبيقات».</td></tr>
-<tr><th>Huawei / Honor</th><td>الإعدادات ← البطارية ← تشغيل التطبيق ← محفظتي برو ← <b>إدارة يدوية</b> ← فعّل التشغيل التلقائي والتشغيل الثانوي والعمل في الخلفية.</td></tr>
-<tr><th>أي أندرويد تاني</th><td>الإعدادات ← التطبيقات ← محفظتي برو ← البطارية ← <b>غير مقيّد</b> (أو «بدون تحسين»).</td></tr></tbody></table></div><figure><svg viewBox="0 0 250 320" width="250" role="img" aria-label="البطارية ← غير مقيّد" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="312" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><text x="125" y="70" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">إعدادات ← التطبيقات ← محفظتي برو</text><rect x="18" y="90" width="214" height="130" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="122" font-size="15" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">البطارية</text><rect x="34" y="140" width="182" height="34" rx="10" fill="#fff" stroke="#d2d2d7"/><text x="125" y="162" font-size="13" fill="#59595f" text-anchor="middle" direction="rtl">تحسين</text><rect x="34" y="180" width="182" height="32" rx="10" fill="#e8f4ec" stroke="#1d6b45" stroke-width="3"/><text x="125" y="201" font-size="13" fill="#1d6b45" text-anchor="middle" direction="rtl" font-weight="bold">غير مقيّد (Unrestricted)</text><text x="125" y="262" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl">عشان التطبيق يفضل شغال في الخلفية</text><text x="125" y="284" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl">ويبعت المعاملات وانت مش فاتحه</text></svg><figcaption>البطارية ← غير مقيّد</figcaption></figure></div>
-<p class="note">لو سيبت إعداد البطارية، التطبيق هيبعت المعاملة أول ما تفتحه أو لما يلقط رسالة جديدة. المزامنة في الخلفية كل ٣٠ دقيقة تقريبًا ممكن تتأخر على الموبايلات اللي بتقفل التطبيقات بقوة.</p></section>
-
-<section class="step" id="s5"><h2><span class="n">٥</span>ربط الموبايل بمحلك</h2>
-<p>التطبيق لازم يتربط بمحلك مرة واحدة، عشان المعاملات توصل لصندوق الوارد بتاعك. مفيش باسورد بتكتبه: التطبيق بيعمل لنفسه حساب جهاز مخفي.</p>
-<div class="row"><div>
-<ol class="steplist"><li><b>على كمبيوتر المحل (أو أي جهاز تاني):</b> سجّل دخولك في محفظتي برو على الويب وافتح صندوق الوارد.</li><li>دوس <b>«اعرض كود ربط»</b>. هيظهر كود QR. الكود بيشتغل <b>مرة واحدة</b> وبيخلص بعد <b>١٠ دقايق</b>.</li><li><b>على الموبايل:</b> افتح «إذونات محفظتي برو» ودوس <b>«اسكن كود الربط»</b> ووجّه الكاميرا على الكود.</li><li>لو الكاميرا مش شغالة: اضغط <b>«مش قادر تمسح؟»</b> تحت الكود على الويب، واكتب رقم المتجر والكود في <b>«ربط يدوي من غير كاميرا»</b> على الموبايل.</li><li>لما تظهر رسالة نجاح الربط يبقى خلصنا.</li></ol></div><figure><svg viewBox="0 0 250 420" width="250" role="img" aria-label="على كمبيوتر المحل: ادخل حسابك واضغط «اعرض كود ربط»" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="412" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><text x="125" y="56" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">صفحة محفظتي برو على الكمبيوتر</text><rect x="18" y="74" width="214" height="200" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="104" font-size="15" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">ربط جهاز بالـ QR</text><rect x="50" y="120" width="150" height="36" rx="18.0" fill="#005ebd"/><text x="125.0" y="143.0" font-size="14" fill="#fff" text-anchor="middle" direction="rtl" font-weight="bold">اعرض كود ربط</text><rect x="85" y="172" width="80" height="80" fill="#fff" stroke="#1d1d1f" stroke-width="2"/><rect x="91" y="178" width="9" height="9" fill="#1d1d1f"/><rect x="104" y="207" width="9" height="9" fill="#1d1d1f"/><rect x="117" y="236" width="9" height="9" fill="#1d1d1f"/><rect x="130" y="199" width="9" height="9" fill="#1d1d1f"/><rect x="143" y="228" width="9" height="9" fill="#1d1d1f"/><rect x="156" y="191" width="9" height="9" fill="#1d1d1f"/><rect x="103" y="220" width="9" height="9" fill="#1d1d1f"/><rect x="116" y="183" width="9" height="9" fill="#1d1d1f"/><rect x="129" y="212" width="9" height="9" fill="#1d1d1f"/><rect x="142" y="241" width="9" height="9" fill="#1d1d1f"/><rect x="155" y="204" width="9" height="9" fill="#1d1d1f"/><rect x="102" y="233" width="9" height="9" fill="#1d1d1f"/><rect x="115" y="196" width="9" height="9" fill="#1d1d1f"/><rect x="128" y="225" width="9" height="9" fill="#1d1d1f"/><text x="125" y="268" font-size="11" fill="#59595f" text-anchor="middle" direction="rtl">الكود يشتغل مرة واحدة ١٠ دقايق</text><text x="125" y="330" font-size="12" fill="#005ebd" text-anchor="middle" direction="rtl">مش قادر تمسح؟</text><text x="125" y="352" font-size="11" fill="#59595f" text-anchor="middle" direction="rtl">اكتب الكود يدويًا من تحت الكود</text></svg><figcaption>على كمبيوتر المحل: ادخل حسابك واضغط «اعرض كود ربط»</figcaption></figure></div>
-<div class="row"><div></div><figure><svg viewBox="0 0 250 420" width="250" role="img" aria-label="في التطبيق: «اسكن كود الربط» ووجّه الكاميرا على الكود" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="412" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><text x="125" y="64" font-size="16" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">إذونات محفظتي برو</text><rect x="18" y="84" width="214" height="150" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="114" font-size="14" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">ربط التليفون بالمحل</text><rect x="40" y="136" width="170" height="42" rx="21.0" fill="#005ebd"/><text x="125.0" y="162.0" font-size="14" fill="#fff" text-anchor="middle" direction="rtl" font-weight="bold">اسكن كود الربط</text><rect x="35" y="131" width="180" height="52" rx="26.0" fill="none" stroke="#e5484d" stroke-width="3.5" stroke-dasharray="7 4"/><text x="125" y="206" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">وجّه الكاميرا على الكود</text><rect x="18" y="250" width="214" height="86" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="125" y="282" font-size="16" fill="#1d6b45" text-anchor="middle" direction="rtl" font-weight="bold">تم الربط ✓</text><text x="125" y="310" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">التليفون بقى جهاز تابع للمحل</text></svg><figcaption>في التطبيق: «اسكن كود الربط» ووجّه الكاميرا على الكود</figcaption></figure></div></section>
-
-<section class="step" id="s6"><h2><span class="n">٦</span>أول معاملة: إزاي تعرف إن كل حاجة شغالة</h2>
-<div class="row"><div>
-<p>بعد الربط، لما توصلك رسالة تحويل من المحفظة:</p>
-<ol class="steplist"><li><b>إشعار</b> على موبايلك: «تحويل وارد · افتح للمراجعة». (المبلغ مش بيظهر في الإشعار إلا لو شغّلت ده من الإعدادات، وعلى شاشة القفل بيفضل مخفي.)</li><li>دوس على الإشعار تفتح <b>شاشة المراجعة</b>: فيها المبلغ والمرسل ونوع المحفظة.</li><li>دوس <b>«تأكيد»</b> لو المعاملة صح. التأكيد بيتحفظ على الموبايل أول حاجة وبيتبعت للمحل لما يبقى فيه إنترنت.</li><li>شوف سطر المزامنة: <b>«اتبعت ١ · فاضل ٠»</b> يعني السجل وصل المحل. والمزامنة بتحصل لوحدها بعد ثواني من وصول الرسالة، ومعاها زرار «مزامنة الآن» لو عايز تعملها بإيدك.</li><li>افتح <b>صندوق الوارد على الويب</b> هتلاقي المعاملة مستنياك للمراجعة.</li></ol>
-<p class="note">جرّب الأول من غير تحويل حقيقي: افتح أي رسالة محفظة قديمة، دوس <b>مشاركة</b>، واختار <b>«محفظتي برو · مراجعة تحويل»</b> وشوف المعاينة قبل الحفظ.</p></div><figure><svg viewBox="0 0 250 200" width="250" role="img" aria-label="أول ما رسالة المحفظة توصل: إشعار على طول" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="192" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><rect x="14" y="40" width="222" height="78" rx="16" fill="#fff" stroke="#d2d2d7"/><text x="125" y="70" font-size="13" fill="#59595f" text-anchor="middle" direction="rtl">محفظتي برو</text><text x="125" y="96" font-size="15" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">تحويل وارد · افتح للمراجعة</text><text x="125" y="160" font-size="13" fill="#59595f" text-anchor="middle" direction="rtl">دوس على الإشعار</text></svg><figcaption>أول ما رسالة المحفظة توصل: إشعار على طول</figcaption></figure></div>
-<div class="row"><div></div><figure><svg viewBox="0 0 250 420" width="250" role="img" aria-label="شاشة المراجعة: المبلغ والمرسل، ودوس «تأكيد»" xmlns="http://www.w3.org/2000/svg" font-family="Tahoma,Arial,sans-serif">
-<rect x="4" y="4" width="242" height="412" rx="26" fill="#f4f6f5" stroke="#1d1d1f" stroke-width="4"/>
-<rect x="95.0" y="12" width="60" height="7" rx="3.5" fill="#1d1d1f"/><text x="125" y="58" font-size="16" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">المعاملات المستلمة</text><rect x="18" y="76" width="214" height="170" rx="14" fill="#fff" stroke="#d2d2d7"/><text x="205" y="106" font-size="13" fill="#59595f" text-anchor="end" direction="rtl">تحويل وارد</text><text x="125" y="150" font-size="24" fill="#1d6b45" text-anchor="middle" direction="rtl" font-weight="bold">1,200.00 جنيه</text><text x="125" y="178" font-size="13" fill="#1d1d1f" text-anchor="middle" direction="rtl">فودافون كاش · ...0001</text><rect x="40" y="196" width="170" height="38" rx="19.0" fill="#005ebd"/><text x="125.0" y="220.0" font-size="14" fill="#fff" text-anchor="middle" direction="rtl" font-weight="bold">تأكيد</text><rect x="35" y="191" width="180" height="48" rx="24.0" fill="none" stroke="#e5484d" stroke-width="3.5" stroke-dasharray="7 4"/><text x="125" y="276" font-size="14" fill="#1d1d1f" text-anchor="middle" direction="rtl" font-weight="bold">اتبعت 1 · فاضل 0</text><text x="125" y="298" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">السطر ده معناه إن السجل وصل المحل</text><text x="125" y="340" font-size="12" fill="#59595f" text-anchor="middle" direction="rtl">وبعدها يظهر في صندوق الوارد على الويب</text></svg><figcaption>شاشة المراجعة: المبلغ والمرسل، ودوس «تأكيد»</figcaption></figure></div></section>
-
-<section class="step" id="safety"><h2><span class="n">🛡</span>الأمان: التطبيق بيعمل إيه وما بيعملوش</h2>
-<div class="box safe"><h3>اللي بيعمله التطبيق</h3><ul>
-<li>بيقرا <b>رسائل المحافظ والبنوك الرسمية فقط</b> عشان يسجّل التحويلات الواردة.</li>
-<li>القراءة بتحصل <b>على الموبايل نفسه</b>. <b>نص الرسالة نفسه ما بيتحفظش ولا بيتبعت</b> في أي مكان، لا على الموبايل ولا على السيرفر.</li>
-<li>اللي بيتبعت للمحل: المبلغ ونوع العملية والمحفظة، وآخر ٤ أرقام من الرقم. واسم المرسل ورقمه ومرجع العملية بيتحفظوا في <b>خانة خاصة</b> بتظهر لمالك المحل ومراجع المعاملات بس.</li>
-<li>السجلات بتتمسح تلقائيًا بعد <b>٣٠ يوم</b>.</li></ul></div>
-<div class="box warn"><h3>اللي مش بيعمله</h3><ul>
-<li><b>مش بيحوّل فلوس ومش بيستقبل فلوس</b> ومش بيدخل على حسابك البنكي أو محفظتك. ده تطبيق تسجيل ومراجعة بس.</li>
-<li><b>رسائل الأكواد والأرقام السرية</b> (OTP، كود التحقق، كلمة المرور، الرقم السري) بتتجاهل فورًا من غير قراءة ولا حفظ.</li>
-<li>مش بيطلب منك أي بيانات بنكية أو كلمات سر.</li>
-<li>مش بيبعت أي حاجة لطرف تالت ولا لأي تحليلات.</li></ul></div>
-<p>تقدر تسحب أي صلاحية في أي وقت من إعدادات الموبايل، أو تلغي الربط من التطبيق بزرار <b>«إلغاء الربط على التليفون»</b>.</p></section>
-
-<section class="step" id="help"><h2><span class="n">؟</span>لو حصلت مشكلة</h2>
-<table><thead><tr><th>المشكلة</th><th>الحل</th></tr></thead><tbody>
-<tr><th>التثبيت اتمنع أو بيقول «التطبيق غير مثبت»</th><td>راجع الخطوة ٢ (السماح من المصدر) والخطوة ٣ (Play Protect). ولو عندك نسخة قديمة للتجربة (اسمها مشابه) متتداخلش مع الرسمية، فاحذف نسخة التجربة.</td></tr>
-<tr><th>الوصول للإشعارات باهت</th><td>«السماح بالإعدادات المقيّدة» من الخطوة ٤.</td></tr>
-<tr><th>المزامنة بتقول إنها فشلت</th><td>التطبيق بيكتب السبب تحت زرار المزامنة (مفيش إنترنت، أو الموبايل مش مربوط). افتح الإنترنت ودوس «مزامنة الآن».</td></tr>
-<tr><th>«كود الربط منتهي» أو «مرفوض»</th><td>الكود بيخلص بعد ١٠ دقايق ويتستخدم مرة واحدة. دوس «اعرض كود ربط» على الويب تاني واعمل ربط جديد. ولو كنت رابط قبل كده، دوس «إلغاء الربط على التليفون» وابدأ من أول.</td></tr>
-<tr><th>التحويلات مش بتظهر</th><td>اتأكد إن الربط تم، وإن الإشعارات والرسائل مسموحة، وإن البطارية «غير مقيّد».</td></tr>
-<tr><th>عايز أعرف إن فيه نسخة جديدة</th><td>التطبيق بيشيك على التحديثات لوحده وبيبعتلك إشعار فيه «ما الجديد». دوس عليه ودوس «تثبيت». لو مظهرش، افتح «إذونات محفظتي برو» وشوف كارت التحديث. التحديث بيتثبّت فوق النسخة القديمة من غير ما تمسح حاجة. أو نزّل أحدث نسخة من <a href="/download.html#android">صفحة التحميل</a>.</td></tr></tbody></table>
-<div class="box"><h3>محتاج مساعدة؟</h3><p style="margin:0">كلمنا على تليجرام <a class="ltr" href="https://t.me/mohafzatypro_bot" target="_blank" rel="noopener noreferrer">@mohafzatypro_bot</a> أو واتساب <a class="ltr" href="https://wa.me/201555560865" target="_blank" rel="noopener noreferrer">01555560865</a> أو على الإيميل <a class="ltr" href="mailto:mohafzatypro@gmail.com">mohafzatypro@gmail.com</a>، وابعتلنا نوع موبايلك (مثلًا Samsung A14) والخطوة اللي وقفت عندها.</p></div></section>
-</main><footer><div class="wrap"><div>© محفظتي برو — جميع الحقوق محفوظة</div><div><a href="/privacy.html">سياسة الخصوصية</a> · <a href="/terms.html">شروط الاستخدام</a> · <a href="/download.html">تحميل</a></div><div class="footer-contact" aria-label="التواصل والدعم"><strong>تواصل معنا:</strong><a href="https://www.facebook.com/share/14vAuBAnGHx/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">📘</span>Facebook</a><a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=mohafzatypro%40gmail.com" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✉️</span>mohafzatypro@gmail.com</a><a href="https://wa.me/201555560865" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💬</span>WhatsApp · 01555560865</a><a href="https://t.me/mohafzatypro_bot" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✈️</span>Telegram · @mohafzatypro_bot</a></div></div></footer>
-<script>(function(){var toggle=document.getElementById('menuToggle'),menu=document.getElementById('primaryLinks');if(!toggle||!menu)return;function setOpen(open,restoreFocus){toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'إغلاق قائمة التنقل':'فتح قائمة التنقل');menu.classList.toggle('is-open',open);if(restoreFocus)toggle.focus();}toggle.addEventListener('click',function(){setOpen(toggle.getAttribute('aria-expanded')!=='true');});menu.addEventListener('click',function(event){if(event.target.closest('a'))setOpen(false);});document.addEventListener('keydown',function(event){if(event.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true')setOpen(false,true);});var desktop=window.matchMedia('(min-width: 901px)');desktop.addEventListener('change',function(event){if(event.matches)setOpen(false);});})();</script>
-<script>(function(){var a=document.getElementById('apkDownload'),m=document.getElementById('apkMeta');if(!a||!window.fetch)return;fetch('/app/latest.json',{cache:'no-cache'}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j||j.schema!==1||!j.apkUrl||!/^https:\/\/mohafzatypro\.com\//.test(j.apkUrl)||!/^[0-9a-f]{64}$/.test(j.sha256||'')||/^0+$/.test(j.sha256))return;a.href=j.apkUrl;if(m){var mb=j.sizeBytes?' · '+(j.sizeBytes/1048576).toFixed(1)+' ميجا':'';m.textContent='الإصدار '+j.versionName+mb}}).catch(function(){})})();</script>
-</body></html>
+<body><a class="skip" href="#main">انتقل للمحتوى</a><header class="top"><div class="container nav"><a class="brand" href="/" aria-label="محفظتي برو، الرئيسية"><img src="/assets/brand-64.webp" alt="" width="38" height="38"><span>محفظتي <b>برو</b></span></a><nav class="desktop-nav" aria-label="روابط الموقع"><a href="/features">المميزات</a><a href="/#how">طريقة الاستخدام</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html" aria-current="page">دليل التثبيت</a></nav><div class="account-nav"><a href="/sign-in/" class="button secondary">تسجيل دخول</a></div><details class="mobile-site-menu"><summary><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>القائمة</span></summary><nav aria-label="روابط الموقع على الموبايل"><a href="/features">المميزات</a><a href="/#how">طريقة الاستخدام</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html" aria-current="page">دليل التثبيت</a><a href="/sign-in/">تسجيل دخول</a><a href="/trial/" class="mobile-trial-link">جرّب بدون تسجيل</a></nav></details></div></header>
+<main id="main" class="container page-main"><header class="page-intro"><p class="eyebrow">من أول فتح لحد التثبيت</p><h1>دليل التثبيت</h1><p>اختار نوع جهازك. لو هدفك التجربة بس، افتح الدفتر في المتصفح من غير تثبيت ولا تسجيل.</p></header>
+<nav class="jump-links" aria-label="اختار جهازك"><a href="#android">أندرويد</a><a href="#computer">الكمبيوتر</a><a href="#ios">آيفون وآيباد</a><a href="#fixes">لو حصلت مشكلة</a></nav>
+<section class="guide-section" id="android"><p class="device-label">تطبيق APK</p><h2>التثبيت على أندرويد</h2>
+<ol class="how-steps"><li><strong>نزّل الملف من الموقع الرسمي</strong><p>اضغط «تحميل أندرويد الرسمي» واستنى لحد ما التنزيل يخلص.</p></li><li><strong>افتح التنزيلات</strong><p>افتح ملف APK اللي نزّلته. لو أندرويد طلب إذن للتثبيت من مصدر التنزيل، سيب الإذن على قد التطبيق اللي استخدمته، واقفله بعد التثبيت.</p></li><li><strong>ثبّت أو حدّث</strong><p>لو تطبيق محفظتي برو موجود بالفعل، ثبّت التحديث فوق النسخة الحالية. بعد كده افتح التطبيق من الأيقونة.</p></li></ol>
+<a class="button primary" href="https://mohafzatypro.com/app/download-android">تحميل أندرويد الرسمي</a>
+<p class="inline-note">لو الجهاز رفض الملف أو ظهر إن التحميل غير آمن، ما تتخطّاش التحذير. ارجع للموقع الرسمي واتأكد من مصدر الملف.</p></section>
+<section class="guide-section" id="computer"><p class="device-label">Windows وmacOS</p><h2>الفتح والتثبيت من المتصفح</h2>
+<ol class="how-steps"><li><strong>افتح الموقع الرسمي</strong><p>افتح محفظتي برو في Chrome أو Edge. التطبيق شغّال من التبويب حتى لو ما ثبّتوش.</p></li><li><strong>لو ظهر اختيار تثبيت</strong><p>اضغط أيقونة التثبيت جنب عنوان الموقع أو اختار «تثبيت التطبيق» من قائمة المتصفح، لو الخيار ظاهر.</p></li><li><strong>افتح الدفتر</strong><p>استخدم الأيقونة اللي اتضافت، أو ارجع للمتصفح وسجّل دخول بنفس حساب الدفتر.</p></li></ol>
+<a class="button secondary" href="https://mohafzatypro.com/app/">افتح البرنامج الرسمي</a></section>
+<section class="guide-section" id="ios"><p class="device-label">Safari</p><h2>الإضافة للشاشة الرئيسية على آيفون وآيباد</h2>
+<ol class="how-steps"><li><strong>افتح البرنامج الرسمي في Safari</strong><p>استخدم نسخة الويب؛ ملف APK مش بيشتغل على iPhone أو iPad.</p></li><li><strong>اضغط مشاركة</strong><p>اختار «إضافة إلى الشاشة الرئيسية» لو ظهر، وبعدها اضغط «إضافة».</p></li><li><strong>افتح الأيقونة</strong><p>هيفتح معاك الدفتر. ربط موبايل التقاط إشعارات التحويلات بيتم على أندرويد.</p></li></ol>
+<a class="button secondary" href="https://mohafzatypro.com/app/">افتح البرنامج الرسمي</a></section>
+<section class="guide-section" id="fixes"><h2>لو حصلت مشكلة</h2>
+<details><summary>أندرويد بيقول «التطبيق غير مثبت»</summary><p>اتأكد إن تنزيل الملف اكتمل ومن الموقع الرسمي. ما تمسحش النسخة اللي عندك لمجرد إن التحديث اترفض، خصوصًا لو فيها بيانات لسه ما اتزامنتش.</p></details>
+<details><summary>مش لاقي اختيار التثبيت على الكمبيوتر</summary><p>تقدر تكمل من المتصفح. مكان خيار التثبيت وتوفّره بيختلف حسب المتصفح والجهاز.</p></details>
+<details><summary>فين إذن الاستقبال التلقائي؟</summary><p>بعد الدخول بحسابك على أندرويد، افتح «إعداد الاستقبال»، اربط الموبايل بنفس الدفتر، وفعّل إذن قراءة الإشعارات لو عايز تستخدم الاستقبال. الإذن مش مطلوب للتسجيل اليدوي.</p></details></section></main><footer class="footer"><div class="container"><a class="brand" href="/"><img src="/assets/brand-64.webp" alt="" width="30" height="30"><span>محفظتي برو</span></a><span>دفتر حسابات لمحلات المحافظ الإلكترونية</span><div>
+<a href="/features">المميزات</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html">التثبيت</a><a href="https://mohafzatypro.com/privacy.html">الخصوصية</a><a href="https://mohafzatypro.com/terms.html">الشروط</a></div></div></footer></body></html>

@@ -1,61 +1,11 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
-<head>
-<!-- Google tag (gtag.js) -->
-<script>
-  // Collect production-site visits only; keep Cloudflare preview traffic out of reports.
-  if (["mohafzatypro.com", "www.mohafzatypro.com"].includes(window.location.hostname)) {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function(){window.dataLayer.push(arguments);};
-    window.gtag('js', new Date());
-    window.gtag('config', 'G-HTXW8HD2WT');
-    document.addEventListener('click', function(event) {
-      var clickedElement = event.target;
-      if (clickedElement && clickedElement.nodeType !== 1) clickedElement = clickedElement.parentElement;
-      var clickedLink = clickedElement && clickedElement.closest ? clickedElement.closest('a[href]') : null;
-      if (!clickedLink) return;
-
-      var destinationUrl;
-      try {
-        destinationUrl = new URL(clickedLink.href, window.location.href);
-      } catch (error) {
-        return;
-      }
-      if (destinationUrl.origin !== window.location.origin) return;
-
-      var eventName = null;
-      if (destinationUrl.pathname === '/register.html' || destinationUrl.pathname === '/register/' ||
-          (destinationUrl.pathname === '/app/' && destinationUrl.hash === '#register')) {
-        eventName = 'click_start_free';
-      } else if (destinationUrl.pathname === '/download.html' || destinationUrl.pathname === '/download' || destinationUrl.pathname === '/download/') {
-        eventName = 'click_download';
-      }
-      if (!eventName) return;
-
-      window.gtag('event', eventName, {
-        page_path: window.location.pathname,
-        link_text: (clickedLink.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
-        destination_path: destinationUrl.pathname
-      });
-    });
-
-    var googleAnalyticsScript = document.createElement('script');
-    googleAnalyticsScript.async = true;
-    googleAnalyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-HTXW8HD2WT';
-    document.head.appendChild(googleAnalyticsScript);
-  }
-</script>
-
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>محفظتي برو | تحميل وتثبيت البرنامج على الهاتف والكمبيوتر</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f8f6">
+<title>محفظتي برو | تحميل وتثبيت البرنامج على الهاتف والكمبيوتر</title><link rel="icon" href="/assets/brand-64.webp" type="image/webp">
+<link rel="stylesheet" href="/assets/web-shell-v8.css"><link rel="stylesheet" href="/assets/web-pages-v8.css"><script src="/assets/web-menu-v8.js" defer></script>
 <meta name="description" content="محفظتي برو مجاني دون اشتراك أو رسوم. تعرّف على طريقة فتحه وتثبيته كتطبيق على Windows وأندرويد وآيفون.">
-<meta name="theme-color" content="#2f4a39">
 <link rel="canonical" href="https://mohafzatypro.com/download">
-<link rel="icon" href="/app/favicon.svg?v=20261107" type="image/svg+xml">
-<link rel="icon" href="/app/icon-192.png?v=20261107" type="image/png" sizes="192x192">
-<link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
-<link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ar_EG">
 <meta property="og:site_name" content="محفظتي برو">
@@ -70,37 +20,13 @@
 <meta name="twitter:title" content="تحميل محفظتي برو على Windows والموبايل">
 <meta name="twitter:description" content="محفظتي برو مجاني دون اشتراك أو رسوم. تعرّف على طريقة فتحه وتثبيته كتطبيق على Windows وأندرويد وآيفون.">
 <meta name="twitter:image" content="https://mohafzatypro.com/assets/og.png">
-<link rel="stylesheet" href="/style.css?v=perf-20261107b">
-<link rel="stylesheet" href="/home.css?v=1">
-<script defer src="/home.js?v=1"></script>
 </head>
-<body class="marketing">
-<a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
-<header class="nav"><div class="wrap">
-<a class="brand" href="/"><img src="/app/icon-transparent-192.png" alt="" width="34" height="34">محفظتي برو</a>
-<a class="btn sm mobile-start" href="/app/#register">ابدأ مجانًا</a>
-<div class="nav-actions"><button class="theme-toggle" type="button" id="themeToggle" aria-label="الوضع الداكن" aria-pressed="false" hidden><span aria-hidden="true">◐</span></button>
-<button class="menu-toggle" id="menuToggle" type="button" aria-label="فتح قائمة التنقل" aria-controls="primaryLinks" aria-expanded="false"><span class="menu-icon" aria-hidden="true"></span></button></div>
-<nav class="links" id="primaryLinks" aria-label="التنقل الرئيسي"><a class="hide-m" href="/#features">المميزات</a><a class="hide-m" href="/#how">طريقة الاستخدام</a><a class="hide-m" href="/#faq">أسئلة شائعة</a><a class="hide-m" href="/download.html">تحميل</a><a class="hide-m" href="/app/">دخول</a><a class="btn sm desktop-start" href="/app/#register">ابدأ مجانًا</a></nav>
-</div></header>
-<main class="doc" id="main-content" tabindex="-1"><h1>تحميل محفظتي برو</h1><div class="meta">اختر الطريقة المناسبة لجهازك</div>
-<p>محفظتي برو مجاني للتسجيل والاستخدام، ويمكنك استخدام جميع الوظائف المتاحة دون اشتراك أو رسوم.</p>
-<p><a class="btn" href="/app/">افتح البرنامج الآن</a></p>
-<h2 id="windows">١) تثبيت كتطبيق على Windows</h2>
-<ol class="steplist"><li>افتح <b>Microsoft Edge</b> أو <b>Google Chrome</b> على الكمبيوتر.</li><li>ادخل على <a href="/app/">صفحة البرنامج</a> وسجّل دخولك.</li><li>اضغط على أيقونة التثبيت في شريط العنوان (شكل شاشة صغيرة بسهم)، أو من قائمة المتصفح اختار <b>تثبيت محفظتي برو</b> / <b>Install app</b>.</li><li>هيظهر البرنامج بأيقونته في قائمة ابدأ وسطح المكتب، ويفتح في نافذة مستقلة. التحديثات بتوصل تلقائيًا.</li></ol>
-<h2 id="android">٢) تطبيق أندرويد (APK)</h2>
-<p>ثبّت التطبيق على موبايل أندرويد اللي بتوصله إشعارات المحافظ. بعد تفعيل الاستقبال التلقائي والسماح بقراءة الإشعارات، التطبيق يعرض بيانات العمليات المدعومة للمراجعة في صندوق الوارد.</p>
-<p><a class="btn" id="apkDownload" href="/app/download-android" download>⬇️ نزّل التطبيق (Android)</a> <a class="btn alt" id="installGuideLink" href="/install-guide">شرح التثبيت خطوة بخطوة</a></p>
-<p class="note">أحدث إصدار رسمي متاح لنظام أندرويد.</p>
-<ol class="steplist"><li>اضغط زر التحميل وانتظر اكتمال تنزيل الملف.</li><li>افتح ملف APK من التنزيلات، واسمح بالتثبيت من هذا المصدر إذا طلب Android ذلك.</li><li>أكمل التثبيت ثم افتح محفظتي برو وسجّل الدخول.</li></ol>
-<p class="note">بعد أول تثبيت، تقدر تراجع التحديثات من جوّه التطبيق.</p>
-<h2>٣) على أندرويد من المتصفح</h2>
-<p>المتصفح يفتح الدفتر وصندوق الوارد للمراجعة، لكنه ما بيقرأش إشعارات الموبايل.</p>
-<ol class="steplist"><li>يمكنك أيضًا فتح الرابط من <b>Chrome</b>.</li><li>القائمة (⋮) ثم <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li></ol>
-<h2>٤) على آيفون</h2>
-<ol class="steplist"><li>افتح الرابط من <b>Safari</b>.</li><li>اضغط زر المشاركة ثم <b>إضافة إلى الشاشة الرئيسية</b>.</li></ol>
-<div class="note"><b>ملف تثبيت Windows (.exe):</b> قيد التجهيز، وهنضيف رابطه هنا أول ما يكون جاهز. لحد وقتها التثبيت من المتصفح (الطريقة ١) بيدّيك نفس التجربة.</div>
-<h2>بياناتك ومقالات المساعدة</h2><p>يمكنك إعداد ربط المزامنة بين أجهزتك بعد تسجيل الدخول. راجع <a href="/privacy.html">سياسة الخصوصية</a>، وتصفح <a href="/articles/">دليل الحسابات اليومية</a> لمساعدة فريقك على تنظيم السجل.</p>
-</main><footer><div class="wrap"><div>© محفظتي برو — جميع الحقوق محفوظة</div><div><a href="/privacy.html">سياسة الخصوصية</a> · <a href="/terms.html">شروط الاستخدام</a> · <a href="/download.html">تحميل</a></div><div class="footer-contact" aria-label="التواصل والدعم"><strong>تواصل معنا:</strong><a href="https://www.facebook.com/share/14vAuBAnGHx/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">📘</span>Facebook</a><a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=mohafzatypro%40gmail.com" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✉️</span>mohafzatypro@gmail.com</a><a href="https://wa.me/201555560865" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💬</span>WhatsApp · 01555560865</a><a href="https://t.me/mohafzatypro_bot" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✈️</span>Telegram · @mohafzatypro_bot</a></div></div></footer>
-<script>(function(){var toggle=document.getElementById('menuToggle'),menu=document.getElementById('primaryLinks');if(!toggle||!menu)return;function setOpen(open,restoreFocus){toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'إغلاق قائمة التنقل':'فتح قائمة التنقل');menu.classList.toggle('is-open',open);if(restoreFocus)toggle.focus();}toggle.addEventListener('click',function(){setOpen(toggle.getAttribute('aria-expanded')!=='true');});menu.addEventListener('click',function(event){if(event.target.closest('a'))setOpen(false);});document.addEventListener('keydown',function(event){if(event.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true')setOpen(false,true);});var desktop=window.matchMedia('(min-width: 901px)');desktop.addEventListener('change',function(event){if(event.matches)setOpen(false);});})();</script>
-</body></html>
+<body><a class="skip" href="#main">انتقل للمحتوى</a><header class="top"><div class="container nav"><a class="brand" href="/" aria-label="محفظتي برو، الرئيسية"><img src="/assets/brand-64.webp" alt="" width="38" height="38"><span>محفظتي <b>برو</b></span></a><nav class="desktop-nav" aria-label="روابط الموقع"><a href="/features">المميزات</a><a href="/#how">طريقة الاستخدام</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html" aria-current="page">التحميل</a><a href="/install-guide.html">دليل التثبيت</a></nav><div class="account-nav"><a href="/sign-in/" class="button secondary">تسجيل دخول</a></div><details class="mobile-site-menu"><summary><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>القائمة</span></summary><nav aria-label="روابط الموقع على الموبايل"><a href="/features">المميزات</a><a href="/#how">طريقة الاستخدام</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html" aria-current="page">التحميل</a><a href="/install-guide.html">دليل التثبيت</a><a href="/sign-in/">تسجيل دخول</a><a href="/trial/" class="mobile-trial-link">جرّب بدون تسجيل</a></nav></details></div></header>
+<main id="main" class="container page-main"><header class="page-intro"><p class="eyebrow">اختار جهازك</p><h1>تحميل محفظتي برو</h1><p>اختار التحميل لأندرويد أو افتح الدفتر في المتصفح على جهازك.</p></header>
+<section class="device-grid" aria-label="خيارات التحميل">
+<article class="device-card"><p class="device-label">APK رسمي</p><h2>أندرويد</h2><p>نزّل التطبيق من موقع محفظتي برو. لو عندك نسخة مثبتة، حدّث فوقها من غير ما تحذفها.</p><div class="actions"><a class="button primary" href="https://mohafzatypro.com/app/download-android">تحميل أندرويد الرسمي</a><a class="button secondary" href="/install-guide.html#android">خطوات التثبيت</a></div></article>
+<article class="device-card"><p class="device-label">Windows وmacOS</p><h2>الكمبيوتر</h2><p>افتح الدفتر من المتصفح. لو Chrome أو Edge عرض لك خيار التثبيت، تقدر تفتحه بعد كده من الأيقونة.</p><div class="actions"><a class="button primary" href="/trial/">جرّب على المتصفح</a><a class="button secondary" href="/install-guide.html#computer">شرح التثبيت</a></div></article>
+<article class="device-card"><p class="device-label">Safari</p><h2>آيفون وآيباد</h2><p>استخدم نسخة الويب أو ضيفها للشاشة الرئيسية. ملف APK وإعداد استقبال إشعارات التحويلات مخصصين لأندرويد.</p><div class="actions"><a class="button primary" href="/install-guide.html#ios">الإضافة للشاشة الرئيسية</a><a class="button secondary" href="/trial/">افتح الدفتر</a></div></article>
+</section>
+<section class="page-note"><h2>بتجرّب لأول مرة؟</h2><p>ممكن تفتح دفتر جديد بدون تسجيل. بياناته بتفضل في المتصفح ده فقط؛ ربط الموبايل والمزامنة محتاجين حساب.</p><a class="button primary" href="/trial/">جرّب البرنامج بدون تسجيل</a></section></main><footer class="footer"><div class="container"><a class="brand" href="/"><img src="/assets/brand-64.webp" alt="" width="30" height="30"><span>محفظتي برو</span></a><span>دفتر حسابات لمحلات المحافظ الإلكترونية</span><div>
+<a href="/features">المميزات</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html">التثبيت</a><a href="https://mohafzatypro.com/privacy.html">الخصوصية</a><a href="https://mohafzatypro.com/terms.html">الشروط</a></div></div></footer></body></html>

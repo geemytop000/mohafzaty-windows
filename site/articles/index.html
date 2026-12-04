@@ -1,95 +1,24 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl"><head>
-<!-- Google tag (gtag.js) -->
-<script>
-  // Collect production-site visits only; keep Cloudflare preview traffic out of reports.
-  if (["mohafzatypro.com", "www.mohafzatypro.com"].includes(window.location.hostname)) {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function(){window.dataLayer.push(arguments);};
-    window.gtag('js', new Date());
-    window.gtag('config', 'G-HTXW8HD2WT');
-    document.addEventListener('click', function(event) {
-      var clickedElement = event.target;
-      if (clickedElement && clickedElement.nodeType !== 1) clickedElement = clickedElement.parentElement;
-      var clickedLink = clickedElement && clickedElement.closest ? clickedElement.closest('a[href]') : null;
-      if (!clickedLink) return;
-      var destinationUrl;
-      try { destinationUrl = new URL(clickedLink.href, window.location.href); } catch (error) { return; }
-      if (destinationUrl.origin !== window.location.origin) return;
-      var eventName = null;
-      if (destinationUrl.pathname === '/register.html' || destinationUrl.pathname === '/register/') eventName = 'click_start_free';
-      else if (destinationUrl.pathname === '/download.html' || destinationUrl.pathname === '/download' || destinationUrl.pathname === '/download/') eventName = 'click_download';
-      if (!eventName) return;
-      window.gtag('event', eventName, {
-        page_path: window.location.pathname,
-        link_text: (clickedLink.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
-        destination_path: destinationUrl.pathname
-      });
-    });
-
-    var googleAnalyticsScript = document.createElement('script');
-    googleAnalyticsScript.async = true;
-    googleAnalyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-HTXW8HD2WT';
-    document.head.appendChild(googleAnalyticsScript);
-  }
-</script>
-
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>محفظتي برو | أدلة المحافظ الإلكترونية في مصر</title>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f8f6">
+<title>محفظتي برو | أدلة المحافظ الإلكترونية في مصر</title><link rel="icon" href="/assets/brand-64.webp" type="image/webp">
+<link rel="stylesheet" href="/assets/web-shell-v8.css"><link rel="stylesheet" href="/assets/web-pages-v8.css"><script src="/assets/web-menu-v8.js" defer></script>
 <meta name="description" content="أدلة تفصيلية لفودافون كاش وأورنج كاش واتصالات e&amp; money وWE Pay وإنستا باي: الأكواد ورسوم التحويل والسحب والحدود اليومية والشهرية.">
-<meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="https://mohafzatypro.com/articles/">
-<meta property="og:type" content="website"><meta property="og:locale" content="ar_EG"><meta property="og:site_name" content="محفظتي برو"><meta property="og:title" content="أدلة المحافظ الإلكترونية في مصر"><meta property="og:description" content="أكواد المحافظ ورسوم التحويل والسحب والحدود اليومية والشهرية من مصادر رسمية."><meta property="og:url" content="https://mohafzatypro.com/articles/"><meta property="og:image" content="https://mohafzatypro.com/assets/og.png">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="أدلة المحافظ الإلكترونية في مصر"><meta name="twitter:description" content="أكواد المحافظ ورسوم التحويل والسحب والحدود اليومية والشهرية."><meta name="twitter:image" content="https://mohafzatypro.com/assets/og.png">
-<link rel="icon" href="/app/favicon.svg?v=20261107" type="image/svg+xml">
-<link rel="icon" href="/app/icon-192.png?v=20261107" type="image/png" sizes="192x192">
-<link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
-<link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap"><link rel="stylesheet" href="/style.css">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:site_name" content="محفظتي برو">
+<meta property="og:title" content="أدلة المحافظ الإلكترونية في مصر">
+<meta property="og:description" content="أكواد المحافظ ورسوم التحويل والسحب والحدود اليومية والشهرية من مصادر رسمية.">
+<meta property="og:url" content="https://mohafzatypro.com/articles/">
+<meta property="og:image" content="https://mohafzatypro.com/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="أدلة المحافظ الإلكترونية في مصر">
+<meta name="twitter:description" content="أكواد المحافظ ورسوم التحويل والسحب والحدود اليومية والشهرية.">
+<meta name="twitter:image" content="https://mohafzatypro.com/assets/og.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"أدلة المحافظ الإلكترونية في مصر","url":"https://mohafzatypro.com/articles/","inLanguage":"ar-EG","description":"أدلة أكواد ورسوم وحدود المحافظ الإلكترونية وخدمات الدفع في مصر."}</script>
-</head><body><header class="nav"><div class="wrap">
-<a class="brand" href="/"><img src="/app/icon-transparent-192.png" alt="" width="34" height="34">محفظتي برو</a>
-<button class="menu-toggle" id="menuToggle" type="button" aria-label="فتح قائمة التنقل" aria-controls="primaryLinks" aria-expanded="false"><span class="menu-icon" aria-hidden="true"></span></button>
-<nav class="links" id="primaryLinks" aria-label="التنقل الرئيسي"><a class="hide-m" href="/#features">المميزات</a><a class="hide-m" href="/features">كل المميزات</a><a class="hide-m" href="/articles/">الأدلة والمقالات</a><a class="hide-m" href="/download.html">تحميل</a><a class="hide-m" href="/login.html">دخول</a><a class="btn sm desktop-start" href="/register.html">ابدأ مجانًا</a></nav>
-<a class="btn sm mobile-start" href="/register.html">ابدأ مجانًا</a>
-</div></header>
-<main class="article-shell">
-<article class="doc article-main">
-<nav class="article-breadcrumbs" aria-label="مسار التنقل"><a href="/">الرئيسية</a><span aria-hidden="true">/</span><span>الأدلة والمقالات</span></nav>
-<h1>أدلة المحافظ الإلكترونية وخدمات الدفع في مصر</h1>
-<div class="article-meta"><span>أكواد الخدمات والتحويل</span><span>الرسوم والعمولات</span><span>الحدود اليومية والشهرية</span></div>
-<p class="article-lead">هنا تجد أدلة معلوماتية عن المحافظ الإلكترونية وخدمات الدفع في مصر. جمعنا الأكواد الأساسية ورسوم التحويل والسحب والحدود المنشورة، مع روابط إلى صفحات مقدمي الخدمة والبنك المركزي. تختلف الشروط حسب نوع المحفظة وتاريخ تسجيلها والقناة المستخدمة؛ لذلك راجع المصدر الرسمي قبل تنفيذ أي معاملة.</p>
-<div class="article-search" role="search" aria-label="البحث في الأدلة والمقالات">
-<label for="articleSearch">ابحث في الأدلة والمقالات</label>
-<input id="articleSearch" type="search" placeholder="مثال: فودافون كاش، الرسوم، ديون العملاء" autocomplete="off" disabled>
-<p id="articleSearchStatus" aria-live="polite">تقدر تبحث باسم الخدمة أو موضوع المقال.</p>
-</div>
-<h2>أدلة كل خدمة</h2>
-<div class="grid">
-<article class="card"><h3><a href="/articles/vodafone-cash-codes-fees-limits">فودافون كاش</a></h3><p>كود التحويل، رسوم الإرسال والسحب، والحدود اليومية والشهرية.</p><a href="/articles/vodafone-cash-codes-fees-limits">اقرأ الدليل</a></article>
-<article class="card"><h3><a href="/articles/orange-cash-codes-fees-limits">أكواد أورنج كاش: كود التحويل والرسوم</a></h3><p>كود #7115#، خطوات تحويل أورنج كاش، رسوم التحويل والسحب، وحدود المحافظ الحالية والجديدة.</p><a href="/articles/orange-cash-codes-fees-limits">اقرأ الدليل</a></article>
-<article class="card"><h3><a href="/articles/etisalat-cash-codes-fees-limits">e&amp; money — اتصالات كاش</a></h3><p>أكواد التحويل والاستعلام والسحب، ورسوم التحويل المنشورة.</p><a href="/articles/etisalat-cash-codes-fees-limits">اقرأ الدليل</a></article>
-<article class="card"><h3><a href="/articles/we-pay-codes-fees-limits">WE Pay — وي كاش</a></h3><p>كود الخدمة، رسوم التحويل والسحب، والحدود حسب تاريخ الاشتراك.</p><a href="/articles/we-pay-codes-fees-limits">اقرأ الدليل</a></article>
-<article class="card"><h3><a href="/articles/instapay-fees-limits-transfer-guide">إنستا باي InstaPay</a></h3><p>رسوم التحويل، الحدود لكل بنك، والاستعلام عن الرصيد.</p><a href="/articles/instapay-fees-limits-transfer-guide">اقرأ الدليل</a></article>
-<article class="card"><h3><a href="/articles/mobile-wallets-fees-limits-egypt">مقارنة الرسوم والحدود</a></h3><p>ملخص مقارن لرسوم التحويل والحدود اليومية والشهرية للمحافظ.</p><a href="/articles/mobile-wallets-fees-limits-egypt">اقرأ المقارنة</a></article>
-</div>
-<h2>مقالات الحسابات وإدارة المحل</h2>
-<div class="grid">
-<article class="card"><h3><a href="/articles/daily-wallet-shop-accounting">إدارة حسابات محل محافظ الكاش يوميًا</a></h3><p>تنظيم القيود ومراجعة الأرصدة اليومية.</p><a href="/articles/daily-wallet-shop-accounting">اقرأ المقال</a></article>
-<article class="card"><h3><a href="/articles/withdrawal-deposit-commission">حساب عمولة السحب والإيداع بدقة</a></h3><p>فصل مبلغ العملية عن العمولة وتوثيقها.</p><a href="/articles/withdrawal-deposit-commission">اقرأ المقال</a></article>
-<article class="card"><h3><a href="/articles/customer-credit-debit">إدارة ديون العملاء (دائن ومدين)</a></h3><p>متابعة المستحقات والمدفوعات والأرصدة.</p><a href="/articles/customer-credit-debit">اقرأ المقال</a></article>
-<article class="card"><h3><a href="/articles/daily-closing-drawer-reconciliation">الإقفال اليومي ومطابقة الدرج</a></h3><p>مطابقة النقدية والمحافظ مع دفتر المحل.</p><a href="/articles/daily-closing-drawer-reconciliation">اقرأ المقال</a></article>
-</div>
-<h2>أدلة بدء الاستخدام وتنظيم العمل</h2><div class="grid"><article class="card"><h3><a href="/articles/free-wallet-shop-accounting-software">برنامج حسابات لمحلات المحافظ بدون اشتراك: كيف تختار وتبدأ؟</a></h3><p>قائمة عملية لاختيار برنامج حسابات مجاني لمحل المحافظ: العمليات والعمولات والعملاء والتصدير، وخطوات بدء التسجيل في محفظتي برو بدون اشتراك.</p><a href="/articles/free-wallet-shop-accounting-software">اقرأ المقال</a></article>
-<article class="card"><h3><a href="/articles/wallet-shop-shift-handover">تسليم وردية محل المحافظ الإلكترونية: قائمة مراجعة بين الموظفين</a></h3><p>خطوات عملية لتسليم الدرج وأرصدة المحافظ والعمليات المعلقة بين ورديتين، مع نموذج تسليم ومثال لفرق النقدية وكيفية توثيقه.</p><a href="/articles/wallet-shop-shift-handover">اقرأ المقال</a></article>
-<article class="card"><h3><a href="/articles/paper-to-digital-wallet-ledger">نقل حسابات محل المحافظ من الدفتر الورقي إلى سجل رقمي</a></h3><p>خطة انتقال من الدفتر الورقي إلى برنامج حسابات المحل: تحديد تاريخ البداية، مطابقة الأرصدة، فصل المديونيات القديمة ومنع تكرار التسجيل.</p><a href="/articles/paper-to-digital-wallet-ledger">اقرأ المقال</a></article></div>
-<p class="review-note">آخر مراجعة للأدلة الجديدة: 3 نوفمبر 2026. قد تتغير الرسوم والأكواد والحدود؛ كل دليل يوضح مصدر معلوماته وتاريخ مراجعته. إذا اختلفت المعلومات في التطبيق أو رسالة التأكيد عن أي صفحة، اتبع ما يعرضه مقدم الخدمة قبل تنفيذ العملية.</p>
-</article>
-<aside class="article-sidebar" aria-label="التعريف بمحفظتي برو"><div class="article-promo-card">
-<p class="eyebrow">لأصحاب المحلات</p><h2>دفتر حسابات لمحل المحافظ وخدمات الدفع</h2>
-<p>سجّل حركة السحب والإيداع، وتابع الأرصدة والعمولات والعملاء من مكان واحد.</p>
-<ul><li>العمليات والعمولات</li><li>أرصدة الخطوط والدرج</li><li>الحسابات الدائنة والمدينة</li><li>التقارير والإقفال اليومي</li><li>التصدير والمزامنة والنسخ الاحتياطي</li></ul>
-<a class="btn" href="/register.html">ابدأ مجانًا</a><a class="promo-secondary" href="/app/">افتح البرنامج</a>
-<p class="promo-footnote">محفظتي برو دفتر لتسجيل العمليات التي تدخلها، ولا ينفذ التحويلات أو يقرأ أنظمة الشركات مباشرة.</p>
-</div></aside>
-</main><div class="article-mobile-cta" id="articleMobileCta"><div class="mobile-copy"><strong>محفظتي برو لأصحاب محلات الدفع الإلكتروني</strong><span>نظّم الحسابات والعمولات والأرصدة</span></div><a class="mobile-cta-link" href="/register.html">ابدأ مجانًا</a><button class="mobile-cta-close" id="closeArticleCta" type="button" aria-label="إخفاء الشريط">×</button></div><footer><div class="wrap"><div>© محفظتي برو — جميع الحقوق محفوظة</div><div><a href="/">الرئيسية</a> · <a href="/articles/">الأدلة والمقالات</a> · <a href="/download.html">تحميل</a> · <a href="/privacy.html">الخصوصية</a></div><div class="footer-contact" aria-label="التواصل والدعم"><strong>تواصل معنا:</strong><a href="https://www.facebook.com/share/14vAuBAnGHx/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">📘</span>Facebook</a><a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=mohafzatypro%40gmail.com" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✉️</span>mohafzatypro@gmail.com</a><a href="https://wa.me/201555560865" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💬</span>WhatsApp · 01555560865</a><a href="https://t.me/mohafzatypro_bot" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✈️</span>Telegram · @mohafzatypro_bot</a></div></div></footer><script>(function(){var t=document.getElementById('menuToggle'),m=document.getElementById('primaryLinks');if(t&&m){function setOpen(o,restore){t.setAttribute('aria-expanded',String(o));t.setAttribute('aria-label',o?'إغلاق قائمة التنقل':'فتح قائمة التنقل');m.classList.toggle('is-open',o);if(restore)t.focus();}t.addEventListener('click',function(){setOpen(t.getAttribute('aria-expanded')!=='true');});m.addEventListener('click',function(e){if(e.target.closest('a'))setOpen(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&t.getAttribute('aria-expanded')==='true')setOpen(false,true);});window.matchMedia('(min-width: 901px)').addEventListener('change',function(e){if(e.matches)setOpen(false);});}var c=document.getElementById('closeArticleCta'),b=document.getElementById('articleMobileCta');if(c&&b)c.addEventListener('click',function(){b.remove();});})();</script><script>(function(){var input=document.getElementById('articleSearch'),status=document.getElementById('articleSearchStatus');if(!input||!status)return;var grids=Array.prototype.slice.call(document.querySelectorAll('.article-main > .grid')),cards=[];grids.forEach(function(grid){Array.prototype.forEach.call(grid.querySelectorAll('.card'),function(card){cards.push(card);});});if(!cards.length)return;input.disabled=false;function normalize(value){return value.replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').toLocaleLowerCase('ar').trim();}function filter(){var query=normalize(input.value),visible=0;cards.forEach(function(card){var match=!query||normalize(card.textContent||'').includes(query);card.hidden=!match;if(match)visible++;});grids.forEach(function(grid){var visibleInGrid=grid.querySelectorAll('.card:not([hidden])').length,heading=grid.previousElementSibling;if(heading&&heading.tagName==='H2')heading.hidden=visibleInGrid===0;});if(!query){status.textContent='عرض '+visible+' دليلًا ومقالًا.';}else if(!visible){status.textContent='لا توجد نتائج. جرّب كلمة بحث أخرى.';}else{status.textContent='تم العثور على '+visible+' من الأدلة والمقالات.';}}input.addEventListener('input',filter);filter();})();</script>
-</body></html>
+</head>
+<body><a class="skip" href="#main">انتقل للمحتوى</a><header class="top"><div class="container nav"><a class="brand" href="/" aria-label="محفظتي برو، الرئيسية"><img src="/assets/brand-64.webp" alt="" width="38" height="38"><span>محفظتي <b>برو</b></span></a><nav class="desktop-nav" aria-label="روابط الموقع"><a href="/features">المميزات</a><a href="/#how">طريقة الاستخدام</a><a href="/articles/" aria-current="page">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html">دليل التثبيت</a></nav><div class="account-nav"><a href="/sign-in/" class="button secondary">تسجيل دخول</a></div><details class="mobile-site-menu"><summary><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>القائمة</span></summary><nav aria-label="روابط الموقع على الموبايل"><a href="/features">المميزات</a><a href="/#how">طريقة الاستخدام</a><a href="/articles/" aria-current="page">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html">دليل التثبيت</a><a href="/sign-in/">تسجيل دخول</a><a href="/trial/" class="mobile-trial-link">جرّب بدون تسجيل</a></nav></details></div></header>
+<main id="main" class="container page-main"><header class="page-intro"><p class="eyebrow">أدلة لأصحاب المحلات</p><h1>مقالات الحسابات</h1><p>اقرأ عن تسجيل العمليات ومتابعة العملاء وإقفال الدرج، وبعدها جرّب الخطوات في الدفتر.</p></header><section class="device-grid article-grid" aria-label="مقالات الحسابات وإدارة المحل"><article class="device-card"><p class="device-label">شغل اليوم</p><h2><a href="/articles/daily-wallet-shop-accounting">إدارة حسابات محل محافظ الكاش يوميًا</a></h2><p>رتّب الرصيد الافتتاحي، وسجّل كل حركة في وقتها، وراجع الأرصدة قبل الإقفال.</p><div class="actions"><a class="button secondary" href="/articles/daily-wallet-shop-accounting" aria-label="اقرأ: إدارة حسابات محل محافظ الكاش يوميًا">اقرأ المقال</a></div></article><article class="device-card"><p class="device-label">العمولات</p><h2><a href="/articles/withdrawal-deposit-commission">حساب عمولة السحب والإيداع بدقة</a></h2><p>افصل مبلغ العملية عن العمولة وراجع اللي اتسجّل في الدفتر.</p><div class="actions"><a class="button secondary" href="/articles/withdrawal-deposit-commission" aria-label="اقرأ: حساب عمولة السحب والإيداع بدقة">اقرأ المقال</a></div></article><article class="device-card"><p class="device-label">العملاء</p><h2><a href="/articles/customer-credit-debit">إدارة ديون العملاء (دائن ومدين)</a></h2><p>فرّق بين الفلوس اللي ليك واللي عليك، وسجّل المدفوعات لتسوية الرصيد.</p><div class="actions"><a class="button secondary" href="/articles/customer-credit-debit" aria-label="اقرأ: إدارة ديون العملاء (دائن ومدين)">اقرأ المقال</a></div></article><article class="device-card"><p class="device-label">الإقفال</p><h2><a href="/articles/daily-closing-drawer-reconciliation">الإقفال اليومي ومطابقة الدرج</a></h2><p>قارن الكاش ورصيد كل محفظة بالأرقام المسجّلة، وحدد سبب أي فرق.</p><div class="actions"><a class="button secondary" href="/articles/daily-closing-drawer-reconciliation" aria-label="اقرأ: الإقفال اليومي ومطابقة الدرج">اقرأ المقال</a></div></article><article class="device-card"><p class="device-label">الورديات</p><h2><a href="/articles/wallet-shop-shift-handover">تسليم وردية محل المحافظ الإلكترونية: قائمة مراجعة بين الموظفين</a></h2><p>نظّم تسليم الدرج والخطوط بين الموظفين من غير ما تضيع تفاصيل آخر وردية.</p><div class="actions"><a class="button secondary" href="/articles/wallet-shop-shift-handover" aria-label="اقرأ: تسليم وردية محل المحافظ الإلكترونية: قائمة مراجعة بين الموظفين">اقرأ المقال</a></div></article><article class="device-card"><p class="device-label">البدء</p><h2><a href="/articles/paper-to-digital-wallet-ledger">نقل حسابات محل المحافظ من الدفتر الورقي إلى سجل رقمي</a></h2><p>انقل حسابات المحل للدفتر الرقمي خطوة بخطوة، من غير تكرار القيود.</p><div class="actions"><a class="button secondary" href="/articles/paper-to-digital-wallet-ledger" aria-label="اقرأ: نقل حسابات محل المحافظ من الدفتر الورقي إلى سجل رقمي">اقرأ المقال</a></div></article><article class="device-card"><p class="device-label">اختيار البرنامج</p><h2><a href="/articles/free-wallet-shop-accounting-software">برنامج حسابات لمحلات المحافظ بدون اشتراك: كيف تختار وتبدأ؟</a></h2><p>اعرف الأدوات اللي تحتاجها لإدارة حسابات المحل، وإزاي تبدأ تجربها.</p><div class="actions"><a class="button secondary" href="/articles/free-wallet-shop-accounting-software" aria-label="اقرأ: برنامج حسابات لمحلات المحافظ بدون اشتراك: كيف تختار وتبدأ؟">اقرأ المقال</a></div></article></section><section class="page-note"><h2>أدلة خدمات الدفع</h2><p>اتأكد من الرسوم والحدود مع مزوّد الخدمة لأنها ممكن تتغيّر.</p><nav class="jump-links" aria-label="أدلة المحافظ على الموقع الرسمي"><a href="https://mohafzatypro.com/articles/vodafone-cash-codes-fees-limits">فودافون كاش</a><a href="https://mohafzatypro.com/articles/orange-cash-codes-fees-limits">أورنج كاش</a><a href="https://mohafzatypro.com/articles/etisalat-cash-codes-fees-limits">e&amp; money</a><a href="https://mohafzatypro.com/articles/we-pay-codes-fees-limits">WE Pay</a><a href="https://mohafzatypro.com/articles/instapay-fees-limits-transfer-guide">إنستا باي</a><a href="https://mohafzatypro.com/articles/mobile-wallets-fees-limits-egypt">مقارنة الرسوم والحدود</a></nav></section></main><footer class="footer"><div class="container"><a class="brand" href="/"><img src="/assets/brand-64.webp" alt="" width="30" height="30"><span>محفظتي برو</span></a><span>دفتر حسابات لمحلات المحافظ الإلكترونية</span><div>
+<a href="/features">المميزات</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html">التثبيت</a><a href="https://mohafzatypro.com/privacy.html">الخصوصية</a><a href="https://mohafzatypro.com/terms.html">الشروط</a></div></div></footer></body></html>

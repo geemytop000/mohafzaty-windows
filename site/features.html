@@ -1,59 +1,11 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
-<head>
-<script>
-  // Collect production-site visits only; keep Cloudflare preview traffic out of reports.
-  if (["mohafzatypro.com", "www.mohafzatypro.com"].includes(window.location.hostname)) {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function(){window.dataLayer.push(arguments);};
-    window.gtag('js', new Date());
-    window.gtag('config', 'G-HTXW8HD2WT');
-    document.addEventListener('click', function(event) {
-      var clickedElement = event.target;
-      if (clickedElement && clickedElement.nodeType !== 1) clickedElement = clickedElement.parentElement;
-      var clickedLink = clickedElement && clickedElement.closest ? clickedElement.closest('a[href]') : null;
-      if (!clickedLink) return;
-
-      var destinationUrl;
-      try {
-        destinationUrl = new URL(clickedLink.href, window.location.href);
-      } catch (error) {
-        return;
-      }
-      if (destinationUrl.origin !== window.location.origin) return;
-
-      var eventName = null;
-      if (destinationUrl.pathname === '/register.html' || destinationUrl.pathname === '/register/') {
-        eventName = 'click_start_free';
-      } else if (destinationUrl.pathname === '/download.html' || destinationUrl.pathname === '/download' || destinationUrl.pathname === '/download/') {
-        eventName = 'click_download';
-      }
-      if (!eventName) return;
-
-      window.gtag('event', eventName, {
-        page_path: window.location.pathname,
-        link_text: (clickedLink.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
-        destination_path: destinationUrl.pathname
-      });
-    });
-
-    var googleAnalyticsScript = document.createElement('script');
-    googleAnalyticsScript.async = true;
-    googleAnalyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-HTXW8HD2WT';
-    document.head.appendChild(googleAnalyticsScript);
-  }
-</script>
-
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>محفظتي برو | مميزات برنامج حسابات المحلات</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f8f6">
+<title>محفظتي برو | مميزات برنامج حسابات المحلات</title><link rel="icon" href="/assets/brand-64.webp" type="image/webp">
+<link rel="stylesheet" href="/assets/web-shell-v8.css"><link rel="stylesheet" href="/assets/web-pages-v8.css"><script src="/assets/web-menu-v8.js" defer></script>
 <meta name="description" content="اكتشف مميزات محفظتي برو: تسجيل عمليات السحب والإيداع، دفتر العملاء، مراجعة القيود، الإحصائيات، إقفال اليوم، وتصدير Excel والإيصالات. مجاني دون اشتراك.">
-<meta name="theme-color" content="#2f4a39">
 <link rel="canonical" href="https://mohafzatypro.com/features">
-<link rel="icon" href="/app/favicon.svg?v=20261107" type="image/svg+xml">
-<link rel="icon" href="/app/icon-192.png?v=20261107" type="image/png" sizes="192x192">
-<link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
-<link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ar_EG">
 <meta property="og:site_name" content="محفظتي برو">
@@ -67,52 +19,11 @@
 <meta name="twitter:title" content="مميزات محفظتي برو">
 <meta name="twitter:description" content="أدوات عملية لتنظيم عمليات المحافظ والعملاء ومراجعة الحسابات والإقفال اليومي.">
 <meta name="twitter:image" content="https://mohafzatypro.com/assets/og.png">
-<link rel="stylesheet" href="/style.css?v=perf-20261107b">
-<link rel="stylesheet" href="/home.css?v=1">
-<script defer src="/home.js?v=1"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"مميزات محفظتي برو","url":"https://mohafzatypro.com/features","inLanguage":"ar-EG","description":"مميزات برنامج محفظتي برو لتنظيم حسابات محلات الدفع الإلكتروني في مصر.","isPartOf":{"@type":"WebSite","name":"محفظتي برو","url":"https://mohafzatypro.com/"}}</script>
 </head>
-<body class="marketing">
-<a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
-<header class="nav"><div class="wrap">
-<a class="brand" href="/"><img src="/app/icon-transparent-192.png" alt="" width="34" height="34">محفظتي برو</a>
-<a class="btn sm mobile-start" href="/register.html">ابدأ مجانًا</a>
-<div class="nav-actions"><button class="theme-toggle" type="button" id="themeToggle" aria-label="الوضع الداكن" aria-pressed="false" hidden><span aria-hidden="true">◐</span></button>
-<button class="menu-toggle" id="menuToggle" type="button" aria-label="فتح قائمة التنقل" aria-controls="primaryLinks" aria-expanded="false"><span class="menu-icon" aria-hidden="true"></span></button></div>
-<nav class="links" id="primaryLinks" aria-label="التنقل الرئيسي"><a class="hide-m" href="/features" aria-current="page">المميزات</a><a class="hide-m" href="/articles/">الأدلة والمقالات</a><a class="hide-m" href="/download.html">تحميل</a><a class="hide-m" href="/login.html">دخول</a><a class="btn sm desktop-start" href="/register.html">ابدأ مجانًا</a></nav>
-</div></header>
-<main class="doc" id="main-content" tabindex="-1">
-<h1>مميزات محفظتي برو</h1>
-<p class="lead">نظّم حسابات شغلك في مكان واحد، وسجّل حركة المحافظ والدرج والعملاء وراجعها من خلال دفتر واضح وسهل الاستخدام.</p>
-<h2>أدوات إدارة المحل</h2>
-<div class="grid">
-<article class="card"><span class="ico" aria-hidden="true">⇄</span><h3>تسجيل العمليات اليومية</h3><p>سجّل عمليات السحب والإيداع وحركة المحافظ والدرج في دفتر واحد، وارجع لتفاصيل كل قيد ورصيده.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">♙</span><h3>دفتر العملاء والأرصدة</h3><p>تابع حساب كل عميل والرصيد المستحق له أو عليه، مع معرفة آخر حركة مسجلة لكل حساب.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">⌕</span><h3>مراجعة حسب النوع والخط والتاريخ</h3><p>صفِّ القيود المسجلة حسب نوع العملية والخط والتاريخ للوصول إلى الحركة التي تريد مراجعتها.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">▥</span><h3>إحصائيات الدفتر</h3><p>تابع حجم التداول في الأيام الأخيرة وإجمالي العمليات والأرباح التراكمية المحسوبة من القيود المسجلة.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">✓</span><h3>إقفال اليوم</h3><p>سجّل الرصيد الفعلي ورصيد الدفتر وأي فروق أو ملاحظات لتوثيق مراجعة نهاية اليوم.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">▤</span><h3>Excel والإيصالات</h3><p>صدّر بيانات الدفتر إلى Excel، واطبع الإيصالات وشاركها عبر WhatsApp.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">♧</span><h3>الموظفون والصلاحيات</h3><p>استخدم أدوار المدير والمحاسب والكاشير، مع إعدادات كلمة مرور للأقسام الحساسة.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">▦</span><h3>دفتر مستقل لكل فرع</h3><p>أنشئ دفترًا منفصلًا لكل فرع أو مؤسسة، وانتقل بينها من داخل البرنامج.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">▣</span><h3>نسخ احتياطي واستعادة</h3><p>نزّل نسخة احتياطية أو استعد نسخة محفوظة؛ وينشئ البرنامج نسخة قبل الاستعادة.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">☾</span><h3>واجهة عربية مرنة</h3><p>استخدم البرنامج على الهاتف أو الكمبيوتر، واختر المظهر الفاتح أو الداكن.</p></article>
-<article class="card"><span class="ico" aria-hidden="true">⌁</span><h3>العمل دون اتصال</h3><p>بعد تسجيل الدخول وفتح البرنامج على الجهاز، يمكنك تسجيل العمل محليًا دون اتصال. المزامنة بين الأجهزة تتطلب الإنترنت.</p></article>
-</div>
-<h2>خدمات الدفع التي يمكنك تنظيم حساباتها</h2>
-<p>يدعم الدفتر تسجيل حركات الخدمات التالية:</p>
-<ul class="steplist">
-<li>Vodafone Cash — فودافون كاش</li>
-<li>Etisalat Cash — اتصالات كاش</li>
-<li>Orange Cash — أورنج كاش</li>
-<li>InstaPay — إنستا باي</li>
-<li>WE Pay</li>
-</ul>
-<div class="note"><strong>معلومة مهمة عن حدود الخطوط والعمولات:</strong> تدخل الحدود اليومية والشهرية بعد التحقق منها لدى مقدم الخدمة، ويساعدك البرنامج على متابعة القيود التي تسجلها. البرنامج لا يتصل بمقدمي خدمات الدفع ولا يقرأ عداداتهم مباشرة، كما تختلف قيم العمولات وشروطها بحسب مقدم الخدمة.</div>
-<h2>ابدأ تنظيم شغلك</h2>
-<p>التسجيل والاستخدام مجانيان دون اشتراك أو رسوم.</p>
-<p><a class="btn" href="/register.html">أنشئ حسابك مجانًا</a> <a class="btn alt" href="/download.html">طريقة التحميل والتثبيت</a></p>
-<p>للتفاصيل العملية، تصفح <a href="/articles/">أدلة الحسابات والمقالات</a>.</p>
-</main>
-<footer><div class="wrap"><div>© محفظتي برو — جميع الحقوق محفوظة</div><div><a href="/features">المميزات</a> · <a href="/articles/">الأدلة والمقالات</a> · <a href="/privacy.html">سياسة الخصوصية</a> · <a href="/terms.html">شروط الاستخدام</a> · <a href="/download.html">تحميل</a></div><div class="footer-contact" aria-label="التواصل والدعم"><strong>تواصل معنا:</strong><a href="https://www.facebook.com/share/14vAuBAnGHx/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">📘</span>Facebook</a><a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=mohafzatypro%40gmail.com" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✉️</span>mohafzatypro@gmail.com</a><a href="https://wa.me/201555560865" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💬</span>WhatsApp · 01555560865</a><a href="https://t.me/mohafzatypro_bot" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✈️</span>Telegram · @mohafzatypro_bot</a></div></div></footer>
-<script>(function(){var toggle=document.getElementById('menuToggle'),menu=document.getElementById('primaryLinks');if(!toggle||!menu)return;function setOpen(open,restoreFocus){toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'إغلاق قائمة التنقل':'فتح قائمة التنقل');menu.classList.toggle('is-open',open);if(restoreFocus)toggle.focus();}toggle.addEventListener('click',function(){setOpen(toggle.getAttribute('aria-expanded')!=='true');});menu.addEventListener('click',function(event){if(event.target.closest('a'))setOpen(false);});document.addEventListener('keydown',function(event){if(event.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true')setOpen(false,true);});var desktop=window.matchMedia('(min-width: 901px)');desktop.addEventListener('change',function(event){if(event.matches)setOpen(false);});})();</script>
-</body></html>
+<body><a class="skip" href="#main">انتقل للمحتوى</a><header class="top"><div class="container nav"><a class="brand" href="/" aria-label="محفظتي برو، الرئيسية"><img src="/assets/brand-64.webp" alt="" width="38" height="38"><span>محفظتي <b>برو</b></span></a><nav class="desktop-nav" aria-label="روابط الموقع"><a href="/features" aria-current="page">المميزات</a><a href="/#how">طريقة الاستخدام</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html">دليل التثبيت</a></nav><div class="account-nav"><a href="/sign-in/" class="button secondary">تسجيل دخول</a></div><details class="mobile-site-menu"><summary><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>القائمة</span></summary><nav aria-label="روابط الموقع على الموبايل"><a href="/features" aria-current="page">المميزات</a><a href="/#how">طريقة الاستخدام</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html">دليل التثبيت</a><a href="/sign-in/">تسجيل دخول</a><a href="/trial/" class="mobile-trial-link">جرّب بدون تسجيل</a></nav></details></div></header>
+<main id="main" class="container page-main"><header class="page-intro"><p class="eyebrow">دفتر محل المحافظ</p><h1>مميزات محفظتي برو</h1><p>تابع الشغل من أول رصيد الدرج لحد إقفال اليوم. جرّب الوظائف الأساسية من غير تسجيل، واعمل حساب لما تحتاج المزامنة والاستقبال.</p></header>
+<section class="feature-grid feature-library" aria-label="أدوات محفظتي برو"><article><h3>الخطوط والأرصدة</h3><p>أضف خطوط المحافظ وحسابات البنوك، واضبط الأرصدة الافتتاحية واعرف المتبقي من الحدود المسجّلة لكل خط.</p></article><article><h3>السحب والإيداع</h3><p>سجّل الحركات يدويًا، وراجع السجل بالمبلغ والتاريخ والخط. العمولة إعداد مستقل حسب شغل محلك.</p></article><article><h3>العملاء والديون</h3><p>تابع «فلوس ليك» و«فلوس عليك»، وسجّل الدفعات لما الحساب يتسدّد كله أو جزء منه.</p></article><article><h3>التقارير وإقفال اليوم</h3><p>راجع ملخص اليوم، وقارن كاش الدرج وأرصدة الخطوط الفعلية بالأرقام اللي في الدفتر.</p></article><article><h3>الفروع والمستخدمين</h3><p>افصل دفاتر الفروع، وراجع الأدوار والإعدادات حسب طريقة شغل المحل.</p></article><article><h3>التصدير والنسخ الاحتياطي</h3><p>نزّل ملف للعمليات أو نسخة احتياطية من الإعدادات. نسخة التجربة بتوفر CSV وJSON.</p></article><article><h3>المزامنة بين الأجهزة</h3><p>بعد تسجيل الدخول، افتح نفس الحساب ونفس الدفتر من الموبايل أو الكمبيوتر.</p></article><article><h3>الاستقبال التلقائي</h3><p>الإشعارات المدعومة للاستلام أو الإرسال بتظهر في الوارد من الموبايل المتربط تلقائيًا. أكّد القيد بنفسك، أو فعّل التسجيل من غير مراجعة لبعض عمليات الاستلام المؤهلة. <a href="/#receive">اقرأ شرح الاستقبال التلقائي</a>.</p></article><article><h3>الفلترة ومراجعة الرصيد</h3><p>رسائل العروض مش تحويلات. التحويل اللي مفيهوش رقم عملية يفضل للمراجعة، ولو الرصيد في الإشعار بيظهر منفصل عن مبلغ العملية.</p></article></section>
+<section class="page-note"><h2>جرّب على دفتر فاضي</h2><p>ابدأ بإضافة خط وتسجيل حركة. محفظتي برو بيسجّل العمليات، ومش بيحوّل فلوس بنفسه.</p>
+<div class="actions"><a class="button primary" href="/trial/">جرّب البرنامج بدون تسجيل</a><a class="button secondary" href="/#how">طريقة الاستخدام</a></div></section></main><footer class="footer"><div class="container"><a class="brand" href="/"><img src="/assets/brand-64.webp" alt="" width="30" height="30"><span>محفظتي برو</span></a><span>دفتر حسابات لمحلات المحافظ الإلكترونية</span><div>
+<a href="/features">المميزات</a><a href="/articles/">مقالات الحسابات</a><a href="/#faq">أسئلة شائعة</a><a href="/download.html">التحميل</a><a href="/install-guide.html">التثبيت</a><a href="https://mohafzatypro.com/privacy.html">الخصوصية</a><a href="https://mohafzatypro.com/terms.html">الشروط</a></div></div></footer></body></html>

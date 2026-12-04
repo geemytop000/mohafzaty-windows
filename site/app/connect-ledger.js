@@ -167,5 +167,77 @@
     }
   }
 
-  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, preview: preview, MANUAL_NOTE: MANUAL_NOTE, possibleManualMatches: possibleManualMatches, classify: classify, legacyPending: legacyPending };
+  var BALANCE_PROVIDER = Object.freeze({vodafone_cash:'vodafone', orange_cash:'orange', etisalat_cash:'etisalat', we_pay:'we'});
+  var BALANCE_MAX_AGE_MS = 10 * 60 * 1000;
+  function egyptMobile(value) {
+    var phone = digits(value).replace(/^(?:0020|20)(1[0-9]{9})$/, '0$1');
+    return /^01[0-9]{9}$/.test(phone) ? phone : '';
+  }
+  function receiptBalanceCandidate(item, draft, details, wallets, receipts, enabledAt, now) {
+    var s = item && item.summary || {};
+    var balance = details && details.balanceAfterMinor;
+    var phone = egyptMobile(details && details.walletPhone);
+    var provider = BALANCE_PROVIDER[s.provider];
+    var occurred = Date.parse(s.occurredAt), received = Date.parse(s.receivedAt);
+    if (!Number.isSafeInteger(enabledAt) || enabledAt <= 0 || !Number.isFinite(now) ||
+        item?.status !== 'Reviewed' || item.duplicateOf || item.conflict || item.autoCommitted === true || item.autoReversedAt ||
+        !item.hasPrivate || item.privateErasedAt || !(item.expiresAt > now) ||
+        s.currency !== 'EGP' || s.confidenceBand !== 'high' || !(s.confidence >= 90) ||
+        !s.ruleId || s.ruleId === 'tolerant' || !/^[a-f0-9]{32}$/.test(s.refHash || '') ||
+        typeof details?.reference !== 'string' || !details.reference.trim() ||
+        (s.scamFlags && (!Array.isArray(s.scamFlags) || s.scamFlags.length)) ||
+        !Number.isSafeInteger(s.amountMinor) || s.amountMinor <= 0 ||
+        !draft || TYPE_BY_DIRECTION[s.direction] !== draft.type || s.amountMinor !== Math.round(draft.amount * 100) ||
+        cairoDate(occurred) !== draft.date ||
+        !Number.isSafeInteger(balance) || balance < 0 || balance > 100000000000 ||
+        !Number.isFinite(occurred) || !Number.isFinite(received) || !Number.isFinite(item.createdAt) ||
+        occurred < enabledAt || occurred < now - BALANCE_MAX_AGE_MS || occurred > now ||
+        received < occurred || received - occurred > 2 * 60 * 1000 || received > now ||
+        item.createdAt < received - 60 * 1000 || item.createdAt > now ||
+        !Object.hasOwn(BALANCE_PROVIDER, s.provider) || !phone || phone.slice(-4) !== s.walletLast4) return null;
+    var hits = (wallets || []).filter(w => w.providerType === provider && egyptMobile(w.phone) === phone);
+    if (hits.length !== 1 || hits[0].id !== draft.walletId) return null;
+    // An equally timestamped or newer movement on this line may already supersede this snapshot.
+    if ((receipts || []).some(row => {
+      var other = row && row.summary;
+      if (!other || row.id === item.id || row.status === 'Rejected' || row.duplicateOf ||
+          other.provider !== s.provider || !['in','out'].includes(other.direction) ||
+          (other.walletLast4 && other.walletLast4 !== s.walletLast4)) return false;
+      var eventAt = Date.parse(other.occurredAt);
+      return Number.isFinite(eventAt) ? eventAt >= occurred : row.createdAt >= item.createdAt;
+    })) return null;
+    return {balanceMinor: balance, walletId: draft.walletId, occurredAt: occurred};
+  }
+  function isLineChange(t, walletId, defaultWalletId) {
+    if (!t) return false;
+    var fallback = defaultWalletId === walletId;
+    if (t.type === 'تحويل قسم') {
+      var from = typeof t.from === 'string' && t.from.startsWith('w:') ? t.from.slice(2) : t.fromWalletId || (t.from === 'phone' && defaultWalletId);
+      var to = typeof t.to === 'string' && t.to.startsWith('w:') ? t.to.slice(2) : t.walletId || (t.to === 'phone' && defaultWalletId);
+      return from === walletId || to === walletId;
+    }
+    return Number(t.phoneDelta) !== 0 && Number.isFinite(Number(t.phoneDelta)) &&
+      (t.walletId ? t.walletId === walletId : fallback);
+  }
+  function receiptAdjustment(recs, candidate, currentBalance, txns, defaultWalletId, now) {
+    var main = recs[0];
+    if (!candidate || !main || main.walletId !== candidate.walletId || !Number.isFinite(currentBalance) ||
+        !Number.isFinite(now) || now < candidate.occurredAt || now - candidate.occurredAt > BALANCE_MAX_AGE_MS) return null;
+    var key = main.id + ':balance';
+    var changed = t => isLineChange(t, main.walletId, defaultWalletId);
+    var changedIds = new Set(txns.filter(changed).map(t => t.id));
+    if (txns.some(t => t && (t.id === key || (changed(t) ||
+        (t.correctionKind === 'void' && (changedIds.has(t.corrects) ||
+          (Array.isArray(t.correctsKids) && t.correctsKids.some(id => changedIds.has(id)))))) &&
+        (!Number.isFinite(t.at) || t.at >= candidate.occurredAt || (Number.isFinite(t.mAt) && t.mAt >= candidate.occurredAt))))) return null;
+    var expected = Math.round(currentBalance * 100) + Math.round(main.phoneDelta * 100);
+    var diff = candidate.balanceMinor - expected;
+    if (!diff || !Number.isSafeInteger(diff)) return null;
+    return {id:key, date:main.date, time:main.time, at:now, type:'تعديل رصيد', name:'ضبط رصيد الخط من الإشعار',
+      notes:'الرصيد حسب الإشعار بعد العملية: ' + (candidate.balanceMinor / 100) + ' جنيه',
+      amount:Math.abs(diff) / 100, flow:diff > 0 ? 'اضافة' : 'سحب', target:'w:' + main.walletId,
+      drawerDelta:0, phoneDelta:diff / 100, walletId:main.walletId, auto:true, parentId:main.id, receiptBalanceAdjustment:true};
+  }
+
+  return { PREFIX: PREFIX, REASONS: REASONS, digits: digits, cairoDate: cairoDate, matchWallet: matchWallet, alreadyPosted: alreadyPosted, plan: plan, preview: preview, MANUAL_NOTE: MANUAL_NOTE, possibleManualMatches: possibleManualMatches, classify: classify, legacyPending: legacyPending, receiptBalanceCandidate, receiptAdjustment };
 });

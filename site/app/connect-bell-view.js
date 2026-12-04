@@ -60,6 +60,9 @@ function viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLe
       ? '<button type="button" class="btn-save" data-act="addReceiptWallet" data-id="' + esc(it.id) + '">إضافة المحفظة</button>' : '';
     const reasons = [];
     if (r.kind === 'conflict') reasons.push('ممكن تكون مكررة. راجع العملية قبل التأكيد.');
+    if (s.amountMinor > 0 && !/^[a-f0-9]{32}$/i.test(s.refHash || '')) {
+      reasons.push('رقم العملية مش موجود. اتأكد من تفاصيلها في تطبيق المحفظة قبل التسجيل.');
+    }
     if (r.plan?.message) reasons.push(r.plan.message);
     if (manualMatch && !r.plan?.message?.includes('تحويل يدوي مشابه')) reasons.push('في تحويل يدوي مشابه. راجع القيد قبل التسجيل.');
     if (r.kind === 'refused') reasons.push(state.connect.refused[it.id] || 'التسجيل ما تمّش. راجع البيانات وجرّب تاني.');

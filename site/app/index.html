@@ -504,8 +504,8 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 
 </style>
 
-<script src="connect-ledger.js?v=official-155"></script>
-<script src="connect-bell-view.js?v=official-155"></script>
+<script src="connect-ledger.js?v=receipt-balance-1"></script>
+<script src="connect-bell-view.js?v=receipt-reference-review-1"></script>
 <script src="connect-qrcode.js"></script>
 <script src="wallet-reconcile.js?v=official-155"></script>
 <script>
@@ -583,7 +583,8 @@ const DEFAULTS = {
   transactionLabelStyle: 'merchant',
   withdrawDisplayName: 'سحب كاش',
   depositDisplayName: 'إيداع كاش',
-  lastBackup: 0
+  lastBackup: 0,
+  receiptBalanceSince: 0
 };
 
 const ALL_TYPE_LABELS = {
@@ -1965,7 +1966,7 @@ function walletsOverviewHtml(ws = getWallets()) {
     '</div></div>';
 }
 
-async function addMainTxn(manualDraft) {
+async function addMainTxn(manualDraft, receiptBalance = null) {
   if (!canWrite()) return;
   const d = manualDraft || state.draftMain;
   const amt = parseFloat(d.amount);
@@ -2032,10 +2033,15 @@ async function addMainTxn(manualDraft) {
       });
     }
   }
+  const balanceEntry = importId && receiptBalance
+    ? ConnectLedger.receiptAdjustment(recs, receiptBalance, getWalletStats(wid).balance, state.txns, getWallets()[0]?.id, Date.now())
+    : null;
+  if (balanceEntry) recs.push(balanceEntry);
   const prev = state.txns.slice();
   state.txns = state.txns.concat(recs);
   if (!(await persist('txns'))) { state.txns = prev; state.err = 'تعذر حفظ البيانات، حاول مرة أخرى.'; return render(); }
 
+  if (balanceEntry) audit('receipt_balance', 'ضبط رصيد الخط من الإشعار | ' + pid);
   audit('add', typeLabel(recs[0].type) + ' ' + fmt(amt) + ' — ' + name + ' — ' + recs[0].id);
   if (!manualDraft) {
     state.draftMain = { date: d.date, type: 'سحب', secDir: 'w', name: S().people[0], amount: '', notes: '', walletId: '', ref: '' };
@@ -2160,7 +2166,7 @@ async function undoLastPayment(id) {
 async function voidTxn(id) {
   const t = find(id); if (!t || isVoided(t)) return;
   if (t.type === 'تصحيح') return toast('سجل التصحيح لا يُلغى');
-  if (t.auto) return toast('ألغِ العملية الأصلية وهتتلغي العمولة معاها');
+  if (t.auto) return toast(t.receiptBalanceAdjustment ? 'ألغِ العملية الأصلية وهيلغى ضبط الرصيد المرتبط بيها' : 'ألغِ العملية الأصلية وهتتلغي العمولة معاها');
   if (!(await requireAuth('إلغاء عملية', 'void'))) return;
   const reason = prompt('اكتب سبب الإلغاء (إجباري):');
   if (reason === null) return;
@@ -2359,7 +2365,7 @@ async function downloadMonth(mk) {
   } catch (e) { console.error(e); toast('تعذر إنشاء الملف'); }
 }
 function backupObject() {
-  const s = Object.assign({}, state.settings); delete s.pwHash; delete s.pwSalt; delete s.passwords;
+  const s = Object.assign({}, state.settings); delete s.pwHash; delete s.pwSalt; delete s.passwords; delete s.receiptBalanceSince;
   return {
     app: 'wallet-ledger', version: APP_VERSION, exportedAt: new Date().toISOString(),
     txns: state.txns, opening: state.opening, settings: s, closings: state.closings, audit: state.audit
@@ -2412,7 +2418,7 @@ async function restoreFromText(text) {
     if (LOCAL_OK) localSet(RESTORE_MARK, JSON.stringify({ at: Date.now(), had: state.txns.length, restoring: obj.txns.length }));
     state.txns = obj.txns;
     state.opening = { drawer: Number(obj.opening && obj.opening.drawer) || 0, phone: Number(obj.opening && obj.opening.phone) || 0 };
-    state.settings = Object.assign({}, DEFAULTS, obj.settings || {}, { pwHash: keepH, pwSalt: keepS, passwords: keepPws, customPasswordsEnabled: keepCustom });
+    state.settings = Object.assign({}, DEFAULTS, obj.settings || {}, { pwHash: keepH, pwSalt: keepS, passwords: keepPws, customPasswordsEnabled: keepCustom, receiptBalanceSince: 0 });
     if (!Array.isArray(state.settings.people)) state.settings.people = [];
     state.closings = Array.isArray(obj.closings) ? obj.closings : [];
     state.audit = (Array.isArray(obj.audit) ? obj.audit : []).concat(oldAudit.filter(a => !(obj.audit || []).some(b => b.at === a.at && b.action === a.action && b.info === a.info)));
@@ -2631,7 +2637,7 @@ function canVoidDirectly() {
 function getReceiptData(id) {
   const t = find(id);
   if (!t) return null;
-  const c = state.txns.find(x => x.parentId === t.id);
+  const c = state.txns.find(x => x.parentId === t.id && x.type === 'عمولة');
   const commAmt = c ? Number(c.amount) || 0 : (t.type === 'عمولة' ? Number(t.amount) || 0 : 0);
   const curUser = getCurrentUser();
   const tenant = currentTenant();
@@ -2854,7 +2860,7 @@ function limitBar(label, used, limit) {
 
 // Connect bridge: post one Reviewed Connect item to the ledger through the normal main-transaction path
 // (same limits, same balance checks, same audit). Returns {ok:true} or {ok:false, reason, message}.
-async function postConnectItem(item, overrides) {
+async function postConnectItem(item, overrides, receiptBalance = null) {
   const pl = ConnectLedger.plan(item, getWallets(), state.txns, overrides);
   if (pl.action === 'skip') return { ok: pl.reason === 'already_posted', skipped: true, reason: pl.reason };
   if (pl.action === 'hold') return { ok: false, reason: pl.reason, message: pl.message };
@@ -2863,12 +2869,16 @@ async function postConnectItem(item, overrides) {
   state.importingId = dm.sourceImportId;
   state.draftMain = { date: dm.date, type: dm.type, secDir: 'w', name: '', amount: String(dm.amount), notes: 'من رسالة وصلت عن طريق ربط الإشعارات', walletId: dm.walletId, ref: '' };
   let refused;
-  try { await addMainTxn(); refused = state.err; }
+  try { await addMainTxn(undefined, receiptBalance); refused = state.err; }
   finally {
     state.err = '';
     state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
   }
-  if (ConnectLedger.alreadyPosted(state.txns, item)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
+  if (ConnectLedger.alreadyPosted(state.txns, item)) {
+    audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type);
+    const adjusted = Boolean(receiptBalance && state.txns.some(t => t.id === dm.sourceImportId + ':balance' && t.receiptBalanceAdjustment && !isVoided(t)));
+    return { ok: true, adjusted };
+  }
   return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
 
@@ -3334,8 +3344,11 @@ function detailModalHtml() {
     const p = find(t.parentId);
     if (p) related = '<div class="modal-row"><div class="k">مرتبطة بعملية</div><div class="v">' + esc(typeLabel(p.type)) + ' · ' + fmt(p.amount) + ' ' + CUR + '</div></div>';
   } else {
-    const c = state.txns.find(x => x.parentId === t.id);
+    const c = state.txns.find(x => x.parentId === t.id && x.type === 'عمولة');
     if (c) related = '<div class="modal-row"><div class="k">العمولة المرتبطة</div><div class="v">' + fmt(c.amount) + ' ' + CUR + '</div></div>';
+    const adjustment = state.txns.find(x => x.parentId === t.id && x.receiptBalanceAdjustment && !isVoided(x));
+    if (adjustment) related += '<div class="modal-row"><div class="k">ضبط رصيد الخط من الإشعار</div><div class="v">' +
+      esc(adjustment.notes) + '</div></div>';
   }
   let ledgerPart = '';
   if (hasPay(t) && !isVoided(t)) {
@@ -3589,7 +3602,7 @@ function connectReceiptFields(item, withBalance = false) {
   if (inwards) fields.push(['اسم الراسل', receipt?.name, 'auto']);
   fields.push(['رقم العملية', receipt?.reference, 'auto']);
   if (withBalance && Number.isSafeInteger(receipt?.balanceAfterMinor)) {
-    fields.push(['رصيد المحفظة بعد العملية', fmt(receipt.balanceAfterMinor / 100) + ' ' + CUR, 'auto']);
+    fields.push(['الرصيد المذكور في الإشعار', fmt(receipt.balanceAfterMinor / 100) + ' ' + CUR, 'auto']);
   }
   return fields.map(([label,value,dir]) => [label, value || '', dir, placeholder]);
 }
@@ -3660,7 +3673,8 @@ async function confirmConnectFromNotice(id, expected, button) {
     const money = new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2}).format(summary.amountMinor / 100);
     const direction = summary.direction === 'in' ? 'الاستلام' : 'التحويل الصادر';
     const agreed = await askConfirm('تأكدت من ' + direction + ' بمبلغ ' + money +
-      ' جنيه في تطبيق البنك أو المحفظة؟ الإشعار لوحده مش دليل. التأكيد هيسجّل العملية دي بس في الدفتر.');
+      ' جنيه في تطبيق البنك أو المحفظة؟ الإشعار لوحده مش دليل. التأكيد هيسجّل العملية في الدفتر.' +
+      (S().receiptBalanceSince > 0 ? ' لو الرصيد في الإشعار مطابق للتطبيق، ممكن يتضبط رصيد الخط حسب إعداد الدفتر.' : ''));
     if (!agreed) return;
     if (!latestNoticeQuickCandidate(id, expected) || state.connect.busy) {
       toast('حالة العملية اتغيّرت. افتح الوارد عشان تراجعها.');
@@ -3759,7 +3773,7 @@ async function connectLoadPrivate(items) {
         phone: String(p.counterpartyPhone || '').slice(0, 20),
         walletPhone: String(p.walletPhone || '').slice(0, 20),
         reference: String(p.reference || '').slice(0, 40),
-        balanceAfterMinor: Number.isSafeInteger(p.balanceAfterMinor) && p.balanceAfterMinor >= 0 ? p.balanceAfterMinor : null
+        balanceAfterMinor: Number.isSafeInteger(p.balanceAfterMinor) && p.balanceAfterMinor >= 0 && p.balanceAfterMinor <= 100000000000 ? p.balanceAfterMinor : null
       } : {};
       changed = true;
       renderConnectNotice();
@@ -3927,10 +3941,38 @@ async function bellMatch(id) {
   finally { state.connect.busy = false; render(); }
 }
 
+// Balance correction is only attempted by the browser that won the explicit review,
+// not by the background importer or when a receipt is linked to an existing entry.
+async function prepareReceiptBalance(item, draft, stillCurrent) {
+  const since = S().receiptBalanceSince;
+  const source = state.connect.source;
+  if (!source?.walletQr || !source.getPrivate || !Number.isSafeInteger(since) || since <= 0 ||
+      !item.hasPrivate || item.privateErasedAt || item.conflict || !(item.expiresAt > Date.now()) ||
+      !stillCurrent() || state.connect.feed !== 'ready' || !fbDb || !cloudUser?.uid) return null;
+  const candidate = details => ConnectLedger.receiptBalanceCandidate(item, draft, details, getWallets(),
+    state.connect.items, since, Date.now());
+  try {
+    const details = await source.getPrivate(item);
+    if (!candidate(details) || !stillCurrent() || S().receiptBalanceSince !== since) return null;
+    const remote = await cloudFetch(true);
+    if (!remote || !stillCurrent() || S().receiptBalanceSince !== since || remote.settings?.receiptBalanceSince !== since) return null;
+    const local = syncLocal(), merged = mergeData(local, remote);
+    // Don't base a write on a stale ledger or apply after disable on another device.
+    // Ignore list ordering and audit-only changes but include deletions and opening balances.
+    const map = rows => JSON.stringify(rows.map(t => [t.id, JSON.stringify(t)]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+    if (merged.settingsAt !== local.settingsAt || merged.openingAt !== local.openingAt ||
+        map(merged.txns) !== map(local.txns)) return null;
+    return state.connect.feed === 'ready' ? candidate(details) : null;
+  } catch (e) { return null; } // The reviewed transfer itself can still post normally.
+}
 async function bellConfirm(id, noticeExpected = null) {
   const quick = noticeExpected ? latestNoticeQuickCandidate(id, noticeExpected) : null;
   const it = noticeExpected ? quick?.item : state.connect.items.find(x => x.id === id);
-  if (!it || state.connect.busy || (noticeExpected && !canWrite())) return;
+  if (!it || state.connect.busy || getCurrentUser().role === 'cashier' || !canWrite()) return;
+  const source = state.connect.source, scope = state.connect.noticeScope, walletUid = cloudUser?.uid;
+  const stillCurrent = () => source && state.connect.source === source && state.connect.noticeScope === scope &&
+    cloudUser?.uid === walletUid && !state.locked && !state.loading && !state.restoring && getCurrentUser().role !== 'cashier';
+  if (!stillCurrent()) return;
   // The notification only confirms the canonical data on display, never a saved editable inbox draft.
   const d = noticeExpected ? {} : (state.connect.drafts[id] || {});
   if (it.status === 'Conflict' && !(await askConfirm('العملية دي متعلّمة إنها ممكن تكون مكررة. تسجّلها برضه؟'))) return;
@@ -3940,6 +3982,7 @@ async function bellConfirm(id, noticeExpected = null) {
     if (!(await askConfirm('في تحويل يدوي مشابه. تأكد من الدفتر، وسجّل العملية دي بس لو هي تحويل مختلف. متأكد؟'))) return;
     if (state.connect.busy) return;
   }
+  if (!stillCurrent()) return;
   state.connect.busy = true;
   try {
     const provisional = ConnectLedger.preview(it, getWallets(), state.txns, edits);
@@ -3953,8 +3996,9 @@ async function bellConfirm(id, noticeExpected = null) {
         toast('تعديل العملية قبل اعتمادها يحتاج مراجعة منفصلة. لم تُسجّل العملية.');
         return render();
       }
-      try { reviewed = await state.connect.source.decide(it, 'Reviewed', 'confirmed in wallet'); }
+      try { reviewed = await source.decide(it, 'Reviewed', 'confirmed in wallet'); }
       catch (e) { toast('تعذر تأكيد المراجعة. لم تُسجّل العملية في الدفتر.'); return render(); }
+      if (!stillCurrent()) return;
       if (canonical.action === 'hold') {
         state.connect.items = state.connect.items.map(row => row.id === id ? reviewed : row);
         toast('تم اعتماد المراجعة. راجع التعديلات مرة أخرى قبل التسجيل في الدفتر.');
@@ -3962,10 +4006,12 @@ async function bellConfirm(id, noticeExpected = null) {
       }
       postingEdits = undefined;
     }
-    const r = await postConnectItem(reviewed, postingEdits);
+    const balance = it.status === 'Pending Review' ? await prepareReceiptBalance(reviewed, provisional.draft, stillCurrent) : null;
+    if (!stillCurrent()) return;
+    const r = await postConnectItem(reviewed, postingEdits, balance);
     if (!r.ok) { state.connect.refused[id] = r.message || 'تعذر تسجيل العملية'; toast(r.message || 'تعذر تسجيل العملية'); return render(); }
     delete state.connect.refused[id];
-    toast('اتسجلت في الدفتر');
+    toast(r.adjusted ? 'اتسجلت العملية واتضبط رصيد الخط' : 'اتسجلت في الدفتر');
   } finally { state.connect.busy = false; }
   render();
 }
@@ -4522,6 +4568,44 @@ function viewWalletAutoPost() {
       : '<p class="hint">تغيير الإعداد متاح من حساب مالك الدفتر بس.</p>') +
     '</section>';
 }
+function viewReceiptBalanceSetting() {
+  const enabled = Number.isSafeInteger(S().receiptBalanceSince) && S().receiptBalanceSince > 0;
+  const owner = state.connect.source?.walletQr && getCurrentUser().role === 'admin' && cloudUser?.uid;
+  return '<section class="card wallet-auto-post" aria-labelledby="receiptBalanceTitle"><h3 id="receiptBalanceTitle">ضبط رصيد الخط تلقائيًا</h3>' +
+    '<p>بعد ما تأكّد عملية حديثة على نفس الخط، الدفتر ممكن يضبط رصيد الخط حسب الرصيد المكتوب في الإشعار. ده مش تحويل فلوس، ومش بيغيّر الكاش أو العمولة.</p>' +
+    '<p class="hint">الرسائل القديمة أو اللي مفيهاش رقم عملية ورقم خط كامل ما بتضبطش الرصيد.</p>' +
+    '<p role="status"><strong>الحالة: ' + (enabled ? 'مفعّل' : 'مقفول') + '</strong></p>' +
+    (owner ? '<button type="button" class="btn-save" data-act="receiptBalanceToggle">' + (enabled ? 'إيقاف ضبط الرصيد' : 'تفعيل ضبط الرصيد') + '</button>'
+      : '<p class="hint">التغيير متاح لمالك الدفتر بعد ربط الاستقبال.</p>') + '</section>';
+}
+let receiptBalanceSettingBusy = false;
+async function toggleReceiptBalance() {
+  const source = state.connect.source, uid = cloudUser?.uid, scope = state.connect.noticeScope, old = S().receiptBalanceSince;
+  const allowed = () => source?.walletQr && uid && uid === cloudUser?.uid && uid === fbAuth?.currentUser?.uid &&
+    source === state.connect.source && scope === state.connect.noticeScope && !state.loading && !state.locked &&
+    !state.restoring && getCurrentUser().role === 'admin';
+  if (!allowed() || receiptBalanceSettingBusy || state.connect.busy || !canWrite()) return;
+  receiptBalanceSettingBusy = true;
+  try {
+    const enabling = !(Number.isSafeInteger(old) && old > 0);
+    if (enabling && !(await askConfirm('الرصيد في الإشعار ممكن يكون غلط أو مزوّر. قارنه بتطبيق المحفظة قبل التأكيد. تفعّل ضبط رصيد الخط للعمليات الجديدة؟'))) return;
+    if (!allowed() || S().receiptBalanceSince !== old || !(await requireAuth('تغيير إعداد ضبط رصيد الخط', 'settings'))) return;
+    if (!allowed() || S().receiptBalanceSince !== old) return;
+    const settings = state.settings;
+    const next = enabling ? Date.now() : 0;
+    settings.receiptBalanceSince = next;
+    if (!(await persist('settings'))) {
+      if (state.settings === settings && settings.receiptBalanceSince === next) settings.receiptBalanceSince = old;
+      if (allowed()) toast('تعذّر حفظ الإعداد');
+      return;
+    }
+    if (allowed()) {
+      audit('receipt_balance_setting', enabling ? 'تفعيل ضبط رصيد الخط من الإشعار' : 'إيقاف ضبط رصيد الخط من الإشعار');
+      toast(enabling ? 'اتفعّل ضبط الرصيد للعمليات الجديدة بعد مزامنة الدفتر' : 'اتقفل ضبط الرصيد');
+      render();
+    }
+  } finally { receiptBalanceSettingBusy = false; }
+}
 async function showWalletAutoPost() {
   const src = state.connect.source, manager = src?.autoPostManagement, walletUid = cloudUser?.uid;
   const allowed = () => manager && walletUid && cloudUser?.uid === walletUid &&
@@ -4689,7 +4773,7 @@ function viewConnectLink() {
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
   const devices = viewCaptureSetupCard(), autoPost = viewWalletAutoPost(), health = viewCaptureStatusCard();
-  if (walletQrMode()) return devices + health + head + autoPost + viewDevicePairing() + viewWalletQrDevices() +
+  if (walletQrMode()) return devices + health + head + autoPost + viewReceiptBalanceSetting() + viewDevicePairing() + viewWalletQrDevices() +
     '<section class="card"><h3>ربط من نفس الدفتر</h3><p class="hint">من غير إيميل أو باسورد إضافي. اعرض الكود على الكمبيوتر وامسحه بالأندرويد، وبعدها فعّل إذن قراءة الإشعارات.</p>' +
     (f.err ? '<p role="status">' + esc(f.err) + '</p>' : '') + '</section>';
   if (linked) return devices + health + head + autoPost + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
@@ -4832,6 +4916,7 @@ async function handleClick(e) {
     case 'tab': return goTab(el.dataset.tab);
     case 'walletTour': return startWalletTour();
     case 'autoPostSettings': return showWalletAutoPost();
+    case 'receiptBalanceToggle': return toggleReceiptBalance();
     case 'mobileMore':
       state.mobileMenuOpen = !state.mobileMenuOpen;
       render();
@@ -5044,13 +5129,14 @@ async function readCloudLedger(col, md, get) {
     return s.data().s;
   }).join('');
 }
-async function cloudFetch() {
+async function cloudFetch(serverOnly = false) {
   const col = ledgerCol();
-  const m = await firestoreGet(col.doc(PROFILE + '_meta'));
+  const get = serverOnly ? ref => ref.get({source:'server'}) : firestoreGet;
+  const m = await get(col.doc(PROFILE + '_meta'));
   if (!m.exists || !m.data().n) return null;
   const md = m.data();
-  if (cloudCache.t === md.t && cloudCache.str) return JSON.parse(cloudCache.str);
-  const str = await readCloudLedger(col, md, firestoreGet);
+  if (!serverOnly && cloudCache.t === md.t && cloudCache.str) return JSON.parse(cloudCache.str);
+  const str = await readCloudLedger(col, md, get);
   cloudCache = { t: md.t, str };
   return JSON.parse(str);
 }

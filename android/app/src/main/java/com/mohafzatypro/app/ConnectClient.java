@@ -515,10 +515,25 @@ public final class ConnectClient {
         String refKey = ref.isEmpty() ? null : ref + "_" + summary.optString("kind");
         JSONObject refDoc = refKey == null ? null : read(c, base + "/refs/" + refKey);
 
+        JSONObject privateBlock = new JSONObject();
         boolean hasPrivate = false;
         if (priv != null) {
-            Iterator<String> it = priv.keys();
-            while (it.hasNext()) { Object v = priv.opt(it.next()); if (v != null && v != JSONObject.NULL && !"".equals(v)) hasPrivate = true; }
+            for (String f : new String[]{"counterpartyName", "counterpartyPhone", "walletPhone", "reference"}) {
+                Object v = priv.opt(f);
+                if (v instanceof String && !((String) v).isEmpty()) {
+                    privateBlock.put(f, v);
+                    hasPrivate = true;
+                } else privateBlock.put(f, JSONObject.NULL);
+            }
+            // The new balance belongs only in the Wallet project's restricted private block.
+            Object balance = priv.opt("balanceAfterMinor");
+            if (CaptureState.walletQr(c) && balance instanceof Number) {
+                double n = ((Number) balance).doubleValue();
+                if (n >= 0 && n <= 100000000000L && n == Math.rint(n)) {
+                    privateBlock.put("balanceAfterMinor", (long) n);
+                    hasPrivate = true;
+                }
+            }
         }
         String status = "Pending Review", gate = "review";
         JSONObject conflict = null, decisionsOne = null;
@@ -532,6 +547,8 @@ public final class ConnectClient {
             status = "Conflict"; gate = "conflict";
             conflict = new JSONObject().put("with", refDoc.optString("itemId")).put("reason", "same_reference")
                     .put("strength", "strong").put("evidence", "refHash");
+        } else if (allowAuto && !ref.matches("[a-f0-9]{32}")) {
+            gate = "missing_reference";
         } else if (allowAuto) {
             JSONObject settings = read(c, base + "/settings/autosave");
             usage = read(c, base + "/usage/" + day);
@@ -558,13 +575,7 @@ public final class ConnectClient {
 
         List<JSONObject> w = new ArrayList<>();
         w.add(write(c, base + "/items/" + key, item, false, "createdAt"));
-        if (hasPrivate) {
-            JSONObject b = new JSONObject();
-            for (String f : new String[]{"counterpartyName", "counterpartyPhone", "walletPhone", "reference"}) {
-                Object v = priv.opt(f); b.put(f, v == null ? JSONObject.NULL : v);
-            }
-            w.add(write(c, base + "/items/" + key + "/private/block", b, false));
-        }
+        if (hasPrivate) w.add(write(c, base + "/items/" + key + "/private/block", privateBlock, false));
         JSONObject ex = new JSONObject().put("expiresAt", exp).put("hasPrivate", hasPrivate)
                 .put("refKey", refKey != null && refDoc == null ? refKey : JSONObject.NULL);
         w.add(write(c, base + "/expiry/" + key, ex, false));

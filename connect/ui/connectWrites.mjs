@@ -35,7 +35,10 @@ export function buildSubmit(ctx) {
   for (const k of ['rawText', 'text', 'body']) if (k in summary) throw new Error('raw_text_not_allowed');
   const base = 'orgs/' + orgId;
   const expiresAt = { __ts: nowMs + RETENTION_MS };
-  const hasPrivate = !!priv && Object.values(priv).some(v => v != null && v !== '');
+  const balance = priv?.balanceAfterMinor;
+  const allowBalance = ctx.walletQr === true && Number.isSafeInteger(balance) && balance >= 0 && balance <= 100000000000;
+  const hasPrivate = allowBalance || !!priv && ['counterpartyName','counterpartyPhone','walletPhone','reference']
+    .some(key => typeof priv[key] === 'string' && priv[key] !== '');
   const ref = summary.refHash ? summary.refHash + '_' + summary.kind : null;
   const cleanSummary = {};
   for (const [k, v] of Object.entries(summary)) if (v !== undefined) cleanSummary[k] = v;
@@ -44,6 +47,8 @@ export function buildSubmit(ctx) {
   if (refTaken) {
     status = 'Conflict'; autoGate = 'conflict';
     conflict = { with: refTaken, reason: 'same_reference', strength: 'strong', evidence: 'refHash' };
+  } else if (ctx.allowAuto !== false && ctx.walletQr === true && !/^[a-f0-9]{32}$/.test(summary.refHash || '')) {
+    autoGate = 'missing_reference';
   } else if (ctx.allowAuto !== false) {
     const gate = autoGate_(ctx);
     autoGate = gate;
@@ -61,7 +66,8 @@ export function buildSubmit(ctx) {
     counterpartyName: priv.counterpartyName == null ? null : priv.counterpartyName,
     counterpartyPhone: priv.counterpartyPhone == null ? null : priv.counterpartyPhone,
     walletPhone: priv.walletPhone == null ? null : priv.walletPhone,
-    reference: priv.reference == null ? null : priv.reference } });
+    reference: priv.reference == null ? null : priv.reference,
+    ...(allowBalance ? {balanceAfterMinor:balance} : {}) } });
   docs.push({ path: base + '/expiry/' + key, create: true, data: { expiresAt, hasPrivate, refKey: ref && !refTaken ? ref : null } });
   docs.push({ path: base + '/audit/' + key + '_1', create: true, data: {
     uid, at: SERVER_TIME, orgId, action: autoCommitted ? 'auto_commit' : 'submit', id: key, status, gate: autoGate,

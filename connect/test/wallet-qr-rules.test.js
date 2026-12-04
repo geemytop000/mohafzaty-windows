@@ -81,12 +81,21 @@ test('paired device submits one synthetic receipt; only its ledger owner reviews
     refHash:'b'.repeat(32),counterpartyHash:null,counterpartyLast4:'0001',scamFlags:[]
   };
   const tx=buildSubmit({orgId:org,uid:'phone',key,summary,nowMs:now,
-    priv:{counterpartyName:'Test',counterpartyPhone:null,walletPhone:null,reference:'111'},settings:null});
+    priv:{counterpartyName:'Test',counterpartyPhone:null,walletPhone:null,reference:'111',balanceAfterMinor:0},settings:null,walletQr:true});
   const convert=v=>v?.__serverTime ? serverTimestamp() : v?.__ts!==undefined ? new Date(v.__ts) :
     Array.isArray(v) ? v.map(convert) : v&&typeof v==='object' ? Object.fromEntries(Object.entries(v).map(([k,x])=>[k,convert(x)])) : v;
-  const batch=writeBatch(db);
-  for(const w of tx.docs) batch.set(doc(db,w.path.replace(/^orgs\//,'qrWalletOrgs/')),convert(w.data));
-  await assertSucceeds(batch.commit());
+  const buildBatch=badBalance=>{
+    const batch=writeBatch(db);
+    for(const w of tx.docs) batch.set(doc(db,w.path.replace(/^orgs\//,'qrWalletOrgs/')),
+      convert(w.path.endsWith('/private/block') && badBalance != null ? {...w.data,balanceAfterMinor:badBalance} : w.data));
+    return batch.commit();
+  };
+  await assertFails(buildBatch(-1));
+  await assertFails(buildBatch(5.25));
+  await assertSucceeds(buildBatch());
+  const ownerPrivate=(await getDoc(p(owner,org,'/items/'+key+'/private/block'))).data();
+  assert.equal(ownerPrivate.balanceAfterMinor,0);
+  assert.equal((await getDoc(p(owner,org,'/items/'+key))).data().summary.balanceAfterMinor,undefined);
   await assertFails(getDoc(p(db,org,'/items/'+key+'/private/block')));
   await assertFails(getDoc(p(outsider,org,'/items/'+key)));
   await assertFails(getDoc(p(db,anotherLedger)));
@@ -211,7 +220,10 @@ test('real Auth emulator credentials can redeem the code through the Android RES
     assert.equal(parsed.summary.counterpartyHash,null);
     const itemId=id(parsed.key);
     const {buildSubmit}=await import('../ui/connectWrites.mjs');
-    const tx=buildSubmit({orgId,uid:mobile.uid,key:itemId,summary:parsed.summary,priv:parsed.private,nowMs:Date.now(),settings:null});
+    const tx=buildSubmit({orgId,uid:mobile.uid,key:itemId,summary:parsed.summary,priv:parsed.private,nowMs:Date.now(),
+      walletQr:true,settings:{enabled:true,policyVersion:'autosave-v1',directions:['in'],amountCapMinor:20000,
+        knownNumbersOnly:false,dailyCountCap:10,dailyAmountCapMinor:50000}});
+    assert.equal(tx.status,'Pending Review'); assert.equal(tx.autoGate,'missing_reference');
     const value=v=>v===null ? {nullValue:null} : typeof v==='string' ? str(v) : typeof v==='boolean' ? {booleanValue:v}
       : typeof v==='number' ? Number.isInteger(v) ? {integerValue:String(v)} : {doubleValue:v}
       : v.__ts!==undefined ? {timestampValue:new Date(v.__ts).toISOString()}

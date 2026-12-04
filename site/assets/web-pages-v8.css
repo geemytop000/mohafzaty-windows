@@ -66,3 +66,14 @@
 .official-preview-film p:not(.eyebrow){color:var(--soft);max-width:28rem}
 .official-preview-film video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:#143528;border-radius:13px}
 @media(max-width:690px){.official-preview-film{grid-template-columns:1fr;gap:.55rem;padding-bottom:1.8rem}}
+
+/* Wallet code guides strip (home) */
+.wallet-guides{padding-block:1rem 1.6rem}
+.wallet-guides h2{margin:.15rem 0 .65rem;font-size:clamp(1.7rem,3.6vw,2.6rem);line-height:1.2;font-weight:900}
+.guide-grid{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;padding:0;margin:1.2rem 0 0}
+.guide-grid a{display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;height:100%;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:13px;background:#fff;text-decoration:none;color:var(--ink)}
+.guide-grid a:hover,.guide-grid a:focus-visible{border-color:var(--green);text-decoration:none}
+.guide-grid .code{direction:ltr;unicode-bidi:isolate;font-family:ui-monospace,Consolas,monospace;font-weight:900;color:var(--green);font-size:1.18rem;letter-spacing:.02em}
+.guide-grid .guide-name{color:var(--soft);font-size:.98rem}
+@media(max-width:745px){.guide-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:430px){.guide-grid{grid-template-columns:1fr}}

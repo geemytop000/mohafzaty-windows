@@ -5466,7 +5466,7 @@ function showAuthForm(mode, note) {
     '<div id="auMsg" style="min-height:20px;font-size:13px;color:#8C3A2E;margin-bottom:8px">' + (note || '') + '</div>' +
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
-    (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="https://mohafzatypro.com/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="https://mohafzatypro.com/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
+    (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
           : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>') + '<button type="button" id="auGoogle" style="' + AUTH_BTN + 'margin-top:8px;background:#fff;border:1px solid #78947f;color:#214531">المتابعة بـGoogle</button>' + walletGuestLink()
   );
   const q = function (s) { return o.querySelector(s); };
@@ -5586,7 +5586,7 @@ function accountDialog() {
     (hasPassword ? '<button id="acDel" style="' + bs + 'background:#F1E2DC;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</button>'
       : '<button id="acDeleteHelp" style="' + bs + 'background:#E3DCC7">مساعدة في حذف الحساب</button>') +
     '<button id="acX" style="' + bs + 'background:#E3DCC7">إغلاق</button>' +
-    '<div style="font-size:12px;margin-top:10px;text-align:center"><a href="https://mohafzatypro.com/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a> · <a href="https://mohafzatypro.com/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a></div>'
+    '<div style="font-size:12px;margin-top:10px;text-align:center"><a href="/privacy" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a> · <a href="/terms" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a></div>'
   );
   const q = function (s) { return ov.querySelector(s); };
   const msg = function (t, ok) { const m = q('#acMsg'); m.style.color = ok ? '#2F6F4E' : '#8C3A2E'; m.textContent = t; };

@@ -58,6 +58,16 @@ public class NotificationAccessActivity extends Activity {
         super.onPause();
     }
 
+    /** Fixed destination shared by the setup screen and the system arrival alert. */
+    static Intent inboxIntent(android.content.Context context) {
+        boolean walletInbox = !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty();
+        String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v3#inbox" : WEB_INBOX_URL;
+        Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        i.addCategory(Intent.CATEGORY_BROWSABLE);
+        if (walletInbox) i.setClassName(context, "com.google.androidbrowserhelper.trusted.LauncherActivity");
+        return i;
+    }
+
     private final class Bridge {
         @JavascriptInterface public String status() {
             try {
@@ -125,7 +135,7 @@ public class NotificationAccessActivity extends Activity {
             if (!CaptureState.configured(NotificationAccessActivity.this)) return false;
             final String binding = CaptureState.binding(NotificationAccessActivity.this);
             final String sender = "VF-Cash";
-            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: 08:36 01-12-26 رقم العملية: 026000000711 تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
+            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: 08:36 01-12-26 رقم العملية: 026000000731 تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
             ParseBridge.get().parse(NotificationAccessActivity.this, sample, "", sender,
                     json -> CaptureSink.handle(NotificationAccessActivity.this, binding, json, sender, "2222"));
             return true;
@@ -168,13 +178,7 @@ public class NotificationAccessActivity extends Activity {
         @JavascriptInterface public void openApp() {
             runOnUiThread(() -> {
                 try {
-                    boolean walletInbox = !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty();
-                    String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v2#inbox" : WEB_INBOX_URL;
-                    Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
-                    i.addCategory(Intent.CATEGORY_BROWSABLE);
-                    if (walletInbox) i.setClassName(NotificationAccessActivity.this,
-                            "com.google.androidbrowserhelper.trusted.LauncherActivity");
-                    startActivity(i);
+                    startActivity(inboxIntent(NotificationAccessActivity.this));
                 } catch (Exception e) { toast(getString(R.string.connect_open_inbox_failed)); }
             });
         }
@@ -275,7 +279,7 @@ public class NotificationAccessActivity extends Activity {
             String binding = CaptureState.binding(this);
             String challenge = ConnectClient.sha256(verifier);
             Intent intent = new Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v2#capture-approval=" + challenge));
+                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v3#capture-approval=" + challenge));
             intent.setClassName(this, "com.google.androidbrowserhelper.trusted.LauncherActivity");
             started = new CapturePairingRequest(verifier, binding,
                     System.currentTimeMillis() + CapturePairingRequest.LIFETIME_MS);

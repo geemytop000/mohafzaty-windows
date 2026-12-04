@@ -350,6 +350,7 @@ public final class ConnectClient {
             boolean stub = entry.optBoolean("stub");
             JSONObject first = send(c, org, entry, !stub, System.currentTimeMillis());
             int code = first.optInt("status");
+            JSONObject committed = first;
             if ((code == 403 || code == 409) && alreadyStored(c, org, entry.optString("key"))) code = 200;
             if (code == 403 || code == 409) {
                 // Confirm that the current member can read the shop before attempting a review-only retry.
@@ -367,7 +368,8 @@ public final class ConnectClient {
                     long serverTime = shop.optLong("_serverTimeMs");
                     if (serverTime <= 0) serverTime = System.currentTimeMillis();
                     // Use server time for retention only. The original transaction and capture times stay intact.
-                    code = send(c, org, entry, false, serverTime).optInt("status");
+                    committed = send(c, org, entry, false, serverTime);
+                    code = committed.optInt("status");
                     if ((code == 403 || code == 409) && alreadyStored(c, org, entry.optString("key"))) code = 200;
                 } else if (shop.optInt("_status") == 403 || shop.optInt("_status") == 404) {
                     lastReason = "membership_unavailable";
@@ -378,6 +380,13 @@ public final class ConnectClient {
                 // A conflict alone does not prove this exact record exists.
                 PendingStore.remove(c, entry.optString("id"));
                 CaptureState.bump(c, "submitted");
+                JSONObject summary = entry.optJSONObject("summary");
+                if (!BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty() && binding.equals(CaptureState.binding(c))
+                        && CaptureArrival.qualifies(committed.optInt("status"), committed.optString("itemStatus"),
+                        stub, summary == null ? "" : summary.optString("kind"),
+                        summary == null ? "" : summary.optString("direction"))) {
+                    CaptureNotice.arrived(c);
+                }
                 lastReason = "";
                 return 200;
             }

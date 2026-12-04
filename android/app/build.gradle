@@ -14,13 +14,13 @@ android {
     productFlavors {
         manual {
             dimension "notificationCapture"
-            manifestPlaceholders = [webLaunchUrl: "https://mohafzaty-windows-production.up.railway.app/app/?notificationCapture=manual&walletAndroid=pilot-v2"]
-            resValue "string", "app_name", "محفظتي برو · تجربة ٢"
+            manifestPlaceholders = [webLaunchUrl: "https://mohafzaty-windows-production.up.railway.app/app/?notificationCapture=manual&walletAndroid=pilot-v3"]
+            resValue "string", "app_name", "محفظتي برو · تجربة ٣"
         }
     }
 
     defaultConfig {
-        applicationId "com.mohafzatypro.app.pilot.v2"
+        applicationId "com.mohafzatypro.app.pilot.v3"
         def captureOrigin = "https://mohafzaty-windows-production.up.railway.app"
         if (captureOrigin && !(captureOrigin ==~ /https:\/\/[A-Za-z0-9.-]+/)) {
             throw new GradleException("WALLET_CAPTURE_API_ORIGIN must be an HTTPS origin")
@@ -36,7 +36,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".preview"
-            manifestPlaceholders = [webLaunchUrl: "https://mohafzaty-windows-production.up.railway.app/app/?notificationCapture=manual&walletAndroid=pilot-v2"]
+            manifestPlaceholders = [webLaunchUrl: "https://mohafzaty-windows-production.up.railway.app/app/?notificationCapture=manual&walletAndroid=pilot-v3"]
             buildConfigField "String", "WEB_BASE_URL", "\"https://mohafzaty-windows-production.up.railway.app\""
         }
         release {

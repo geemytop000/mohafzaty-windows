@@ -62,7 +62,7 @@ window.firebaseSdkReady = (function () {
 </script>
 </head>
 <body style="margin:0;">
-<div id="app" dir="rtl"><div class="boot">جارِ فتح الدفتر…</div></div>
+<div id="app" dir="rtl"><div class="boot boot-skel" role="status" aria-live="polite" aria-label="جارِ فتح الدفتر"><span class="sr-only">جارِ فتح الدفتر…</span><div class="sk sk-title"></div><div class="sk-grid"><div class="sk sk-stat"></div><div class="sk sk-stat"></div></div><div class="sk sk-tabs"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div></div></div>
 
 <style>
 #app{
@@ -75,6 +75,18 @@ window.firebaseSdkReady = (function () {
 #app *,#app *::before,#app *::after{box-sizing:border-box}
 .num{font-family:'JetBrains Mono',Consolas,monospace;direction:ltr;unicode-bidi:isolate}
 .boot{padding:40px;text-align:center;color:var(--ink-soft)}
+.boot-skel{padding:18px 14px;max-width:560px;margin:0 auto;text-align:initial}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sk{background:var(--line-soft,#E1D6B9);border-radius:6px;position:relative;overflow:hidden}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:translateX(-100%);animation:sk-shimmer 1.3s infinite}
+html[dir=rtl] .sk::after,#app[dir=rtl] .sk::after{animation-direction:reverse}
+.sk-title{height:26px;width:55%;margin-bottom:16px}
+.sk-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.sk-stat{height:74px}
+.sk-tabs{height:34px;margin-bottom:14px}
+.sk-row{height:52px;margin-bottom:10px}
+@keyframes sk-shimmer{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.sk::after{animation:none}}
 .wrap{max-width:780px;margin:0 auto;padding:18px 16px 60px}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
 .head h1{font-size:21px;font-weight:900;margin:0 0 2px}
@@ -3880,7 +3892,7 @@ function render() {
   const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'الاستقبال التلقائي | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
   document.title = sectionTitles[state.tab] || 'محفظتي برو';
   document.body.classList.toggle('wallet-shell-open', !state.loading && !state.locked);
-  if (state.loading) { app.innerHTML = '<div class="boot">جارِ فتح الدفتر…</div>'; return; }
+  if (state.loading) { app.innerHTML = '<div class="boot boot-skel" role="status" aria-live="polite" aria-label="جارِ فتح الدفتر"><span class="sr-only">جارِ فتح الدفتر…</span><div class="sk sk-title"></div><div class="sk-grid"><div class="sk sk-stat"></div><div class="sk sk-stat"></div></div><div class="sk sk-tabs"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div></div>'; return; }
   if (state.locked) { app.innerHTML = lockHtml(); const p = $('lockPw'); if (p) p.focus(); return; }
   const views = { home: viewHome, legacyReview: viewLegacyReview, bell: viewBell, connect: viewConnectLink, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
   app.innerHTML = '<div class="wrap wallet-shell">' + headerHtml() + tabsHtml() +

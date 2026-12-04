@@ -67,6 +67,7 @@
     <p class="muted" id="pairtext">افتح «الاستقبال التلقائي» على الكمبيوتر واعرض كود الربط، ثم امسحه من الموبايل.</p>
     <div class="kv" id="pairstate"></div>
     <div class="actions">
+      <button class="btn primary" id="pairdirect" type="button" hidden>ربط من حساب الدفتر</button>
       <button class="btn ghost" id="pairscan" type="button">مسح كود الربط</button>
       <button class="btn danger" id="pairforget" type="button" hidden>فصل الموبايل</button>
     </div>
@@ -77,18 +78,7 @@
         <button class="btn ghost" id="unpair-confirm-no" type="button">إلغاء</button>
       </div>
     </div>
-    <details id="pairmanual" class="subdetails">
-      <summary>الربط اليدوي</summary>
-      <p class="muted">اكتب معرّف المحل وكود الربط الظاهرين على الكمبيوتر.</p>
-      <label>معرّف المحل<input id="org" dir="ltr" autocomplete="off"></label>
-      <label>كود الربط<input id="code" dir="ltr" autocomplete="off"></label>
-      <details class="subdetails"><summary>الربط بحساب جهاز موجود</summary>
-        <label>بريد الجهاز<input id="devemail" dir="ltr" autocomplete="off"></label>
-        <label>كلمة سر الجهاز<input id="devpass" dir="ltr" type="password" autocomplete="off"></label>
-      </details>
-      <div class="actions"><button class="btn primary" id="save" type="button">اربط الموبايل</button></div>
-      <p class="hint" id="cfgstate" role="status"></p>
-    </details>
+
   </details>
 
   <details class="card disclosure">

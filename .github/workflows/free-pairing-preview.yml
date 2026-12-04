@@ -1,0 +1,83 @@
+name: Build isolated free-pairing preview
+on:
+  push:
+    branches: [pairing-free-test]
+    paths: [.github/workflows/free-pairing-preview.yml, 'android/**', 'site/**', 'connect/scripts/build-free-pairing-preview.cjs']
+permissions:
+  contents: read
+concurrency:
+  group: isolated-free-pairing-preview
+  cancel-in-progress: true
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/pairing-free-test'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Bind site and Android exclusively to the test projects
+        run: node connect/scripts/build-free-pairing-preview.cjs "$RUNNER_TEMP/free-pairing"
+      - name: Build the separate test package
+        env:
+          ANDROID_VERSION_CODE: '1'
+          ANDROID_VERSION_NAME: '1.0-free-pairing-test'
+        run: |
+          cd "$RUNNER_TEMP/free-pairing/android"
+          gradle --no-daemon :app:assembleManualDebug
+      - name: Verify test APK and share the exact app-link identity with its preview
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/free-pairing"
+          apk="$base/android/app/build/outputs/apk/manual/debug/app-manual-debug.apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/pairing-preview-cert.txt"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/pairing-preview-package.txt"
+          "$tools/aapt" dump permissions "$apk" > "$RUNNER_TEMP/pairing-preview-permissions.txt"
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/pairing-preview-components.txt"
+          grep -q "name='com.mohafzatypro.app.walletqrtest.preview'" "$RUNNER_TEMP/pairing-preview-package.txt"
+          grep -q '/capture-link/' "$RUNNER_TEMP/pairing-preview-components.txt"
+          ! grep -Eq 'BIND_NOTIFICATION_LISTENER|READ_SMS|RECEIVE_SMS|READ_PHONE|REQUEST_INSTALL_PACKAGES' "$RUNNER_TEMP/pairing-preview-permissions.txt"
+          ! grep -Eq 'WalletNotificationListener|SmsCaptureReceiver|ShareReceiverActivity' "$RUNNER_TEMP/pairing-preview-components.txt"
+          unzip -p "$apk" assets/connect/wallet-qr-firebase.json | python3 -c 'import sys,json; assert json.load(sys.stdin)["projectId"] == "mohafzaty-wallet-test"'
+          python3 - <<'PY'
+          import os,pathlib,re,json
+          temp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          text=(temp/'pairing-preview-cert.txt').read_text()
+          fingerprints=re.findall(r'certificate SHA-256 digest: ([0-9a-f]{64})',text)
+          assert len(fingerprints)==1 and fingerprints[0]!='10e6501aa0a56d2b67c2c15d6cb8d4efff8c6ef0e72a1b6a0239121e7d8e9993'
+          sha=':'.join(fingerprints[0][i:i+2].upper() for i in range(0,64,2))
+          (temp/'free-pairing/web/.well-known/assetlinks.json').write_text(json.dumps([{
+            'relation':['delegate_permission/common.handle_all_urls'],
+            'target':{'namespace':'android_app','package_name':'com.mohafzatypro.app.walletqrtest.preview','sha256_cert_fingerprints':[sha]}
+          }]))
+          PY
+          mkdir "$RUNNER_TEMP/free-pairing-artifact"
+          cp "$apk" "$RUNNER_TEMP/free-pairing-artifact/Mohafzaty-Free-Pairing-Test.apk"
+          cd "$RUNNER_TEMP/free-pairing-artifact"
+          sha256sum Mohafzaty-Free-Pairing-Test.apk > sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: free-pairing-test-android
+          path: ${{ runner.temp }}/free-pairing-artifact
+          if-no-files-found: error
+          retention-days: 7
+      - name: Deploy only the isolated Cloudflare preview
+        run: npx wrangler@latest pages deploy "$RUNNER_TEMP/free-pairing/web" --project-name=mohafzaty-pro --branch=pairing-free-test
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -1,0 +1,19 @@
+{
+  "wallet": {
+    "projectId": "mohafzaty-wallet-test",
+    "authDomain": "mohafzaty-wallet-test.firebaseapp.com",
+    "apiKey": "AIzaSyDFhKd97eM62DWRsXjyiUAPMjpMQwxi4XE",
+    "appId": "1:749965306059:web:8d20c9c06e4195202cd34e",
+    "storageBucket": "mohafzaty-wallet-test.firebasestorage.app",
+    "messagingSenderId": "749965306059"
+  },
+  "connect": {
+    "projectId": "mohafzaty-connect-test",
+    "authDomain": "mohafzaty-connect-test.firebaseapp.com",
+    "apiKey": "AIzaSyD86UDD-OJBdfO2-jLNXd5ksC6ZCsD8PDc",
+    "appId": "1:51358848198:web:8fcfd61a561d01fdb1f3c7",
+    "storageBucket": "mohafzaty-connect-test.firebasestorage.app",
+    "messagingSenderId": "51358848198"
+  },
+  "apiOrigin": "https://mohafzaty-windows-production.up.railway.app"
+}

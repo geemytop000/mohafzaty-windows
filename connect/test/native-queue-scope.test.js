@@ -27,6 +27,6 @@ test('native uploads reject unknown bindings before sign-in and use the fixed sh
 });
 
 test('native pairing rejects a different shop before issuing the pairing requests', () => {
-  assert.match(source('ConnectClient.java'), /if \(currentOrg != null && !currentOrg\.equals\(orgId\)\) return "wrong_shop";\s*SecureRandom/);
-  assert.match(source('CaptureState.java'), /if \(orgId != null && existing != null && !existing\.equals\(orgId\)\) \{\s*throw new IllegalStateException\("wrong_shop"\)/);
+  assert.match(source('ConnectClient.java'), /if \(currentOrg != null && \(!currentOrg\.equals\(orgId\) \|\| CaptureState\.walletQr\(c\) != walletQr\)\) return "wrong_shop";\s*SecureRandom/);
+  assert.match(source('CaptureState.java'), /if \(orgId != null && existing != null && \(!existing\.equals\(orgId\) \|\| walletQr\(c\) != walletQr\)\) \{\s*throw new IllegalStateException\("wrong_shop"\)/);
 });

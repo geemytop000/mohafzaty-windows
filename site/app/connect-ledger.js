@@ -117,7 +117,16 @@
       var p = plan(it, wallets, txns);
       if (p.action === 'post' && possibleManualMatches(it, wallets, txns).length) {
         out.held.push({item: it, plan: Object.assign({}, p, {action:'hold', message:'في تحويل يدوي مشابه. راجع القيد قبل التسجيل.'})});
-      } else if (p.action === 'post') out.toPost.push({ item: it, plan: p });
+      } else if (p.action === 'post') {
+        var target = (wallets || []).find(w => w.id === p.draft.walletId);
+        var cutoff = target && target.manualInboxBefore;
+        // Adding the missing line must not silently release older receipts into the ledger.
+        // A person can still post any held receipt from its explicit inbox action.
+        if (Number.isFinite(cutoff) && (!Number.isFinite(it.createdAt) || it.createdAt <= cutoff)) {
+          out.held.push({item: it, plan: Object.assign({}, p, {action:'hold', reason:'line_added_after_receipt',
+            message:'المحفظة اتضافت بعد العملية. راجعها وأكّد تسجيلها.'})});
+        } else out.toPost.push({ item: it, plan: p });
+      }
       else if (p.action === 'hold') out.held.push({ item: it, plan: p });
     });
     out.count = out.pending.length + out.held.length;

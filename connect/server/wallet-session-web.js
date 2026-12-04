@@ -42,10 +42,12 @@ const PILOT_ANDROID_ASSOCIATION = [{
   }
 }];
 const ASSETS = Object.freeze({
+  'demo.html': 'text/html; charset=utf-8',
   'index.html': 'text/html; charset=utf-8',
   'wallet-provider-brands.js': 'text/javascript; charset=utf-8',
   'connect-bell-view.js': 'text/javascript; charset=utf-8',
   'connect-ledger.js': 'text/javascript; charset=utf-8',
+  'wallet-reconcile.js': 'text/javascript; charset=utf-8',
   'connect-qrcode.js': 'text/javascript; charset=utf-8',
   'wallet-shell.css': 'text/css; charset=utf-8',
   'sw.js': 'text/javascript; charset=utf-8',

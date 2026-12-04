@@ -143,3 +143,15 @@ test('the same message reference posts once across inbox IDs, scoped by provider
   assert.equal(L.plan(withSummary({...summary, direction: 'out'}), wallets, txns).action, 'post');
   assert.equal(L.plan(original, wallets, [{sourceImportId: 'connect:i1'}]).reason, 'already_posted');
 });
+
+test('adding a wallet from an inbox receipt does not automatically post previously reviewed receipts', () => {
+  const w = [{id:'new-line',phone:'01000002222', manualInboxBefore:200}];
+  const older = item({id:'older',createdAt:199});
+  const tracked = item({id:'tracked',createdAt:200});
+  const later = item({id:'later',createdAt:201});
+  const uncertain = item({id:'unknown-date'});
+  const result = L.classify([older,tracked,later,uncertain],w,[]);
+  assert.deepEqual(result.held.map(x=>x.plan.reason),['line_added_after_receipt','line_added_after_receipt','line_added_after_receipt']);
+  assert.deepEqual(result.toPost.map(x=>x.item.id),['later']);
+  assert.equal(L.plan(older,w,[]).action,'post','the explicit confirm path still works');
+});

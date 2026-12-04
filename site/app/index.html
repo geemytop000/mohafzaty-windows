@@ -492,9 +492,10 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 
 </style>
 
-<script src="connect-ledger.js?v=wallet-copy-20261204"></script>
-<script src="connect-bell-view.js?v=capture-health-20261204"></script>
+<script src="connect-ledger.js?v=review-tools-20261204"></script>
+<script src="connect-bell-view.js?v=review-tools-20261204"></script>
 <script src="connect-qrcode.js"></script>
+<script src="wallet-reconcile.js?v=review-tools-20261204"></script>
 <script>
 (function () {
 'use strict';
@@ -1746,8 +1747,21 @@ function walletLimitDefaults(provider) {
   };
   return limits[provider] || limits.custom;
 }
-async function addWalletModal() {
-  const fields = walletTypeFields();
+let walletAddOpen = false;
+let activeReceiptWalletDialog = null;
+async function addWalletModal(receipt = null) {
+  if (walletAddOpen) return;
+  walletAddOpen = true;
+  try { return await saveNewWalletFromForm(receipt); }
+  finally { walletAddOpen = false; }
+}
+async function saveNewWalletFromForm(receipt) {
+  const fields = walletTypeFields(receipt ? {phone:receipt.phone} : undefined);
+  const phoneField = fields.find(f => f.k === 'phone');
+  if (receipt) {
+    phoneField.fixedLabel = true;
+    phoneField.label = receipt.direction === 'in' ? 'رقم محفظتك اللي استلمت عليها' : 'رقم محفظتك اللي حوّلت منها';
+  }
   fields.push(
     { k: 'label', label: 'اسم الخط أو المحفظة (مثال: فودافون كاش - خط 1)' },
     { k: 'opening', label: 'الرصيد الافتتاحي للحساب أو المحفظة', type: 'number', value: '0' },
@@ -1755,16 +1769,35 @@ async function addWalletModal() {
     { k: 'dailyLimit', label: 'الحد اليومي بالجنيه (0 = بدون حد مسجل)', type: 'number', value: '0' },
     { k: 'monthlyLimit', label: 'الحد الشهري بالجنيه (0 = بدون حد مسجل)', type: 'number', value: '0' }
   );
-  const r = await askModal('إضافة رقم محفظة جديد', fields, 'إضافة', function(value) { return validateWalletDetails(value, ''); }, function(provider) {
+  const r = await askModal(receipt ? 'إضافة محفظتك من العملية' : 'إضافة رقم محفظة جديد', fields, 'إضافة', function(value) {
+    if (receipt) {
+      if (!receipt.stillCurrent()) return 'حالة العملية اتغيّرت. اقفل النموذج وراجع الوارد.';
+      const phone = normalizeWalletNumber(value.phone);
+      if ((receipt.phone && phone !== receipt.phone) || (receipt.last4 && !phone.endsWith(receipt.last4))) {
+        return 'رقم محفظتك مش مطابق للرقم الموجود في العملية.';
+      }
+    }
+    return validateWalletDetails(value, '');
+  }, function(provider) {
     const d = walletLimitDefaults(provider);
     const byKey = { transactionLimit: d.transaction, dailyLimit: d.daily, monthlyLimit: d.monthly };
     fields.forEach(function(f, i) { if (byKey[f.k] != null) { const input = document.getElementById('mf' + i); if (input) input.value = String(byKey[f.k]); } });
-  });
+  }, receipt?.stillCurrent);
   if (!r) return;
-  const ws = S().wallets && S().wallets.length ? S().wallets.slice() : getWallets().slice();
-  const wid = 'w_' + Date.now().toString(36);
+  if (receipt && (!receipt.stillCurrent() || !canWrite())) {
+    toast('حالة العملية اتغيّرت. المحفظة ما اتضافتش.');
+    return;
+  }
+  const settings = S(), priorWallets = settings.wallets, priorActive = settings.activeWalletId;
+  if (receipt && getWallets().some(w => normalizeWalletNumber(w.phone) === r.phone)) {
+    toast('رقم المحفظة موجود. اختار المحفظة من العملية.');
+    return;
+  }
+  const ws = Array.isArray(priorWallets) && priorWallets.length ? priorWallets.slice() : getWallets().slice();
+  const wid = 'w_' + uid().slice(3);
   ws.push({
     id: wid,
+    ...(receipt ? {manualInboxBefore:Math.max(Date.now(), receipt.createdAt || 0)} : {}),
     phone: r.phone,
     providerType: r.providerType,
     customProvider: r.providerType === 'custom' ? r.customProvider.trim() : '',
@@ -1777,13 +1810,23 @@ async function addWalletModal() {
     monthlyLimit: parseFloat(r.monthlyLimit) || 0
   });
   state.settings.wallets = ws;
+  if (!settings.activeWalletId) settings.activeWalletId = wid;
+  if (!(await persist('settings'))) {
+    if (S() === settings && settings.wallets === ws) {
+      settings.wallets = priorWallets;
+      settings.activeWalletId = priorActive;
+    }
+    toast('المحفظة ما اتحفظتش. جرّب تاني.');
+    render();
+    return;
+  }
+  if (S() !== settings) return;
   if (state.walletFilter && !filteredWalletLines([ws.at(-1)], state.walletFilter).length) state.walletFilter = '';
-  if (!state.settings.activeWalletId) state.settings.activeWalletId = wid;
   syncTotalPhoneOpening();
-  await persist('settings');
   audit('wallet-add', 'إضافة رقم محفظة: ' + r.phone + ' — ' + r.label);
   toast('تمت إضافة رقم المحفظة بنجاح ✓');
   render();
+  return wid;
 }
 
 async function editWalletModal(wid) {
@@ -3026,6 +3069,16 @@ function chartSvg(mk, list) {
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto" role="img" aria-label="العمولة اليومية">' + bars + '</svg>';
 }
 
+const reconcileDrafts = new Map();
+let reconcileScope = '';
+function updateReconcileScope() {
+  const operator = !state.loading && !state.locked && state.tab === 'rep' ? getCurrentUser() : null;
+  const uid = cloudUser?.uid;
+  const next = operator && operator.role !== 'cashier' && uid && fbAuth?.currentUser?.uid === uid
+    ? JSON.stringify([PROFILE,uid,operator.id,operator.role,todayStr()]) : '';
+  if (next !== reconcileScope) reconcileDrafts.clear();
+  reconcileScope = next;
+}
 function viewReports() {
   const mk = state.repMonth || currentMonthKey();
   const list = active().filter(t => monthKeyOf(t.date) === mk);
@@ -3066,7 +3119,8 @@ function viewReports() {
     '<div class="field"><label>ملاحظات (اختياري)</label><input type="text" data-bind="draftClose.notes" value="' + esc(state.draftClose.notes) + '"></div>' +
     '<div class="form-actions"><button class="btn-save green" data-act="saveClosing">حفظ الإقفال</button></div>' +
     (state.closings.length ? '<hr class="rule"><h4>آخر الإقفالات</h4><table class="tbl"><tr><th>التاريخ</th><th>فرق الكاش</th><th>فرق رصيد المحافظ</th></tr>' +
-      state.closings.slice(-8).reverse().map(c => '<tr><td>' + fmtDate(c.date) + '</td><td class="num" style="color:' + (Math.abs(c.diffCash) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffCash) + '</td><td class="num" style="color:' + (Math.abs(c.diffPhone) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffPhone) + '</td></tr>').join('') + '</table>' : '') + '</div>';
+      state.closings.slice(-8).reverse().map(c => '<tr><td>' + fmtDate(c.date) + '</td><td class="num" style="color:' + (Math.abs(c.diffCash) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffCash) + '</td><td class="num" style="color:' + (Math.abs(c.diffPhone) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffPhone) + '</td></tr>').join('') + '</table>' : '') + '</div>' +
+    (reconcileScope && window.WalletReconcile ? WalletReconcile.render({wallets:getWallets(), getWalletStats, fmt, esc, values:reconcileDrafts}) : '');
 }
 
 function viewStats() {
@@ -3422,7 +3476,7 @@ function printShiftReport() {
 state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, priv: {}, noticeItems: [], noticeScope: '' };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [],
+  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [], drafts:{},
     noticeScope: makeConnectNoticeScope(cloudUser?.uid, PROFILE, source.noticeOrg)});
   state.connect.unsub = source.subscribe(function (items, meta) {
     if (state.connect.source !== source) return;
@@ -3442,7 +3496,7 @@ function connectDetach() {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
   clearTimeout(devicePairing.timer);
   Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
-  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], noticeScope:''});
+  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], drafts:{}, noticeScope:''});
   render();
 }
 function connectBellCount() {
@@ -3772,8 +3826,74 @@ async function addManualTransfer() {
   } finally { manualTransferBusy = false; }
 }
 
+// This flow adds the operator's wallet only. Neither the counterparty nor a masked
+// suffix can become a prefilled number. Confirming the receipt is a separate action.
+function receiptWalletAddDetails(item, plan, now = Date.now()) {
+  const c = state.connect;
+  if (state.tab !== 'bell' || state.loading || state.locked || state.restoring || !cloudUser?.uid ||
+      fbAuth?.currentUser?.uid !== cloudUser.uid || getCurrentUser().role !== 'admin' || !c.source ||
+      c.feed !== 'ready' || c.noticeScope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source.noticeOrg) ||
+      !item || !['Pending Review','Conflict','Reviewed'].includes(item.status) || !(item.expiresAt > now) ||
+      !['in','out'].includes(item.summary?.direction)) return null;
+  const official = c.items.find(row => row.id === item.id);
+  if (!official || official.version !== item.version || official.status !== item.status || !c.noticeItems?.includes(official)) return null;
+  if (!['no_wallet_match','no_wallet_last4','ambiguous_wallet'].includes(plan?.reason)) return null;
+  const raw = item.hasPrivate && !item.privateErasedAt ? c.priv?.[item.id]?.walletPhone : '';
+  const normalized = normalizeWalletNumber(raw).replace(/^20(1[0-9]{9})$/, '0$1');
+  const last4 = /^[0-9]{4}$/.test(item.summary.walletLast4 || '') ? item.summary.walletLast4 : '';
+  const full = /^01[0-9]{9}$/.test(normalized) ? normalized : '';
+  const phone = full && (!last4 || full.endsWith(last4)) ? full : '';
+  // A disagreement between full details and the masked summary is not resolved by guessing.
+  if (full && !phone) return null;
+  if (phone && getWallets().some(w => normalizeWalletNumber(w.phone) === phone)) return null;
+  if (plan.reason === 'ambiguous_wallet' && !phone) return null;
+  return {phone, last4, direction:item.summary.direction, createdAt:item.createdAt};
+}
+function canAddReceiptWallet(item, plan) { return Boolean(receiptWalletAddDetails(item, plan)); }
+let receiptWalletAddBusy = false;
+async function addReceiptWallet(id) {
+  if (receiptWalletAddBusy || walletAddOpen) return;
+  const c = state.connect, source = c.source, scope = c.noticeScope, walletUid = cloudUser?.uid;
+  const item = c.items.find(row => row.id === id);
+  let details = item && receiptWalletAddDetails(item, ConnectLedger.preview(item, getWallets(), state.txns));
+  if (!details || !canWrite()) return;
+  const exactState = () => {
+    const cur = c.items.find(row => row.id === id);
+    return c.source === source && c.noticeScope === scope && cloudUser?.uid === walletUid &&
+      fbAuth?.currentUser?.uid === walletUid && state.tab === 'bell' && !state.loading && !state.locked &&
+      !state.restoring && getCurrentUser().role === 'admin' && c.feed === 'ready' &&
+      cur?.version === item.version && cur?.status === item.status && cur?.expiresAt > Date.now() &&
+      c.noticeItems?.includes(cur) && (!details.phone || !cur.privateErasedAt);
+  };
+  receiptWalletAddBusy = true;
+  try {
+    if (!(await requireAuth('إضافة محفظة من الوارد','wallets'))) return;
+    const currentDetails = () => {
+      if (!exactState()) return null;
+      const cur = c.items.find(row => row.id === id);
+      return receiptWalletAddDetails(cur, ConnectLedger.preview(cur, getWallets(), state.txns));
+    };
+    const latest = currentDetails();
+    if (!latest) return;
+    details = latest;
+    const stillCurrent = () => {
+      const next = currentDetails();
+      // Private details that finish loading while the form is open must not authorize
+      // an unchecked number. Reopen the form if the authoritative details have changed.
+      return next?.phone === details.phone && next.last4 === details.last4 && next.direction === details.direction;
+    };
+    const wid = await addWalletModal({...details, stillCurrent});
+    if (!wid || !exactState()) return;
+    c.drafts[id] = {...connectDraftFor(item, ConnectLedger.preview(item, getWallets(), state.txns)), walletId:wid};
+    render();
+    const row = Array.from(document.querySelectorAll('[data-receipt-id]')).find(el => el.dataset.receiptId === id);
+    row?.focus({preventScroll:true});
+    row?.scrollIntoView({block:'center'});
+    toast('المحفظة اتضافت. راجع العملية واضغط «تأكيد وتسجيل في الدفتر».');
+  } finally { receiptWalletAddBusy = false; }
+}
 function viewBell() {
-  return ConnectBellView.viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectReceiptFields, connectDraftFor, getCurrentUser, active});
+  return ConnectBellView.viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectReceiptFields, connectDraftFor, canAddReceiptWallet, getCurrentUser, active});
 }
 async function bellMatch(id) {
   const item = state.connect.items.find(row => row.id === id), source = state.connect.source;
@@ -4388,6 +4508,8 @@ function viewConnectLink() {
 // ===== end Connect bell =====
 
 function render() {
+  if (activeReceiptWalletDialog && !activeReceiptWalletDialog.current()) activeReceiptWalletDialog.dismiss();
+  updateReconcileScope();
   const app = $('app');
   const settings = app.querySelector('.wallet-settings');
   if (settings) {
@@ -4405,6 +4527,7 @@ function render() {
   app.innerHTML = '<div class="wrap wallet-shell">' + headerHtml() + tabsHtml() +
     '<main id="wallet-section-start" class="wallet-main" tabindex="-1" aria-label="' + esc(sectionName) + '">' +
     bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
+  if (reconcileScope && window.WalletReconcile) WalletReconcile.attach($('wallet-reconcile'), reconcileDrafts, fmt);
   paintWalletTourTarget();
   refreshCaptureStatus();
   updatePreviews();
@@ -4589,6 +4712,7 @@ async function handleClick(e) {
     case 'userModal': return showUserModal();
     case 'printShift': return printShiftReport();
     case 'addWalletModal': return addWalletModal();
+    case 'addReceiptWallet': return addReceiptWallet(el.dataset.id);
     case 'editWalletModal': return editWalletModal(el.dataset.id);
     case 'delWallet': return delWallet(el.dataset.id);
     case 'setActiveWallet': return setActiveWallet(el.dataset.id);
@@ -5068,6 +5192,10 @@ function authOverlay(inner) {
   return o;
 }
 var AUTH_IN = 'width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #C4B689;font-size:15px;margin:4px 0 12px;font-family:inherit;background:#fff;color:#202B22';
+function walletGuestLink() {
+  return '<div style="margin-top:14px;text-align:center"><a href="demo.html" style="display:block;padding:9px;border:1px solid #46745D;border-radius:10px;color:#195638;font-weight:700">جرّب كضيف</a>' +
+    '<p style="margin:4px 0 0;font-size:12px;color:#516557;text-align:center">دفتر تجريبي من غير تسجيل أو حفظ بيانات.</p></div>';
+}
 var AUTH_BTN = 'width:100%;padding:13px;border:0;border-radius:12px;background:#2F6F4E;color:#fff;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit';
 function showAuthForm(mode, note) {
   const reg = mode === 'register';
@@ -5084,7 +5212,7 @@ function showAuthForm(mode, note) {
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
-          : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>')
+          : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>') + walletGuestLink()
   );
   const q = function (s) { return o.querySelector(s); };
   q('#auTabIn').onclick = function () { showAuthForm('login'); };
@@ -5125,7 +5253,7 @@ function authGate() {
     const finish = function () { if (done) return; done = true; const o = document.getElementById('authOv'); if (o) o.remove(); resolve(); };
     if (!fbInit()) {
       if (lsGet('wl:uid')) { setTimeout(function () { toast('شغال بدون إنترنت — المزامنة هتتفعل لما الإنترنت يرجع'); }, 800); return finish(); }
-      const o = authOverlay('<div style="text-align:center;font-size:34px">📡</div><h3 style="text-align:center">محتاج إنترنت لأول تسجيل دخول</h3><div style="font-size:13px;color:#596153;text-align:center;margin-bottom:14px">اتأكد من الاتصال وبعدين حاول تاني.</div><button id="auRetry" style="' + AUTH_BTN + '">إعادة المحاولة</button>');
+      const o = authOverlay('<div style="text-align:center;font-size:34px">📡</div><h3 style="text-align:center">محتاج إنترنت لأول تسجيل دخول</h3><div style="font-size:13px;color:#596153;text-align:center;margin-bottom:14px">اتأكد من الاتصال وبعدين حاول تاني.</div><button id="auRetry" style="' + AUTH_BTN + '">إعادة المحاولة</button>' + walletGuestLink());
       o.querySelector('#auRetry').onclick = function () { location.reload(); };
       return;
     }
@@ -5384,7 +5512,7 @@ function sectionBoxes(T) {
     return '<div class="box"><div class="l"><span>' + esc(a.name) + '</span><span><i class="ed" data-act="renSection" data-id="' + a.id + '" title="تعديل الاسم">✏️</i><i class="ed" data-act="delSection" data-id="' + a.id + '" title="حذف">✕</i></span></div><div class="v num">' + fmt(T.acctB[a.id] || 0) + '</div></div>';
   }).join('') + '</div>';
 }
-function askModal(title, fields, ok, validator, onProviderChange) {
+function askModal(title, fields, ok, validator, onProviderChange, receiptGuard) {
   return new Promise(function (resolve) {
     const ov = document.createElement('div');
     const hasWalletType = fields.some(f => f.k === 'providerType');
@@ -5447,6 +5575,7 @@ function askModal(title, fields, ok, validator, onProviderChange) {
     const done = function (v) {
       if (closed) return;
       closed = true;
+      if (activeReceiptWalletDialog?.current === receiptGuard) activeReceiptWalletDialog = null;
       clearTimeout(firstFocus);
       if (hasWalletType) {
         viewport?.removeEventListener('resize', matchViewport);
@@ -5457,6 +5586,7 @@ function askModal(title, fields, ok, validator, onProviderChange) {
       if (hasWalletType && opener?.isConnected) opener.focus({preventScroll:true});
       resolve(v);
     };
+    if (receiptGuard) activeReceiptWalletDialog = {current:receiptGuard,dismiss:() => done(null)};
     ov.querySelector('.mdl-x').onclick = function () { done(null); };
     ov.addEventListener('click', function (e) { if (e.target === ov) done(null); });
     const providerSelect = hasWalletType ? ov.querySelector('#mf' + providerField) : null;
@@ -5487,7 +5617,7 @@ function askModal(title, fields, ok, validator, onProviderChange) {
       providerSelect.addEventListener('change', function() {
         showWalletError('');
         const label = ov.querySelector('[data-wallet-phone-field] label');
-        if (label) label.textContent = providerSelect.value === 'instapay' ? 'رقم الموبايل المرتبط بإنستاباي (11 رقم)' : 'رقم الموبايل (11 رقم)';
+        if (label && !fields.some(f => f.k === 'phone' && f.fixedLabel)) label.textContent = providerSelect.value === 'instapay' ? 'رقم الموبايل المرتبط بإنستاباي (11 رقم)' : 'رقم الموبايل (11 رقم)';
         if (onProviderChange) onProviderChange(providerSelect.value);
       });
     }

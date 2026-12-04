@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=auto-post-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=desktop-receipt-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -3485,6 +3485,39 @@ function acknowledgeConnectNotices(scope, items) {
   connectNoticeSeen.set(scope, new Set(saved));
   lsSet(scope, JSON.stringify(saved));
 }
+function connectNoticeTime(value) {
+  if (Number.isFinite(value) && value > 0 && value <= 8640000000000000) return value;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return 0;
+  const stamp = Date.parse(value);
+  return Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
+}
+function desktopConnectNoticeDetails(items) {
+  const byArrival = it => connectNoticeTime(it.createdAt) || connectNoticeTime(it.summary.receivedAt) ||
+    connectNoticeTime(it.summary.occurredAt);
+  const latest = items.slice().sort((a,b) => byArrival(b) - byArrival(a))[0];
+  const s = latest.summary;
+  const labels = {receive:'استلام', send:'تحويل صادر', deposit:'إيداع', withdraw:'سحب'};
+  const providers = {vodafone_cash:'فودافون كاش', orange_cash:'أورنج كاش', etisalat_cash:'إي آند كاش',
+    we_pay:'WE Pay', instapay:'إنستاباي'};
+  const type = Object.prototype.hasOwnProperty.call(labels, s.kind) ? labels[s.kind] : 'حركة محفظة';
+  const provider = Object.prototype.hasOwnProperty.call(providers, s.provider) ? providers[s.provider] : '';
+  const last4 = typeof s.walletLast4 === 'string' && /^(?:[0-9]{4}|[٠-٩]{4}|[۰-۹]{4})$/.test(s.walletLast4) ? s.walletLast4 : '';
+  const at = connectNoticeTime(s.occurredAt);
+  const fallback = connectNoticeTime(s.receivedAt) || connectNoticeTime(latest.createdAt);
+  const formatter = new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'});
+  const rows = [
+    ['نوع العملية',type],
+    ['المحفظة', provider || last4 ? [provider, last4 ? 'آخر ٤ أرقام: ' + last4 : ''].filter(Boolean).join(' · ') : 'مش محددة'],
+    [at ? 'وقت العملية' : 'وقت الوصول', at || fallback ? formatter.format(at || fallback) : 'غير متاح']
+  ];
+  const isEGP = !s.currency || s.currency === 'EGP';
+  const money = new Intl.NumberFormat('ar-EG', {maximumFractionDigits:2}).format(s.amountMinor / 100);
+  const currency = isEGP ? 'جنيه' : /^[A-Z]{3}$/.test(s.currency) ? s.currency : '';
+  return '<section class="wallet-reception-details" aria-label="تفاصيل عملية التحويل">' +
+    (items.length > 1 ? '<p class="wallet-reception-latest">تفاصيل آخر عملية وصلت</p>' : '') +
+    '<div class="wallet-reception-amount"><span>المبلغ</span><strong><bdi>' + esc(money) + '</bdi> <small>' + esc(currency) + '</small></strong></div>' +
+    '<dl>' + rows.map(([key,value]) => '<div><dt>' + key + '</dt><dd>' + esc(value) + '</dd></div>').join('') + '</dl></section>';
+}
 function renderConnectNotice() {
   const old = $('connBanner');
   const c = state.connect, scope = c.noticeScope;
@@ -3501,7 +3534,7 @@ function renderConnectNotice() {
     old?.remove();
     return;
   }
-  const signature = JSON.stringify([scope, unread.map(it => it.id).sort()]);
+  const signature = JSON.stringify([scope, unread.map(it => [it.id, Number.isSafeInteger(it.version) ? it.version : 0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
   if (old?.noticeSignature === signature) return;
   old?.remove();
   const b = document.createElement('aside');
@@ -3512,10 +3545,10 @@ function renderConnectNotice() {
     ? (unread[0].summary.direction === 'in' ? 'وصل إشعار استلام' : 'وصل إشعار تحويل')
     : new Intl.NumberFormat('ar-EG').format(unread.length) + ' عمليات واردة للمراجعة';
   b.innerHTML = '<div class="wallet-reception-copy" role="status"><strong>' + title + '</strong>' +
-    '<p>العملية في صندوق الوارد، ولسه ما اتسجّلتش في الدفتر.</p></div>' +
+    '<p>' + (unread.length > 1 ? 'راجع العمليات في صندوق الوارد قبل تسجيلها في الدفتر.' :
+      'العملية في صندوق الوارد، ولسه ما اتسجّلتش في الدفتر.') + '</p>' + desktopConnectNoticeDetails(unread) + '</div>' +
     '<div class="wallet-reception-actions"><button type="button" data-inbox-open>افتح الوارد</button>' +
     '<button type="button" data-inbox-dismiss>إغلاق</button></div>';
-  if (unread.length > 1) b.querySelector('p').textContent = 'راجع العمليات في صندوق الوارد قبل تسجيلها في الدفتر.';
   const dismiss = () => {
     if (b !== $('connBanner') || state.connect.noticeScope !== scope) return false;
     acknowledgeConnectNotices(scope, unread);

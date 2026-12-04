@@ -24,6 +24,7 @@ function setup(storage=new Map()) {
     document,window:{addEventListener(type,fn){events[type]=fn;}},PROFILE:'main',cloudUser:{uid:'first'},
     state:{connect:{source,items:[],noticeItems:[]},txns:[],tab:'home'},
     ConnectLedger:{alreadyPosted: (txns,it)=>txns.includes(it.id)},
+    esc:value=>String(value).replace(/[<>&]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[ch])),
     $:id=>views[id]||null, lsGet:key=>storage.get(key),lsSet:(key,value)=>storage.set(key,value),
     getCurrentUser:()=>({role:'owner'}),walletTourDialog:null,captureApprovalBusy:false,
     goTab:id=>tabs.push(id), render:()=>{},connectLoadPrivate:async()=>false,connectUpdateBadge:()=>{},
@@ -82,4 +83,23 @@ test('acknowledgement survives reload, only applies to its account and ledger, a
   reopened.c.PROFILE='ledger-two';
   reopened.c.renderConnectNotice();
   assert.equal(reopened.views.connBanner,undefined);
+});
+
+test('desktop summary uses the newest receipt, money and Cairo time, and renders only masked account data',()=>{
+  const {c}=setup();
+  const older = record('a',{createdAt:200,summary:{kind:'receive',direction:'in',amountMinor:100,provider:'orange_cash'}});
+  const newer = record('b',{createdAt:350,summary:{kind:'send',direction:'out',amountMinor:24050,provider:'vodafone_cash',
+    walletLast4:'2222',walletPhone:'01000002222',counterpartyName:'PRIVATE',reference:'sensitive-ref',
+    occurredAt:'2026-12-04T10:20:00+02:00'}});
+  const content=c.desktopConnectNoticeDetails([older,newer]);
+  assert.match(content,/تفاصيل آخر عملية وصلت/);
+  assert.match(content,/٢٤٠٫٥/);
+  assert.match(content,/تحويل صادر/);
+  assert.match(content,/فودافون كاش/);
+  assert.match(content,/آخر ٤ أرقام: 2222/);
+  assert.match(content,/وقت العملية/);
+  assert.doesNotMatch(content,/أورنج|01000002222|PRIVATE|sensitive-ref/);
+  const bad=record('x',{summary:{kind:'receive',direction:'in',amountMinor:100,provider:'<script>',walletLast4:'01000002222',occurredAt:'unknown'}});
+  assert.match(c.desktopConnectNoticeDetails([bad]),/وقت الوصول[\s\S]*?غير متاح/);
+  assert.doesNotMatch(c.desktopConnectNoticeDetails([bad]),/<script>|01000002222/);
 });

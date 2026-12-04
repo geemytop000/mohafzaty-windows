@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=desktop-receipt-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=notice-confirm-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -3491,7 +3491,7 @@ function connectNoticeTime(value) {
   const stamp = Date.parse(value);
   return Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
 }
-function desktopConnectNoticeDetails(items) {
+function connectNoticeDetails(items) {
   const byArrival = it => connectNoticeTime(it.createdAt) || connectNoticeTime(it.summary.receivedAt) ||
     connectNoticeTime(it.summary.occurredAt);
   const latest = items.slice().sort((a,b) => byArrival(b) - byArrival(a))[0];
@@ -3518,6 +3518,50 @@ function desktopConnectNoticeDetails(items) {
     '<div class="wallet-reception-amount"><span>المبلغ</span><strong><bdi>' + esc(money) + '</bdi> <small>' + esc(currency) + '</small></strong></div>' +
     '<dl>' + rows.map(([key,value]) => '<div><dt>' + key + '</dt><dd>' + esc(value) + '</dd></div>').join('') + '</dl></section>';
 }
+function quickConnectNoticeCandidate(items, wallets, txns, activeTxns, ledger) {
+  if (items.length !== 1) return null; // Each confirmation must describe exactly one transaction.
+  const it = items[0], summary = it.summary || {};
+  if (it.status !== 'Pending Review' || it.duplicateOf || it.conflict || !Number.isSafeInteger(it.version) || it.version < 1 ||
+      summary.currency !== 'EGP' || summary.confidenceBand !== 'high' || !Number.isFinite(summary.confidence) || summary.confidence < 90 ||
+      !summary.ruleId || summary.ruleId === 'tolerant' || !/^[a-f0-9]{32}$/i.test(summary.refHash || '') ||
+      (summary.scamFlags && (!Array.isArray(summary.scamFlags) || summary.scamFlags.length))) return null;
+  if (ledger.alreadyPosted(txns, it) || ledger.possibleManualMatches(it, wallets, activeTxns).length) return null;
+  const plan = ledger.preview(it, wallets, txns);
+  return plan.action === 'post' && plan.draft.walletId ? {item:it, walletId:plan.draft.walletId} : null;
+}
+function latestNoticeQuickCandidate(id, expected) {
+  const c = state.connect;
+  if (!cloudUser || c.source !== expected.source || c.noticeScope !== expected.scope || c.feed !== 'ready' ||
+      expected.scope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source?.noticeOrg) ||
+      document.hidden || state.loading || state.locked || state.restoring || getCurrentUser().role === 'cashier') return null;
+  const snapshot = c.noticeItems.find(it => it.id === id && it.version === expected.version);
+  const current = c.items.find(it => it.id === id && it.version === expected.version && it.status === 'Pending Review');
+  const unread = snapshot && current
+    ? unreadConnectNotices([current], readConnectNoticeSeen(expected.scope), it => ConnectLedger.alreadyPosted(state.txns,it)) : [];
+  const valid = quickConnectNoticeCandidate(unread, getWallets(), state.txns, active(), ConnectLedger);
+  return valid?.walletId === expected.walletId ? valid : null;
+}
+let noticeConfirmBusy = false;
+async function confirmConnectFromNotice(id, expected, button) {
+  if (noticeConfirmBusy || state.connect.busy || button.disabled) return;
+  const valid = latestNoticeQuickCandidate(id, expected);
+  if (!valid) { toast('حالة العملية اتغيّرت. افتح الوارد عشان تراجعها.'); return; }
+  noticeConfirmBusy = true;
+  button.disabled = true;
+  try {
+    const summary = valid.item.summary;
+    const money = new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2}).format(summary.amountMinor / 100);
+    const direction = summary.direction === 'in' ? 'الاستلام' : 'التحويل الصادر';
+    const agreed = await askConfirm('تأكدت من ' + direction + ' بمبلغ ' + money +
+      ' جنيه في تطبيق البنك أو المحفظة؟ الإشعار لوحده مش دليل. التأكيد هيسجّل العملية دي بس في الدفتر.');
+    if (!agreed) return;
+    if (!latestNoticeQuickCandidate(id, expected) || state.connect.busy) {
+      toast('حالة العملية اتغيّرت. افتح الوارد عشان تراجعها.');
+      return;
+    }
+    await bellConfirm(id, expected);
+  } finally { noticeConfirmBusy = false; button.disabled = false; }
+}
 function renderConnectNotice() {
   const old = $('connBanner');
   const c = state.connect, scope = c.noticeScope;
@@ -3534,7 +3578,9 @@ function renderConnectNotice() {
     old?.remove();
     return;
   }
-  const signature = JSON.stringify([scope, unread.map(it => [it.id, Number.isSafeInteger(it.version) ? it.version : 0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+  const quick = c.feed === 'ready' && typeof c.source.decide === 'function'
+    ? quickConnectNoticeCandidate(unread, getWallets(), state.txns, active(), ConnectLedger) : null;
+  const signature = JSON.stringify([scope, quick?.walletId || '', unread.map(it => [it.id, Number.isSafeInteger(it.version) ? it.version : 0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
   if (old?.noticeSignature === signature) return;
   old?.remove();
   const b = document.createElement('aside');
@@ -3546,9 +3592,10 @@ function renderConnectNotice() {
     : new Intl.NumberFormat('ar-EG').format(unread.length) + ' عمليات واردة للمراجعة';
   b.innerHTML = '<div class="wallet-reception-copy" role="status"><strong>' + title + '</strong>' +
     '<p>' + (unread.length > 1 ? 'راجع العمليات في صندوق الوارد قبل تسجيلها في الدفتر.' :
-      'العملية في صندوق الوارد، ولسه ما اتسجّلتش في الدفتر.') + '</p>' + desktopConnectNoticeDetails(unread) + '</div>' +
-    '<div class="wallet-reception-actions"><button type="button" data-inbox-open>افتح الوارد</button>' +
-    '<button type="button" data-inbox-dismiss>إغلاق</button></div>';
+      'العملية في صندوق الوارد، ولسه ما اتسجّلتش في الدفتر.') + '</p>' + connectNoticeDetails(unread) + '</div>' +
+    '<div class="wallet-reception-actions">' +
+    (quick ? '<button type="button" data-inbox-confirm>تأكيد وتسجيل</button>' : '') +
+    '<button type="button" data-inbox-open>افتح الوارد</button><button type="button" data-inbox-dismiss>إغلاق</button></div>';
   const dismiss = () => {
     if (b !== $('connBanner') || state.connect.noticeScope !== scope) return false;
     acknowledgeConnectNotices(scope, unread);
@@ -3557,6 +3604,13 @@ function renderConnectNotice() {
   };
   b.querySelector('[data-inbox-dismiss]').onclick = dismiss;
   b.querySelector('[data-inbox-open]').onclick = () => { if (dismiss()) void goTab('bell'); };
+  if (quick) {
+    const button = b.querySelector('[data-inbox-confirm]');
+    const expected = {scope, source:c.source, version:quick.item.version, walletId:quick.walletId};
+    button.onclick = () => {
+      if (b === $('connBanner')) void confirmConnectFromNotice(quick.item.id, expected, button);
+    };
+  }
   document.body.appendChild(b);
 }
 document.addEventListener('visibilitychange', renderConnectNotice);
@@ -3679,9 +3733,12 @@ async function bellMatch(id) {
   finally { state.connect.busy = false; render(); }
 }
 
-async function bellConfirm(id) {
-  const it = state.connect.items.find(x => x.id === id); if (!it || state.connect.busy) return;
-  const d = state.connect.drafts[id] || {};
+async function bellConfirm(id, noticeExpected = null) {
+  const quick = noticeExpected ? latestNoticeQuickCandidate(id, noticeExpected) : null;
+  const it = noticeExpected ? quick?.item : state.connect.items.find(x => x.id === id);
+  if (!it || state.connect.busy || (noticeExpected && !canWrite())) return;
+  // The notification only confirms the canonical data on display, never a saved editable inbox draft.
+  const d = noticeExpected ? {} : (state.connect.drafts[id] || {});
   if (it.status === 'Conflict' && !(await askConfirm('العملية دي متعلّمة إنها ممكن تكون مكررة. تسجّلها برضه؟'))) return;
   if (state.connect.busy) return;
   const edits = { walletId: d.walletId || undefined, type: d.type || undefined, amount: d.amount ? parseFloat(d.amount) : undefined };

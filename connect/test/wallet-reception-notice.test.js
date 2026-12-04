@@ -91,7 +91,7 @@ test('desktop summary uses the newest receipt, money and Cairo time, and renders
   const newer = record('b',{createdAt:350,summary:{kind:'send',direction:'out',amountMinor:24050,provider:'vodafone_cash',
     walletLast4:'2222',walletPhone:'01000002222',counterpartyName:'PRIVATE',reference:'sensitive-ref',
     occurredAt:'2026-12-04T10:20:00+02:00'}});
-  const content=c.desktopConnectNoticeDetails([older,newer]);
+  const content=c.connectNoticeDetails([older,newer]);
   assert.match(content,/تفاصيل آخر عملية وصلت/);
   assert.match(content,/٢٤٠٫٥/);
   assert.match(content,/تحويل صادر/);
@@ -100,6 +100,48 @@ test('desktop summary uses the newest receipt, money and Cairo time, and renders
   assert.match(content,/وقت العملية/);
   assert.doesNotMatch(content,/أورنج|01000002222|PRIVATE|sensitive-ref/);
   const bad=record('x',{summary:{kind:'receive',direction:'in',amountMinor:100,provider:'<script>',walletLast4:'01000002222',occurredAt:'unknown'}});
-  assert.match(c.desktopConnectNoticeDetails([bad]),/وقت الوصول[\s\S]*?غير متاح/);
-  assert.doesNotMatch(c.desktopConnectNoticeDetails([bad]),/<script>|01000002222/);
+  assert.match(c.connectNoticeDetails([bad]),/وقت الوصول[\s\S]*?غير متاح/);
+  assert.doesNotMatch(c.connectNoticeDetails([bad]),/<script>|01000002222/);
+});
+
+test('a notice confirms only one strong, unmatched pending receipt with a canonical wallet',()=>{
+  const {c}=setup();
+  const item=record('clean',{version:1,summary:{kind:'receive',direction:'in',currency:'EGP',confidence:95,
+    confidenceBand:'high',ruleId:'vf-t1',refHash:'a'.repeat(32),amountMinor:9900,walletLast4:'2222'}});
+  const ledger={alreadyPosted:()=>false,possibleManualMatches:()=>[],preview:()=>({action:'post',draft:{walletId:'test'}})};
+  const get=(items,opts=ledger)=>c.quickConnectNoticeCandidate(items,[],[],[],opts);
+  assert.equal(get([item]).walletId,'test');
+  assert.equal(get([item, {...item,id:'two'}]),null);
+  assert.equal(get([{...item,status:'Reviewed'}]),null);
+  assert.equal(get([{...item,conflict:{}}]),null);
+  assert.equal(get([{...item,summary:{...item.summary,ruleId:'tolerant'}}]),null);
+  assert.equal(get([{...item,summary:{...item.summary,refHash:''}}]),null);
+  assert.equal(get([{...item,summary:{...item.summary,scamFlags:['risk']}}]),null);
+  assert.equal(get([item],{...ledger,possibleManualMatches:()=>[{}]}),null);
+  assert.equal(get([item],{...ledger,preview:()=>({action:'hold'})}),null);
+});
+
+test('quick confirmation awaits explicit verification and rejects changes during the prompt',async()=>{
+  const {c}=setup();
+  const item=record('clean',{version:1,summary:{kind:'receive',direction:'in',currency:'EGP',confidence:95,
+    confidenceBand:'high',ruleId:'vf-t1',refHash:'a'.repeat(32),amountMinor:9900,walletLast4:'2222'}});
+  c.getWallets=()=>[]; c.active=()=>[];
+  c.ConnectLedger.preview=()=>({action:'post',draft:{walletId:'wallet'}});
+  c.ConnectLedger.possibleManualMatches=()=>[];
+  c.state.connect.items=[item];c.state.connect.noticeItems=[item];c.state.connect.feed='ready';
+  const expected={source:c.state.connect.source,scope:c.state.connect.noticeScope,version:1,walletId:'wallet'};
+  let called=0;
+  c.bellConfirm=async(id,opts)=>{assert.equal(id,'clean');assert.equal(opts,expected);called++;};
+  c.toast=()=>{};
+  const button={disabled:false};
+  c.askConfirm=async copy=>{assert.match(copy,/الإشعار لوحده مش دليل/);return false;};
+  await c.confirmConnectFromNotice('clean',expected,button);
+  assert.equal(called,0);
+  c.askConfirm=async()=>{c.state.connect.items=[{...item,version:2}];return true;};
+  await c.confirmConnectFromNotice('clean',expected,button);
+  assert.equal(called,0);
+  c.state.connect.items=[item];
+  c.askConfirm=async()=>true;
+  await c.confirmConnectFromNotice('clean',expected,button);
+  assert.equal(called,1);
 });

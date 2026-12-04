@@ -463,31 +463,33 @@ body.wallet-sheet-open { overflow: hidden; }
   color: var(--wallet-text); background: var(--wallet-surface);
 }
 .wallet-reception-actions [data-inbox-open] { background: #086741; border-color: #086741; color: #fff; }
-.wallet-reception-details { display: none; }
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .wallet-reception-notice {
-    inset: 50% auto auto 50%; transform: translate(-50%, -50%);
-    width: min(29rem, calc(100% - 32px)); max-height: calc(100dvh - 36px);
-    overflow: auto; padding: 18px 20px;
-    box-shadow: 0 20px 65px #14201c55;
-  }
-  .wallet-reception-copy > strong { font-size: 1.2rem; }
-  .wallet-reception-details { display: block; margin-block: 12px; }
-  .wallet-reception-details .wallet-reception-latest { font-size: .82rem; color: var(--wallet-muted); }
-  .wallet-reception-amount {
-    display: grid; gap: 4px; padding: 9px 12px; border-radius: 12px;
-    background: var(--wallet-active); color: var(--wallet-text);
-  }
-  .wallet-reception-amount span, .wallet-reception-details dt { color: var(--wallet-muted); }
-  .wallet-reception-amount strong { font-size: 1.55rem; color: var(--wallet-accent); line-height: 1.3; }
-  .wallet-reception-amount small { font-size: .8rem; }
-  .wallet-reception-details dl { margin: 8px 0 0; }
-  .wallet-reception-details dl div {
-    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    border-bottom: 1px solid var(--wallet-border); padding-block: 6px;
-  }
-  .wallet-reception-details dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.wallet-reception-notice {
+  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  width: min(29rem, calc(100% - 24px)); max-height: calc(100vh - 30px); max-height: calc(100dvh - 30px);
+  overflow: auto; padding: clamp(12px, 3vw, 20px);
+  box-shadow: 0 20px 65px #14201c55;
 }
+.wallet-reception-copy > strong { font-size: 1.15rem; }
+.wallet-reception-details { display: block; margin-block: 10px; }
+.wallet-reception-details .wallet-reception-latest { font-size: .82rem; color: var(--wallet-muted); }
+.wallet-reception-amount {
+  display: grid; gap: 4px; padding: 8px 10px; border-radius: 12px;
+  background: var(--wallet-active); color: var(--wallet-text);
+}
+.wallet-reception-amount span, .wallet-reception-details dt { color: var(--wallet-muted); }
+.wallet-reception-amount strong { font-size: 1.45rem; color: var(--wallet-accent); line-height: 1.3; }
+.wallet-reception-amount small { font-size: .8rem; }
+.wallet-reception-details dl { margin: 7px 0 0; }
+.wallet-reception-details dl div {
+  display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--wallet-border); padding-block: 5px;
+}
+.wallet-reception-details dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.wallet-reception-actions [data-inbox-confirm] { background: #086741; border-color: #086741; color: white; }
+.wallet-reception-actions:has([data-inbox-confirm]) [data-inbox-open] {
+  background: var(--wallet-surface); color: var(--wallet-text); border-color: var(--wallet-border);
+}
+.wallet-reception-actions [data-inbox-confirm]:disabled { opacity: .55; cursor: wait; }
 
 /* One compact, consistent strip under the brand. The bell and the assistant keep their own emphasis. */
 #app .wallet-head { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 12px; }

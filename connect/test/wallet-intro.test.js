@@ -24,8 +24,8 @@ function setup() {
   const c=vm.createContext({
     document:{createElement:()=>dialog,body:{append(){}}},
     HTMLDialogElement:class { showModal(){} },
-    $:id=>id==='app'?{querySelector:key=>key==='.wallet-tour-pointer-target'
-      ? [...nodes.values()].find(node=>node.classList.has('wallet-tour-pointer-target')) : get(key),querySelectorAll:()=>groups}:null,
+    $:id=>id==='app'?{querySelector:key=>key==='.wallet-tour-anchor'
+      ? [...nodes.values()].find(node=>node.classList.has('wallet-tour-anchor')) : get(key),querySelectorAll:()=>groups}:null,
     captureApprovalReady:true,getCurrentUser:()=>({role:win.role||'owner'}),
     goTab:async (id,stillWanted)=>{
       tabs.push(id);
@@ -65,17 +65,9 @@ test('new account moves through the actual sections, can go back and ends on rec
   assert.equal(get('[data-intro="back"]').hidden,true);
   assert.equal(get('.wallet-intro-details').hidden,true);
   assert.match(get('#wallet-intro-brief').textContent,/السحب والإيداع/);
-  assert.ok(get('.connect-overview > h2').classList.has('wallet-tour-pointer-target'));
+  assert.ok(get('.connect-overview > h2').classList.has('wallet-tour-anchor'));
   get('.wallet-intro-more').onclick();
   assert.equal(get('.wallet-intro-details').hidden,false);
-  const move=get('[data-intro="move"]');
-  move.onclick();
-  assert.equal(dialog.dataset.dock,'top');
-  assert.match(move.textContent,/انقل لتحت/);
-  assert.equal(get('.wallet-intro-count').textContent,'1 / 12');
-  assert.equal(get('.wallet-intro-details').hidden,false);
-  move.onclick();
-  assert.equal(dialog.dataset.dock,'bottom');
   const next=get('[data-intro="next"]'), back=get('[data-intro="back"]');
   await next.onclick();
   assert.match(get('h2').textContent,/لِ?دفتر الكمبيوتر/);
@@ -86,15 +78,14 @@ test('new account moves through the actual sections, can go back and ends on rec
   for(const group of groups) {
     assert.equal(group.open,true);
     const selector='.wallet-settings [data-settings-group="' + group.dataset.settingsGroup + '"] > summary';
-    assert.equal(win.scrolled,selector);
-    assert.ok(get(selector).classList.has('wallet-tour-pointer-target'));
+    assert.ok(get(selector).classList.has('wallet-tour-anchor'));
     assert.equal(groups.filter(g=>g.open).length,1);
     await next.onclick();
   }
   assert.deepEqual(tabs,['connect','connect','connect','connect','home','wallets','ops','cust','rep','set','connect']);
   assert.equal(dialog.open,false);
   assert.equal(storage.get('wl:intro-v1:fresh'),'complete');
-  assert.ok(!get('.wallet-settings [data-settings-group="audit"] > summary').classList.has('wallet-tour-pointer-target'));
+  assert.ok(!get('.wallet-settings [data-settings-group="audit"] > summary').classList.has('wallet-tour-anchor'));
   c.maybeStartWalletTour();
   assert.equal(dialog.open,false);
 });
@@ -155,4 +146,21 @@ test('a phone approval dismissing the tour during authentication cannot redirect
   await pending;
   assert.equal(dialog.open,false);
   assert.equal(c.state.tab,'rep');
+});
+
+test('bubble chooses available space and its tail stays aimed toward the real target',()=>{
+  const {c}=setup();
+  const area={top:10,bottom:450,left:10,right:310};
+  const bubble={width:282,height:132};
+  const upper=c.walletBubblePlacement({top:42,bottom:70,left:175,right:295},bubble,area);
+  assert.equal(upper.side,'below');
+  assert.equal(upper.top,82);
+  assert.equal(upper.left+upper.tail,235);
+  const lower=c.walletBubblePlacement({top:362,bottom:405,left:15,right:112},bubble,area);
+  assert.equal(lower.side,'above');
+  assert.equal(lower.top+132,350);
+  assert.equal(lower.left+lower.tail,63.5);
+  const noTarget=c.walletBubblePlacement(null,bubble,area);
+  assert.equal(noTarget.side,'edge');
+  assert.equal(noTarget.top,318);
 });

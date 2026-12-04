@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=pointer-tour-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=bubble-tour-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -4397,32 +4397,74 @@ const WALLET_TOUR_BRIEFS = [
   'راجع وقت وتفاصيل آخر الإجراءات الحساسة.'
 ];
 const WALLET_TOUR_ANCHORS = {
-  connect: '.connect-overview > h2', home: '.wallet-capital',
-  wallets: '.wallet-list-tools', ops: '.filters', cust: '.wallet-main > :is(.wallet-customers,.empty)',
-  rep: '.rep-print > .card:first-child'
+  connect: '.connect-overview > h2', home: '.wallet-capital .label',
+  wallets: '.wallet-list-count', ops: '.filters #searchBox',
+  cust: '.wallet-customers > h2, .wallet-main > .empty > b',
+  rep: '.rep-print > .card:first-child .field'
 };
 let walletTourAnchor = '';
-function paintWalletTourTarget(scroll = false) {
+function walletBubblePlacement(rect, bubble, area) {
+  const gap = 12;
+  const anchored = rect && rect.top >= area.top - 1 && rect.bottom <= area.bottom + 1;
+  const above = anchored ? rect.top - area.top - gap : -1;
+  const below = anchored ? area.bottom - rect.bottom - gap : -1;
+  const side = Math.max(above, below) < bubble.height ? 'edge' : below >= above ? 'below' : 'above';
+  const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+  const point = rect ? rect.right - Math.min((rect.right - rect.left) / 2, 84) : (area.left + area.right) / 2;
+  const left = clamp(point - bubble.width / 2, area.left, area.right - bubble.width);
+  return {
+    side, left, tail: clamp(point - left, 19, bubble.width - 19),
+    top: side === 'below' ? rect.bottom + gap : side === 'above' ? rect.top - gap - bubble.height
+      : Math.max(area.top, area.bottom - bubble.height)
+  };
+}
+function paintWalletTourTarget() {
   const app = $('app');
-  const open = walletTourDialog?.open;
-  const target = open && walletTourAnchor ? app.querySelector(walletTourAnchor) : null;
-  const marker = 'wallet-tour-pointer-target';
+  const target = walletTourDialog?.open && walletTourAnchor ? app.querySelector(walletTourAnchor) : null;
+  const marker = 'wallet-tour-anchor';
   const old = app.querySelector('.' + marker);
   if (old && old !== target) old.classList?.remove(marker);
   app.classList?.toggle('wallet-tour-active', Boolean(target));
-  if (!target) return;
-  target.classList?.add(marker);
-  if (scroll) target.scrollIntoView?.({block:'start', inline:'nearest', behavior:'instant'});
+  target?.classList?.add(marker);
+  walletTourDialog?.queueBubbleLayout?.(false);
+  return target;
 }
-function layoutWalletTour(scroll = true) {
-  const app = $('app');
+function layoutWalletTour(reveal = true) {
   const dialog = walletTourDialog;
-  // When the card moves up, leave room for both the pointer and its target.
-  const upper = dialog?.open && dialog.dataset?.dock === 'top';
-  const bounds = upper ? dialog.getBoundingClientRect?.() : null;
-  if (bounds) app.style?.setProperty('--wallet-tour-top-reserve', Math.ceil(bounds.bottom) + 'px');
-  else app.style?.removeProperty('--wallet-tour-top-reserve');
-  paintWalletTourTarget(scroll);
+  if (!dialog?.open || typeof window === 'undefined') return;
+  const target = walletTourAnchor && $('app').querySelector(walletTourAnchor);
+  const vp = window.visualViewport;
+  const top = vp?.offsetTop || 0;
+  const left = vp?.offsetLeft || 0;
+  const width = vp?.width || window.innerWidth;
+  const height = vp?.height || window.innerHeight;
+  const navTop = window.innerWidth < 1024 ? $('app').querySelector('.wallet-nav')?.getBoundingClientRect().top : null;
+  const area = {top: top + 10, bottom: Math.min(top + height - 10, navTop > top ? navTop - 8 : Infinity),
+    left: left + 10, right: left + width - 10};
+  const bubble = dialog.getBoundingClientRect();
+  let rect = target?.getBoundingClientRect?.() || null;
+  let placement = walletBubblePlacement(rect, bubble, area);
+  if (rect && reveal && placement.side === 'edge') {
+    // Move the minimum distance needed to make room on either side of the real target.
+    const maxY = Math.max(0, (document.scrollingElement?.scrollHeight || 0) - window.innerHeight);
+    const shifts = [
+      { by: Math.max(rect.bottom + 15 + bubble.height - area.bottom, rect.top - area.bottom),
+        limit: rect.top - area.top, min: 0 },
+      { by: Math.min(rect.top - 15 - bubble.height - area.top, rect.bottom - area.top),
+        limit: 0, min: rect.bottom - area.bottom }
+    ];
+    const possible = shifts.filter(({by,limit,min}) => by >= min && by <= limit &&
+      window.scrollY + by >= 0 && window.scrollY + by <= maxY);
+    possible.sort((a,b) => Math.abs(a.by) - Math.abs(b.by));
+    if (possible.length) window.scrollBy({top: possible[0].by, behavior: 'instant'});
+    else if (rect.top < area.top || rect.bottom > area.bottom) target.scrollIntoView({block:'center', behavior:'instant'});
+    rect = target.getBoundingClientRect();
+    placement = walletBubblePlacement(rect, bubble, area);
+  }
+  dialog.dataset.place = placement.side;
+  dialog.style.setProperty('--bubble-left', Math.round(placement.left) + 'px');
+  dialog.style.setProperty('--bubble-top', Math.round(placement.top) + 'px');
+  dialog.style.setProperty('--bubble-tail', Math.round(placement.tail) + 'px');
 }
 let walletRegistration = null;
 let walletTourUid = '';
@@ -4431,8 +4473,8 @@ function dismissWalletTour(dialog = walletTourDialog) {
   if (!dialog || walletTourDialog !== dialog) return;
   walletTourDialog = null;
   walletTourAnchor = '';
-  dialog.disconnectTourSize?.();
-  layoutWalletTour(false);
+  dialog.disconnectBubble?.();
+  paintWalletTourTarget();
   if (dialog.open) dialog.close();
   dialog.remove();
 }
@@ -4470,17 +4512,39 @@ function startWalletTour() {
     '<p class="wallet-intro-note" hidden></p><div class="wallet-intro-details" id="wallet-intro-details" hidden><p class="wallet-intro-full"></p>' +
     '<p class="wallet-intro-tip" hidden></p><p class="wallet-intro-pilot" hidden></p></div></div>' +
     '<div class="wallet-intro-actions"><button type="button" data-intro="skip">تخطي</button>' +
-    '<button type="button" data-intro="move">↑ انقل لفوق</button><button type="button" data-intro="back">السابق</button>' +
+    '<button type="button" data-intro="back">السابق</button>' +
     '<button type="button" data-intro="next">التالي</button></div>';
   document.body.append(dialog);
   walletTourDialog = dialog;
-  dialog.dataset.dock = 'bottom';
-  if (typeof ResizeObserver === 'function') {
-    const observer = new ResizeObserver(() => {
-      if (walletTourDialog === dialog && dialog.open && dialog.dataset.dock === 'top') layoutWalletTour();
-    });
-    observer.observe(dialog);
-    dialog.disconnectTourSize = () => observer.disconnect();
+  if (typeof window !== 'undefined') {
+    let frame = 0, needsReveal = false;
+    const queue = (reveal = false) => {
+      if (walletTourDialog !== dialog || !dialog.open) return;
+      needsReveal ||= reveal;
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const reveal = needsReveal;
+        needsReveal = false;
+        if (walletTourDialog === dialog) layoutWalletTour(reveal);
+      });
+    };
+    const onResize = () => queue(true), onScroll = () => queue(false);
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : null;
+    observer?.observe(dialog);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, {passive:true});
+    window.visualViewport?.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('scroll', onScroll);
+    dialog.queueBubbleLayout = queue;
+    dialog.disconnectBubble = () => {
+      observer?.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll);
+      window.visualViewport?.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('scroll', onScroll);
+    };
   }
   let step = 0;
   let settingsDenied = false;
@@ -4493,13 +4557,6 @@ function startWalletTour() {
     more.textContent = open ? 'إخفاء التفاصيل' : 'تفاصيل';
   };
   more.onclick = () => setDetails(details.hidden);
-  const move = get('[data-intro="move"]');
-  move.onclick = () => {
-    const top = dialog.dataset.dock !== 'top';
-    dialog.dataset.dock = top ? 'top' : 'bottom';
-    move.textContent = top ? '↓ انقل لتحت' : '↑ انقل لفوق';
-    layoutWalletTour();
-  };
   const focusTab = () => $('app').querySelector('.wallet-nav [aria-current="page"]')?.focus({preventScroll:true});
   const finish = (status, openReception) => {
     if (uid && (walletTourUid === uid || lsGet(walletTourKey(uid)) === 'pending')) {
@@ -4516,7 +4573,7 @@ function startWalletTour() {
       if (state.tab !== 'set' && !settingsDenied) {
         // The password prompt must not sit behind the tour's modal dialog.
         if (dialog.open) dialog.close();
-        layoutWalletTour(false);
+        paintWalletTourTarget();
         try { settingsDenied = !(await goTab(tab, () => walletTourDialog === dialog)); }
         catch (e) { settingsDenied = true; }
         if (walletTourDialog !== dialog) return;
@@ -4554,6 +4611,7 @@ function startWalletTour() {
     next.textContent = last ? 'إنهاء' : 'التالي';
     next.setAttribute('aria-label', last ? 'إنهاء وفتح الاستقبال' : 'التالي');
     if (!dialog.open) dialog.showModal();
+    paintWalletTourTarget();
     layoutWalletTour();
     get('h2').focus({preventScroll:true});
   };

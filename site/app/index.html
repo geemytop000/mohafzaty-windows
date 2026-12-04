@@ -36,29 +36,33 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
 <script>
-/* Load Firebase after the HTML parser has progressed so the login screen can paint sooner. */
+/* Load Firebase after the HTML parser has progressed so the login screen can paint sooner.
+   The three scripts download in parallel; async=false keeps their execution order
+   (app before auth before firestore), which the compat builds require. */
 window.firebaseSdkReady = (function () {
   var sources = [
     'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js',
     'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js',
     'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js'
   ];
-  return sources.reduce(function (queue, src) {
-    return queue.then(function () {
-      return new Promise(function (resolve, reject) {
-        var script = document.createElement('script');
-        script.src = src;
-        script.async = true;
-        script.onload = resolve;
-        script.onerror = function () { reject(new Error('تعذر تحميل مكتبات تسجيل الدخول')); };
-        document.head.appendChild(script);
-      });
+  return new Promise(function (resolve) {
+    var loaded = 0, failed = false;
+    sources.forEach(function (src) {
+      var script = document.createElement('script');
+      script.src = src;
+      script.async = false;
+      script.onload = function () {
+        loaded += 1;
+        if (!failed && loaded === sources.length) resolve(true);
+      };
+      script.onerror = function () {
+        if (failed) return;
+        failed = true;
+        console.warn('Firebase SDK load failed', new Error('تعذر تحميل مكتبات تسجيل الدخول'));
+        resolve(false);
+      };
+      document.head.appendChild(script);
     });
-  }, Promise.resolve()).then(function () {
-    return true;
-  }).catch(function (error) {
-    console.warn('Firebase SDK load failed', error);
-    return false;
   });
 })();
 </script>

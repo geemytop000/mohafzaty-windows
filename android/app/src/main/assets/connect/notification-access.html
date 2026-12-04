@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="top"><div class="brand"><span class="logo">و</span><div class="brandtext"><strong>محفظتي برو</strong><small>الاستقبال التلقائي للرسائل</small></div></div><span class="chip" id="device">معاينة بدون جهاز</span></div>
-<main><style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. عيّن خط اختبار ينتهي بـ 2222، واحتفظ بمرجع العينة لتجربة منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة اختبار</button> <button class="btn ghost" onclick="document.getElementById('sync').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>
+<main><style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. لو خط الاختبار مش موجود، ضيف خط ينتهي بـ 2222. العينة الجديدة لها مرجع جديد، وإعادة آخر عينة تستخدم نفس المرجع لاختبار منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة جديدة</button> <button class="btn ghost" id="pilotRepeat">إعادة آخر عينة</button> <button class="btn ghost" onclick="document.getElementById('sync').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>
   <section class="card" aria-labelledby="receptiontitle">
     <h1 id="receptiontitle">الاستقبال التلقائي على التليفون ده</h1>
     <p class="muted">قراءة إشعارات التحويلات غير تنبيهات محفظتي برو. الأول للاستقبال، والتاني لتنبيهك بحالة التشغيل أو تأخر المزامنة.</p>

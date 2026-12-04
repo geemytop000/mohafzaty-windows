@@ -61,7 +61,7 @@ public class NotificationAccessActivity extends Activity {
     /** Fixed destination shared by the setup screen and the system arrival alert. */
     static Intent inboxIntent(android.content.Context context) {
         boolean walletInbox = !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty();
-        String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v3#inbox" : WEB_INBOX_URL;
+        String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v4#inbox" : WEB_INBOX_URL;
         Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
         i.addCategory(Intent.CATEGORY_BROWSABLE);
         if (walletInbox) i.setClassName(context, "com.google.androidbrowserhelper.trusted.LauncherActivity");
@@ -131,14 +131,33 @@ public class NotificationAccessActivity extends Activity {
             try { ParseBridge.get().selfTest(NotificationAccessActivity.this); } catch (Throwable ignored) { }
         }
 
-        @JavascriptInterface public boolean sendPilotSample() {
-            if (!CaptureState.configured(NotificationAccessActivity.this)) return false;
+        @JavascriptInterface public String sendPilotSample(boolean repeat) {
+            if (!CaptureState.configured(NotificationAccessActivity.this)) return "";
             final String binding = CaptureState.binding(NotificationAccessActivity.this);
             final String sender = "VF-Cash";
-            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: 08:36 01-12-26 رقم العملية: 026000000731 تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
+            final android.content.SharedPreferences samples = getSharedPreferences("synthetic-notice-samples", MODE_PRIVATE);
+            final String ref;
+            final String date;
+            if (repeat) {
+                ref = samples.getString("last_reference", "");
+                date = samples.getString("last_date", "");
+                if (ref.isEmpty() || date.isEmpty()) return "";
+            } else {
+                String candidate;
+                final java.security.SecureRandom rng = new java.security.SecureRandom();
+                do {
+                    candidate = "028" + (100000000 + rng.nextInt(900000000));
+                } while (candidate.equals(samples.getString("last_reference", "")));
+                ref = candidate;
+                java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("HH:mm dd-MM-yy", java.util.Locale.US);
+                format.setTimeZone(java.util.TimeZone.getTimeZone("Africa/Cairo"));
+                date = format.format(new java.util.Date());
+                if (!samples.edit().putString("last_reference", ref).putString("last_date", date).commit()) return "";
+            }
+            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: " + date + " رقم العملية: " + ref + " تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
             ParseBridge.get().parse(NotificationAccessActivity.this, sample, "", sender,
                     json -> CaptureSink.handle(NotificationAccessActivity.this, binding, json, sender, "2222"));
-            return true;
+            return ref;
         }
 
         @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
@@ -279,7 +298,7 @@ public class NotificationAccessActivity extends Activity {
             String binding = CaptureState.binding(this);
             String challenge = ConnectClient.sha256(verifier);
             Intent intent = new Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v3#capture-approval=" + challenge));
+                    android.net.Uri.parse(BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=pilot-v4#capture-approval=" + challenge));
             intent.setClassName(this, "com.google.androidbrowserhelper.trusted.LauncherActivity");
             started = new CapturePairingRequest(verifier, binding,
                     System.currentTimeMillis() + CapturePairingRequest.LIFETIME_MS);

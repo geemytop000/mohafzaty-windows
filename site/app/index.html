@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=mobile-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=compact-tour-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -3995,6 +3995,7 @@ function render() {
   const views = { home: viewHome, legacyReview: viewLegacyReview, bell: viewBell, connect: viewConnectLink, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
   app.innerHTML = '<div class="wrap wallet-shell">' + headerHtml() + tabsHtml() +
     '<main class="wallet-main">' + bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
+  paintWalletTourTarget();
   updatePreviews();
 }
 
@@ -4381,12 +4382,44 @@ const WALLET_TOUR_STEPS = [
   ['set', 'الإعدادات: النسخ الاحتياطي والتصدير', 'نزّل نسخة JSON أو استرجع نسخة محفوظة. في المتصفحات اللي بتدعم الحفظ التلقائي تقدر تختار مجلد للنسخ، وتقدر تنزّل ملفات الشهور من نفس القسم.', 'قبل استرجاع أي نسخة، راجع تاريخها وخُد نسخة من بياناتك الحالية.', 'backup'],
   ['set', 'الإعدادات: سجل التدقيق', 'راجع آخر ٤٠ إجراء حساس في الدفتر، مع وقت الإجراء وتفاصيله، زي تغييرات الرصيد. الجولة دي بتشرح الإعدادات من غير ما تغيّرها.', '', 'audit']
 ];
+const WALLET_TOUR_BRIEFS = [
+  'اربط موبايل التحويل عشان السحب والإيداع يوصلوا للوارد من غير كتابة.',
+  'نفس الحساب ونفس الدفتر: راجع على الكمبيوتر العمليات اللي وصلت من الموبايل.',
+  'شوف رصيدك وملخص حركة اليوم.',
+  'شوف عدد الخطوط ورصيد وحدود كل خط.',
+  'ابحث وفلتر العمليات اللي اتسجّلت.',
+  'تابع رصيد ومديونية كل عميل.',
+  'راجع ملخص نشاطك وعمولاتك حسب الشهر.',
+  'ظبط اسم المحل والموظفين والعمولات والتنبيهات.',
+  'حدد رصيد البداية أو سجّل تعديل على الرصيد.',
+  'اضبط كلمة سر المدير وحماية الإجراءات.',
+  'احفظ نسخة أو نزّل ملفات الشهور.',
+  'راجع وقت وتفاصيل آخر الإجراءات الحساسة.'
+];
+const WALLET_TOUR_ANCHORS = {
+  connect: '.connect-overview > h2', home: '.wallet-capital',
+  wallets: '.wallet-list-tools', ops: '.filters', cust: '.wallet-main > :is(.wallet-customers,.empty)',
+  rep: '.rep-print > .card:first-child'
+};
+let walletTourAnchor = '';
+function paintWalletTourTarget(scroll = false) {
+  const app = $('app');
+  const target = walletTourAnchor ? app.querySelector(walletTourAnchor) : null;
+  const old = app.querySelector('.wallet-tour-highlight');
+  if (old && old !== target) old.classList?.remove('wallet-tour-highlight');
+  app.classList?.toggle('wallet-tour-active', Boolean(target));
+  if (!target) return;
+  target.classList?.add('wallet-tour-highlight');
+  if (scroll) target.scrollIntoView?.({block:'start', inline:'nearest', behavior:'instant'});
+}
 let walletRegistration = null;
 let walletTourUid = '';
 let walletTourDialog = null;
 function dismissWalletTour(dialog = walletTourDialog) {
   if (!dialog || walletTourDialog !== dialog) return;
   walletTourDialog = null;
+  walletTourAnchor = '';
+  paintWalletTourTarget();
   if (dialog.open) dialog.close();
   dialog.remove();
 }
@@ -4417,9 +4450,12 @@ function startWalletTour() {
   dialog.className = 'wallet-intro noprint';
   dialog.setAttribute('dir', 'rtl');
   dialog.setAttribute('aria-labelledby', 'wallet-intro-title');
-  dialog.setAttribute('aria-describedby', 'wallet-intro-description');
-  dialog.innerHTML = '<p class="wallet-intro-count"></p><h2 id="wallet-intro-title" tabindex="-1"></h2>' +
-    '<div id="wallet-intro-description"><p></p><p class="wallet-intro-tip" hidden></p><p class="wallet-intro-note" hidden></p></div>' +
+  dialog.setAttribute('aria-describedby', 'wallet-intro-brief');
+  dialog.innerHTML = '<header class="wallet-intro-head"><h2 id="wallet-intro-title" tabindex="-1"></h2><p class="wallet-intro-count"></p></header>' +
+    '<div id="wallet-intro-description"><div class="wallet-intro-summary"><p id="wallet-intro-brief"></p>' +
+    '<button type="button" class="wallet-intro-more" aria-expanded="false" aria-controls="wallet-intro-details">تفاصيل</button></div>' +
+    '<p class="wallet-intro-note" hidden></p><div class="wallet-intro-details" id="wallet-intro-details" hidden><p class="wallet-intro-full"></p>' +
+    '<p class="wallet-intro-tip" hidden></p><p class="wallet-intro-pilot" hidden></p></div></div>' +
     '<div class="wallet-intro-actions"><button type="button" data-intro="skip">تخطي</button>' +
     '<button type="button" data-intro="back">السابق</button>' +
     '<button type="button" data-intro="next">التالي</button></div>';
@@ -4429,6 +4465,13 @@ function startWalletTour() {
   let settingsDenied = false;
   const get = selector => dialog.querySelector(selector);
   const next = get('[data-intro="next"]'), back = get('[data-intro="back"]');
+  const more = get('.wallet-intro-more'), details = get('.wallet-intro-details');
+  const setDetails = open => {
+    details.hidden = !open;
+    more.setAttribute('aria-expanded', String(open));
+    more.textContent = open ? 'إخفاء التفاصيل' : 'تفاصيل';
+  };
+  more.onclick = () => setDetails(details.hidden);
   const focusTab = () => $('app').querySelector('.wallet-nav [aria-current="page"]')?.focus({preventScroll:true});
   const finish = (status, openReception) => {
     if (uid && (walletTourUid === uid || lsGet(walletTourKey(uid)) === 'pending')) {
@@ -4452,27 +4495,37 @@ function startWalletTour() {
       if (state.tab === 'set') {
         const groups = $('app').querySelectorAll('.wallet-settings [data-settings-group]');
         for (const group of groups) group.open = group.dataset.settingsGroup === settingsId;
-        for (const group of groups) if (group.open) group.scrollIntoView({block:'start'});
       }
     } else {
       settingsDenied = false;
       void goTab(tab);
     }
-    dialog.classList.toggle('is-settings', tab === 'set' && state.tab === 'set');
+    walletTourAnchor = tab === 'set'
+      ? (state.tab === 'set' ? '.wallet-settings [data-settings-group="' + settingsId + '"] > summary' : '')
+      : WALLET_TOUR_ANCHORS[tab];
+    setDetails(false);
     get('#wallet-intro-description').scrollTop = 0;
-    get('.wallet-intro-count').textContent = 'جولة محفظتي برو · ' + (step + 1) + ' من ' + WALLET_TOUR_STEPS.length;
+    const count = get('.wallet-intro-count');
+    count.textContent = (step + 1) + ' / ' + WALLET_TOUR_STEPS.length;
+    count.setAttribute('aria-label', 'خطوة ' + (step + 1) + ' من ' + WALLET_TOUR_STEPS.length);
     get('h2').textContent = title;
-    get('#wallet-intro-description p').textContent = description;
+    get('#wallet-intro-brief').textContent = WALLET_TOUR_BRIEFS[step];
+    get('.wallet-intro-full').textContent = description;
     const help = get('.wallet-intro-tip');
     help.hidden = !tip;
     help.textContent = tip || '';
+    const pilot = get('.wallet-intro-pilot');
+    pilot.textContent = tab === 'connect' && $('pilot-banner') ? WALLET_RECEPTION_GUIDE.pilot : '';
+    pilot.hidden = !pilot.textContent;
     const note = get('.wallet-intro-note');
-    note.textContent = tab === 'connect' && $('pilot-banner') ? WALLET_RECEPTION_GUIDE.pilot
-      : tab === 'set' && settingsDenied ? 'الإعدادات ما اتفتحتش. تقدر تكمل الشرح من غير ما تغيّر أي حاجة.' : '';
+    note.textContent = tab === 'set' && settingsDenied ? 'الإعدادات ما اتفتحتش. تقدر تكمل الشرح.' : '';
     note.hidden = !note.textContent;
     back.hidden = step === 0;
-    next.textContent = step === WALLET_TOUR_STEPS.length - 1 ? 'إنهاء وفتح الاستقبال' : 'التالي';
+    const last = step === WALLET_TOUR_STEPS.length - 1;
+    next.textContent = last ? 'إنهاء' : 'التالي';
+    next.setAttribute('aria-label', last ? 'إنهاء وفتح الاستقبال' : 'التالي');
     if (!dialog.open) dialog.showModal();
+    paintWalletTourTarget(true);
     get('h2').focus({preventScroll:true});
   };
   next.onclick = () => {

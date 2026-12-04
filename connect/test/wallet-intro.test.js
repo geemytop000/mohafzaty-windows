@@ -9,7 +9,12 @@ function setup() {
   const win={};
   const groups=['business','balances','security','backup','audit'].map(id=>({dataset:{settingsGroup:id},open:false,scrollIntoView(){win.scrolled=id;}}));
   const get=key=>{
-    if (!nodes.has(key)) nodes.set(key,{focus(){win.focused=key;}});
+    if (!nodes.has(key)) {
+      const classes=new Set();
+      nodes.set(key,{setAttribute(k,v){this[k]=v;}, classList:classes,
+        focus(){win.focused=key;}, scrollIntoView(){win.scrolled=key;}});
+      classes.remove=classes.delete.bind(classes);
+    }
     return nodes.get(key);
   };
   const dialog={
@@ -19,7 +24,8 @@ function setup() {
   const c=vm.createContext({
     document:{createElement:()=>dialog,body:{append(){}}},
     HTMLDialogElement:class { showModal(){} },
-    $:id=>id==='app'?{querySelector:get,querySelectorAll:()=>groups}:null,
+    $:id=>id==='app'?{querySelector:key=>key==='.wallet-tour-highlight'
+      ? [...nodes.values()].find(node=>node.classList.has('wallet-tour-highlight')) : get(key),querySelectorAll:()=>groups}:null,
     captureApprovalReady:true,getCurrentUser:()=>({role:win.role||'owner'}),
     goTab:async (id,stillWanted)=>{
       tabs.push(id);
@@ -57,21 +63,30 @@ test('new account moves through the actual sections, can go back and ends on rec
   assert.equal(dialog.open,true);
   assert.equal(get('h2').textContent,'الاستقبال التلقائي على الموبايل');
   assert.equal(get('[data-intro="back"]').hidden,true);
+  assert.equal(get('.wallet-intro-details').hidden,true);
+  assert.match(get('#wallet-intro-brief').textContent,/السحب والإيداع/);
+  assert.ok(get('.connect-overview > h2').classList.has('wallet-tour-highlight'));
+  get('.wallet-intro-more').onclick();
+  assert.equal(get('.wallet-intro-details').hidden,false);
   const next=get('[data-intro="next"]'), back=get('[data-intro="back"]');
   await next.onclick();
   assert.match(get('h2').textContent,/لِ?دفتر الكمبيوتر/);
   assert.match(get('.wallet-intro-tip').textContent,/الاستقبال مش مفعّل/);
+  assert.equal(get('.wallet-intro-details').hidden,true);
   await back.onclick();
   for(let i=0;i<7;i++) await next.onclick();
   for(const group of groups) {
     assert.equal(group.open,true);
-    assert.equal(win.scrolled,group.dataset.settingsGroup);
+    const selector='.wallet-settings [data-settings-group="' + group.dataset.settingsGroup + '"] > summary';
+    assert.equal(win.scrolled,selector);
+    assert.ok(get(selector).classList.has('wallet-tour-highlight'));
     assert.equal(groups.filter(g=>g.open).length,1);
     await next.onclick();
   }
   assert.deepEqual(tabs,['connect','connect','connect','connect','home','wallets','ops','cust','rep','set','connect']);
   assert.equal(dialog.open,false);
   assert.equal(storage.get('wl:intro-v1:fresh'),'complete');
+  assert.ok(!get('.wallet-settings [data-settings-group="audit"] > summary').classList.has('wallet-tour-highlight'));
   c.maybeStartWalletTour();
   assert.equal(dialog.open,false);
 });

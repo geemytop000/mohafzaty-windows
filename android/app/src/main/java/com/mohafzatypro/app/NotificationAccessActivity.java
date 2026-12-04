@@ -259,7 +259,6 @@ public class NotificationAccessActivity extends Activity {
                 String reason = ConnectClient.pairWithReason(this,contents[0],contents[1],contents[2],proof);
                 pairError = "ok".equals(reason) ? "" : reason;
                 pairBusy = false;
-                if ("ok".equals(reason)) ConnectClient.syncSoon(this);
                 runOnUiThread(this::reload);
             },"wallet-direct").start();
         } catch (Exception ignored) { pairError = "bad_code"; reload(); }

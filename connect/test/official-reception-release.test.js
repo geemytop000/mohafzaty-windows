@@ -48,3 +48,42 @@ test('one narrow Firestore health write, while production capture keeps legacy p
   assert.match(client,/captureHealth\/latest/);
   assert.doesNotMatch(client,/WALLET_CAPTURE_API_ORIGIN|redeemWalletCapture|wallet-capture-status|\.pilot\./);
 });
+
+test('refreshing the desktop status bypasses the cache but never overlaps a pending request', async () => {
+  const body=app.slice(app.indexOf('const CAPTURE_CONTACT_STALE_MS'),app.indexOf('function viewConnectLink'));
+  const elements={'capture-health-details':{}, 'capture-health-refresh':{}};
+  let reads=0, finish;
+  const source={getCaptureHealth:()=>{reads++; return new Promise(r=>{finish=r;});}};
+  const ctx=vm.createContext({performance:{now:()=>1000},document:{hidden:false},$:id=>elements[id]});
+  vm.runInContext(body,ctx);
+  ctx.scope={source,uid:'test-owner',ledger:'main'};
+  ctx.paintCaptureStatus=()=>{};
+  ctx.captureStatusContext=()=>ctx.scope;
+  const a=ctx.refreshCaptureStatus();
+  assert.equal(elements['capture-health-refresh'].disabled,true);
+  await ctx.refreshCaptureStatus(true);
+  assert.equal(reads,1);
+  finish({serverNow:Date.now()}); await a;
+  assert.equal(elements['capture-health-refresh'].disabled,false);
+  await ctx.refreshCaptureStatus();
+  assert.equal(reads,1);
+  const b=ctx.refreshCaptureStatus(true);
+  assert.equal(reads,2);
+  finish({serverNow:Date.now()}); await b;
+});
+
+test('both pairing routes schedule initial contact only after saving the paired device', () => {
+  const client=read('android/app/src/main/java/com/mohafzatypro/app/ConnectClient.java');
+  const setup=read('android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java');
+  assert.match(client,/CaptureState\.setDevice\(c, orgId, email, password, walletQr\);\s+signedBinding = null;\s+idToken = null;\s+CaptureState\.markPaired\(c\);[^]*?syncSoon\(c\);\s+return "ok"/);
+  assert.match(setup,/pairWithReason\(this,contents\[0\],contents\[1\],contents\[2\],proof\)/);
+  assert.match(setup,/pairWithReason\(NotificationAccessActivity\.this, q\[0\], q\[1\], q\[2\]\)/);
+});
+
+test('Android distinguishes explicit JSON null from reference and counterparty hashes', () => {
+  const client=read('android/app/src/main/java/com/mohafzatypro/app/ConnectClient.java');
+  assert.match(client,/optionalHash\(JSONObject summary, String field\)[^]*?summary\.opt\(field\)[^]*?instanceof String/);
+  assert.match(client,/String ref = optionalHash\(summary, "refHash"\)/);
+  assert.match(client,/String hash = optionalHash\(summary, "counterpartyHash"\)/);
+  assert.doesNotMatch(client,/summary\.optString\("(refHash|counterpartyHash)"/);
+});

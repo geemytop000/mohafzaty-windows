@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 46,
-  "versionName": "1.5.6",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.6.apk",
-  "sha256": "50260245deadb10d10c970a8e3a186b63586698a1c21525503862af3d4f7a8fc",
-  "sizeBytes": 2532978,
-  "publishedAt": "2026-12-04T04:29:19Z",
+  "versionCode": 47,
+  "versionName": "1.5.7",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.7.apk",
+  "sha256": "90e9284ec60c8d46093ea8144ee282dacd7533b4a1ad579c0810531481a598d1",
+  "sizeBytes": 2532657,
+  "publishedAt": "2026-12-04T04:59:18Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -51,6 +51,10 @@
     "46": {
       "ar": "اربط الموبايل من نفس حساب الدفتر من غير حساب استقبال منفصل. ربط مباشر على الأندرويد أو QR من الكمبيوتر، مع إمكانية فصل الموبايل من الدفتر.",
       "en": "Pair from the same Wallet account without a separate reception login. Pair directly on Android or scan a QR from the web ledger, with device revocation."
+    },
+    "47": {
+      "ar": "إصلاح رفض مزامنة المعاملات من غير رقم مرجعي، وإرسال حالة الموبايل بعد الربط. ثبّت التحديث فوق النسخة الحالية من غير حذف التطبيق.",
+      "en": "Fix syncing transactions without a reference and send phone status after pairing. Install over the current app without uninstalling."
     }
   }
 }

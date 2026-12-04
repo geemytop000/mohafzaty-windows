@@ -158,6 +158,50 @@ test('real Auth emulator credentials can redeem the code through the Android RES
     assert.equal(result.status,200,await result.text());
     assert.equal((await getDoc(p(db,orgId,'/members/'+mobile.uid))).data().role,'device');
     assert.equal((await send(pair(true))).status,403);
+
+    // Android ships the bundled parser; a supported transfer can have explicit JSON null hashes.
+    const vm=require('node:vm');
+    const worker=vm.createContext({window:{}});
+    for(const file of ['parse-bundle.js','parse-worker.js']){
+      vm.runInContext(fs.readFileSync(path.join(__dirname,'../../android/app/src/main/assets/connect',file),'utf8'),worker);
+    }
+    const sample='تم استلام مبلغ 25 جنيه على رقم محفظتك 01000000002 رصيدك الحالي: 100 جنيه';
+    const parsed=JSON.parse(worker.window.__parseForCapture(sample,new Date().toISOString(),'','VF-Cash'));
+    assert.equal(parsed.status,'parsed');
+    assert.equal(parsed.summary.refHash,null);
+    assert.equal(parsed.summary.counterpartyHash,null);
+    const itemId=id(parsed.key);
+    const {buildSubmit}=await import('../ui/connectWrites.mjs');
+    const tx=buildSubmit({orgId,uid:mobile.uid,key:itemId,summary:parsed.summary,priv:parsed.private,nowMs:Date.now(),settings:null});
+    const value=v=>v===null ? {nullValue:null} : typeof v==='string' ? str(v) : typeof v==='boolean' ? {booleanValue:v}
+      : typeof v==='number' ? Number.isInteger(v) ? {integerValue:String(v)} : {doubleValue:v}
+      : v.__ts!==undefined ? {timestampValue:new Date(v.__ts).toISOString()}
+      : Array.isArray(v) ? {arrayValue:{values:v.map(value)}} : {mapValue:{fields:values(v)}};
+    const values=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,value(v)]));
+    const restWrite=({path,data})=>{
+      const fields=Object.fromEntries(Object.entries(data).filter(([,v])=>!v?.__serverTime));
+      const transforms=Object.keys(data).filter(k=>data[k]?.__serverTime).map(fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'}));
+      return {update:{name:base+'/'+path.replace(/^orgs\//,'qrWalletOrgs/'),fields:values(fields)},currentDocument:{exists:false},
+        ...(transforms.length ? {updateTransforms:transforms} : {})};
+    };
+    const batch=tx.docs.map(restWrite);
+    // Old Android optString() on JSONObject.NULL produced "null", adding an invalid reference write.
+    const phantom='null_'+parsed.summary.kind;
+    const exp=tx.docs[0].data.expiresAt;
+    const bad=JSON.parse(JSON.stringify(batch));
+    bad.find(w=>w.update.name.endsWith('/expiry/'+itemId)).update.fields.refKey=str(phantom);
+    bad.push(restWrite({path:'orgs/'+orgId+'/refs/'+phantom,data:{itemId,expiresAt:exp}}));
+    assert.equal((await send(bad)).status,403);
+    await assertFails(getDoc(p(db,orgId,'/items/'+itemId)));
+    const submit=await send(batch);
+    assert.equal(submit.status,200,await submit.text());
+    const doc=(await getDoc(p(db,orgId,'/items/'+itemId))).data();
+    assert.equal(doc.status,'Pending Review');
+    assert.equal(doc.summary.refHash,null);
+    assert.equal(doc.summary.amountMinor,2500);
+    assert.equal((await send(batch)).status,403); // no second write
+    const readOwn=await fetch('http://'+h+':'+port+'/v1/'+names+'/items/'+itemId,{headers:{Authorization:'Bearer '+token}});
+    assert.equal(readOwn.status,200); // lost acknowledgement can safely clear only this device's saved record
   } finally {
     await Promise.all([deleteApp(ownerApp),deleteApp(phoneApp)]);
   }

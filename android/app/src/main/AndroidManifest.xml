@@ -4,15 +4,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Direct distribution only (not Google Play): SMS arrives on-device and the sender is verified
          against the bundled allowlist before anything reads the body. -->
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" android:maxSdkVersion="25" />
     <!-- The review notification is posted by the phone itself; Android 13+ asks the person first. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- In-app update: the app downloads the published APK, checks its sha256, and hands it to Android's
          installer. Android refuses any APK not signed with the same key as the installed app. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -52,7 +47,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="mohafzatypro.com"
+                    android:host="mohafzaty-windows-production.up.railway.app"
                     android:pathPrefix="/app/" />
             </intent-filter>
         </activity>
@@ -67,7 +62,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="mohafzatypro-capture" android:host="setup" />
+                <data android:scheme="mohafzatypro-pilot-capture" android:host="setup" />
             </intent-filter>
         </activity>
         <activity
@@ -90,33 +85,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-        <receiver
-            android:name=".SmsCaptureReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
-        <service
-            android:name=".WalletNotificationListener"
-            android:exported="true"
-            android:label="@string/connect_capture_service_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-        <activity
-            android:name=".ShareReceiverActivity"
-            android:exported="true"
-            android:label="محفظتي برو · مراجعة تحويل"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
 
     </application>
 </manifest>

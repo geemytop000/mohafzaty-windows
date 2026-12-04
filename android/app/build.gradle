@@ -14,42 +14,34 @@ android {
     productFlavors {
         manual {
             dimension "notificationCapture"
-            manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/?notificationCapture=manual"]
-            resValue "string", "app_name", "محفظتي برو"
+            manifestPlaceholders = [webLaunchUrl: "https://mohafzaty-windows-production.up.railway.app/app/?notificationCapture=manual&walletAndroid=pilot-v4"]
+            resValue "string", "app_name", "محفظتي برو · تجربة ٤"
         }
     }
 
     defaultConfig {
-        applicationId "com.mohafzatypro.app"
+        applicationId "com.mohafzatypro.app.pilot.v4"
+        def captureOrigin = "https://mohafzaty-windows-production.up.railway.app"
+        if (captureOrigin && !(captureOrigin ==~ /https:\/\/[A-Za-z0-9.-]+/)) {
+            throw new GradleException("WALLET_CAPTURE_API_ORIGIN must be an HTTPS origin")
+        }
+        buildConfigField "String", "WALLET_CAPTURE_API_ORIGIN", "\"$captureOrigin\""
         minSdk 23
         targetSdk 36
-        manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/"]
+        manifestPlaceholders = [webLaunchUrl: "https://mohafzaty-windows-production.up.railway.app/app/"]
         versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInteger()
         versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0")
-    }
-
-    signingConfigs {
-        release {
-            def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (keystorePath != null && !keystorePath.isBlank()) {
-                storeFile file(keystorePath)
-                storePassword System.getenv("ANDROID_STORE_PASSWORD")
-                keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-            }
-        }
     }
 
     buildTypes {
         debug {
             applicationIdSuffix ".preview"
-            manifestPlaceholders = [webLaunchUrl: "https://codex-transfer-notification.mohafzaty-pro.pages.dev/app/?notificationCapture=manual"]
-            buildConfigField "String", "WEB_BASE_URL", "\"https://codex-transfer-notification.mohafzaty-pro.pages.dev\""
+            manifestPlaceholders = [webLaunchUrl: "https://mohafzaty-windows-production.up.railway.app/app/?notificationCapture=manual&walletAndroid=pilot-v4"]
+            buildConfigField "String", "WEB_BASE_URL", "\"https://mohafzaty-windows-production.up.railway.app\""
         }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.release
-            buildConfigField "String", "WEB_BASE_URL", "\"https://mohafzatypro.com\""
+            buildConfigField "String", "WEB_BASE_URL", "\"https://mohafzaty-windows-production.up.railway.app\""
         }
     }
 
@@ -65,4 +57,8 @@ dependencies {
     implementation "com.journeyapps:zxing-android-embedded:4.3.0"
     // FileProvider, for handing the downloaded APK to Android's installer through a content:// URI.
     implementation "androidx.core:core:1.13.1"
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant -> variant.enable = false }
 }

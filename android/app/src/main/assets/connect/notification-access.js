@@ -65,11 +65,33 @@
       health.textContent = summary + ' · آخر مزامنة ناجحة: ' + when(sy.lastSuccessAt)
         + (s.batteryExempt === false ? ' · اسمح للتطبيق يشتغل في الخلفية' : '');
     }
+    renderDeviceSummary(s);
     renderReview(s);
     renderSync(s);
     renderPair(s);
     updateCard.render(s.update);
     el('cfgstate').textContent = s.configured ? 'التليفون مربوط. أي سجل جديد بيتحاول يتبعت على طول.' : 'مفيش ربط: كل السجلات بتتخزن مشفّرة على التليفون بس.';
+  }
+  function renderDeviceSummary(s) {
+    var label = !bridge ? 'معاينة فقط'
+      : s.pilotSynthetic ? 'متوقفة في نسخة الاختبار'
+      : !s.granted ? 'الإذن غير مفعّل'
+      : s.connected === true ? 'مفعّل والخدمة متصلة'
+      : s.connected === false ? 'الإذن مفعّل، الخدمة غير متصلة' : 'الإذن مفعّل، حالة الخدمة غير معروفة';
+    el('device-summary').innerHTML =
+      row('قراءة إشعارات التحويلات', label, s.granted && s.connected ? 'ok' : 'warn') +
+      row('تنبيهات محفظتي برو', !bridge ? 'معاينة فقط' : s.notifyGranted ? 'مسموح بها' : 'متوقفة', s.notifyGranted ? 'ok' : 'warn') +
+      row('الربط بالدفتر', s.configured ? 'مربوط' : 'غير مربوط', s.configured ? 'ok' : 'warn') +
+      row('آخر استقبال', when(s.lastCaptureAt)) +
+      row('آخر مزامنة ناجحة', when((s.sync || {}).lastSuccessAt)) +
+      row('معاملات في الانتظار', String(s.pending || 0), s.pending ? 'warn' : '');
+    el('grant').textContent = s.granted ? 'إدارة الوصول للإشعارات' : 'افتح إعدادات الوصول للإشعارات';
+    el('notifperm').textContent = s.notifyGranted ? 'إدارة تنبيهات التطبيق' : 'فعّل تنبيهات التطبيق';
+    el('grant').disabled = !bridge || !!s.pilotSynthetic;
+    el('notifperm').disabled = !bridge;
+    el('notifhint').textContent = s.pilotSynthetic ? 'النسخة دي بتستخدم عينات وهمية فقط ومش بتقرأ إشعارات أو رسائل حقيقية.' : s.notifyGranted
+      ? 'التنبيهات لحالة تشغيل الاستقبال وتأخر المزامنة، مش إشعار لكل تحويل.'
+      : 'إيقاف تنبيهات محفظتي برو لا يوقف قراءة التحويلات طالما صلاحية القراءة مفعّلة.';
   }
   function renderReview(s) {
     var c = s.counts || {};
@@ -81,10 +103,7 @@
     el('simsetup').hidden = !s.simSupported;
     el('simgrant').hidden = !!s.simPermission;
     el('simstatus').textContent = s.simPermission ? 'إذن قراءة رقم الشريحة مفعّل' : '';
-    el('notifperm').style.display = s.notifyGranted ? 'none' : '';
-    el('notifhint').textContent = s.notifyGranted
-      ? 'فيه إشعار واحد هادي بيقول إن الاستقبال شغال، وإشعار تاني بس لو المعاملات اتأخرت في المزامنة. مفيش إشعار لكل تحويل.'
-      : 'من غير إذن الإشعارات مش هتعرف لو المعاملات اتأخرت في المزامنة، ومش هيبان إن الاستقبال شغال.';
+
   }
   var PAIR_ERR = {
     bad_code: 'الكود مش صالح. اطلب من المحل كود جديد.',
@@ -92,17 +111,25 @@
     wrong_project: 'الكود ده لمشروع تاني، مش لنسخة التطبيق دي.',
     not_configured: 'النسخة دي لسه مش متظبطة على المشروع.',
     code_refused: 'الكود اتستخدم قبل كده أو انتهى. اطلب من المحل كود جديد.',
-    network: 'مفيش اتصال بالإنترنت أو الخدمة مش متاحة. جرّب تاني.'
+    network: 'مفيش اتصال بالإنترنت أو الخدمة مش متاحة. جرّب تاني.',
+    expired: 'طلب الربط انتهى. ابدأ طلب جديد وارجع هنا بعد تأكيده.',
+    open_approval: 'تعذّر فتح صفحة الموافقة. جرّب تبدأ الربط تاني.',
+    signin: 'الموافقة وصلت لكن تسجيل دخول التليفون ما اكتملش. ابدأ الربط تاني.',
+    pair_failed: 'التليفون ما قدرش يحفظ الربط. ابدأ طلب ربط جديد.'
   };
   function renderPair(s) {
     var state = s.pairState || 'none';
-    var st = s.pairBusy ? 'جارٍ الربط…' : state === 'paired' ? 'مربوط بالمحل' : state === 'revoked' ? 'الربط اتلغى من المحل' : 'مش مربوط';
+    var st = s.walletPairPending ? 'جارٍ استلام موافقة الربط…' : s.pairBusy ? 'جارٍ الربط…' : state === 'paired' ? 'مربوط بالمحل' : state === 'revoked' ? 'الربط اتلغى من المحل' : 'مش مربوط';
     var cls = s.pairBusy ? 'warn' : state === 'paired' ? 'ok' : state === 'revoked' ? 'bad' : '';
     el('pairstate').innerHTML = row('الحالة', st, cls) + (s.pairedAt && state !== 'none' ? row('وقت الربط', when(s.pairedAt)) : '');
-    el('pairscan').textContent = state === 'paired' ? 'اربط بكود جديد' : 'اسكن كود الربط';
-    el('pairscan').disabled = !!s.pairBusy;
+    var walletCapture = !!s.walletCaptureEnabled;
+    if (walletCapture) el('pairtext').textContent = 'فعّل الالتقاط بحساب المحفظة المفتوح على التليفون.';
+    el('pairscan').dataset.walletCapture = walletCapture ? 'yes' : '';
+    el('pairscan').textContent = walletCapture ? 'فعّل الالتقاط بحساب المحفظة' : state === 'paired' ? 'اربط بكود جديد' : 'اسكن كود الربط';
+    el('pairscan').disabled = !!s.pairBusy || !!s.walletPairPending;
+    el('paircancel').hidden = !s.walletPairPending;
     el('pairforget').style.display = state === 'none' ? 'none' : '';
-    var m = s.pairError ? (PAIR_ERR[s.pairError] || 'تعذر الربط. حاول تاني.') : '';
+    var m = s.walletPairPending ? 'بعد التأكيد على صفحة المحفظة، ارجع هنا وسيب الشاشة مفتوحة لحظات.' : (s.pairError ? (PAIR_ERR[s.pairError] || 'تعذر الربط. حاول تاني.') : '');
     if (state === 'revoked') m = 'المحل شال الجهاز ده. السجلات الجديدة بتتخزن مشفّرة على التليفون ومش هتتبعت لحد ما تتربط بكود جديد.';
     el('pairmsg').textContent = m;
   }
@@ -116,7 +143,12 @@
   el('simgrant').onclick = function () { if (bridge && bridge.requestSimNumber) bridge.requestSimNumber(); };
   el('batterysettings').onclick = function () { if (bridge) bridge.openBatterySettings(); };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
-  el('pairscan').onclick = function () { if (bridge) bridge.scanPair(); };
+  el('pairscan').onclick = function () {
+    if (!bridge) return;
+    if (this.dataset.walletCapture) bridge.authorizeWalletCapture();
+    else bridge.scanPair();
+  };
+  el('paircancel').onclick = function () { if (bridge && bridge.cancelWalletPairing) bridge.cancelWalletPairing(); };
   el('pairforget').onclick = function () { if (bridge) { bridge.unpair(); setTimeout(load, 200); } };
   var REASONS = {
     network: 'مفيش اتصال بالنت أو السيرفر مردّش',
@@ -137,7 +169,7 @@
   function renderSync(s) {
     var sy = s.sync || {}, line = el('syncline'), btn = el('sync');
     if (sy.running) { line.textContent = 'بيزامن…'; btn.disabled = true; return; }
-    btn.disabled = false;
+    btn.disabled = !bridge;
     if (!sy.at) { line.textContent = s.pending ? 'لسه ما اتزامنش. دوس مزامنة.' : ''; return; }
     var t = new Date(sy.at);
     var txt = 'آخر مزامنة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + sy.sent + ' · فاضل ' + sy.left;
@@ -150,6 +182,22 @@
     if (bridge) { try { s = JSON.parse(bridge.status()); } catch (e) { s = null; } }
     if (s && s.sync && s.sync.running && n < 40) setTimeout(function () { pollSync(n + 1); }, 700);
   }
+  function pilotSend(repeat) {
+    const primary = el('pilotSample'), retry = el('pilotRepeat');
+    primary.disabled = retry.disabled = true;
+    try {
+      const ref = bridge && bridge.sendPilotSample(repeat);
+      el('pilotSampleStatus').textContent = ref
+        ? (repeat ? 'بدأت إعادة العينة بنفس المرجع: ' : 'بدأ إرسال عينة جديدة. المرجع: ') + ref
+        : (repeat ? 'مفيش عينة سابقة قابلة للإعادة. اتأكد من الربط وابعت عينة جديدة.' : 'فعّل الالتقاط بحساب الاختبار أولًا.');
+    } catch (ex) {
+      el('pilotSampleStatus').textContent = 'ما بدأش إرسال العينة. افتح إعدادات الاستقبال وحاول تاني.';
+    } finally {
+      setTimeout(function () { primary.disabled = retry.disabled = false; load(); }, 1500);
+    }
+  }
+  el('pilotSample').onclick = function () { pilotSend(false); };
+  el('pilotRepeat').onclick = function () { pilotSend(true); };
   el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(function () { pollSync(0); }, 300); } };
   el('selftest').onclick = function () {
     if (!bridge) return;
@@ -189,5 +237,6 @@
   load();
   if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); } catch (e) {} setTimeout(load, 2500); }
   // Opening the screen again checks for a new build too (at most every 10 minutes), so the update card is already there.
+  document.addEventListener('capture-state-changed', load);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); if (bridge) { try { bridge.checkUpdate(false); } catch (e) {} } } });
 })();

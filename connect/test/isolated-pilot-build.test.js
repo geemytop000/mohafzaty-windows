@@ -93,7 +93,7 @@ test('Railway serves the web-only pilot and no APK, config or repository files',
     assert.equal(association.status,200);
     assert.equal(association.headers.get('content-type'),'application/json');
     const linked=await association.json();
-    assert.deepEqual(linked.map(x=>x.target.package_name),['com.mohafzatypro.app.pilot.preview','com.mohafzatypro.app.pilot.v2.preview']);
+    assert.deepEqual(linked.map(x=>x.target.package_name),['com.mohafzatypro.app.pilot.preview','com.mohafzatypro.app.pilot.v2.preview','com.mohafzatypro.app.pilot.v3.preview']);
     assert.deepEqual(linked[0].relation,['delegate_permission/common.handle_all_urls']);
     assert.match(linked[0].target.sha256_cert_fingerprints[0],/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 
@@ -121,6 +121,7 @@ test('Railway pilot APK opens the test origin and activates only synthetic recep
     assert.equal(run('?walletAndroid=official'),'');
     assert.match(run('?walletAndroid=pilot'),/package=com\.mohafzatypro\.app\.pilot\.preview;/);
     assert.match(run('?walletAndroid=pilot-v2'),/package=com\.mohafzatypro\.app\.pilot\.v2\.preview;/);
+    assert.match(run('?walletAndroid=pilot-v3'),/package=com\.mohafzatypro\.app\.pilot\.v3\.preview;/);
     const gradle=read('android/app/build.gradle');
     assert.ok(gradle.includes(RAILWAY_PILOT_ORIGIN+'/app/?notificationCapture=manual&walletAndroid=pilot-v2'));
     const manifest=read('android/app/src/main/AndroidManifest.xml');
@@ -131,6 +132,21 @@ test('Railway pilot APK opens the test origin and activates only synthetic recep
     assert.match(native,/walletAndroid=pilot-v2#capture-approval/);
     assert.match(native,/026000000711/);
     assert.match(native,/checkUpdate\(boolean force\) \{ \}/);
+  } finally {fs.rmSync(base,{recursive:true,force:true});}
+});
+
+test('Pilot 3 has its own package and a distinct synthetic sample; it cannot access real notifications',()=>{
+  const { RAILWAY_PILOT_ORIGIN } = require('../server/wallet-session-web');
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'wallet-pilot3-'));
+  const out=path.join(base,'out');
+  try {
+    build({...fixture(),apiOrigin:RAILWAY_PILOT_ORIGIN},out,{railwayAndroidV3:true});
+    const read=p=>fs.readFileSync(path.join(out,p),'utf8');
+    assert.match(read('android/app/build.gradle'),/applicationId "com\.mohafzatypro\.app\.pilot\.v3"/);
+    const native=read('android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java');
+    assert.match(native,/walletAndroid=pilot-v3#inbox/);
+    assert.match(native,/026000000731/);
+    assert.doesNotMatch(read('android/app/src/main/AndroidManifest.xml'),/RECEIVE_SMS|READ_SMS|WalletNotificationListener|SmsCaptureReceiver/);
   } finally {fs.rmSync(base,{recursive:true,force:true});}
 });
 

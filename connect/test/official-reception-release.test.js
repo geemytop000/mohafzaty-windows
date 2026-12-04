@@ -75,7 +75,7 @@ test('refreshing the desktop status bypasses the cache but never overlaps a pend
 test('both pairing routes schedule initial contact only after saving the paired device', () => {
   const client=read('android/app/src/main/java/com/mohafzatypro/app/ConnectClient.java');
   const setup=read('android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java');
-  assert.match(client,/CaptureState\.setDevice\(c, orgId, email, password, walletQr\);\s+signedBinding = null;\s+idToken = null;\s+CaptureState\.markPaired\(c\);[^]*?syncSoon\(c\);\s+return "ok"/);
+  assert.match(client,/CaptureState\.setDevice\(c, orgId, email, password, walletQr\);[^]*?signedBinding = CaptureState\.binding\(c\);\s+idToken = token;\s+idUid = uid;\s+idTokenExpiresAt = signupExpiresAt;\s+CaptureState\.markPaired\(c\);[^]*?syncSoon\(c\);\s+return "ok"/);
   assert.match(setup,/pairWithReason\(this,contents\[0\],contents\[1\],contents\[2\],proof\)/);
   assert.match(setup,/pairWithReason\(NotificationAccessActivity\.this, q\[0\], q\[1\], q\[2\]\)/);
 });
@@ -86,4 +86,29 @@ test('Android distinguishes explicit JSON null from reference and counterparty h
   assert.match(client,/String ref = optionalHash\(summary, "refHash"\)/);
   assert.match(client,/String hash = optionalHash\(summary, "counterpartyHash"\)/);
   assert.doesNotMatch(client,/summary\.optString\("(refHash|counterpartyHash)"/);
+});
+
+test('Android sends contact before attempting any queued transaction and reports only confirmed contact', () => {
+  const client=read('android/app/src/main/java/com/mohafzatypro/app/ConnectClient.java');
+  const ui=read('android/app/src/main/assets/connect/notification-access.js');
+  const health=client.slice(client.indexOf('private static final long CONTACT_OK_INTERVAL_MS'),client.indexOf('// ---------- Firestore values'));
+  assert.match(health,/contactAccepted \? CONTACT_OK_INTERVAL_MS : CONTACT_RETRY_INTERVAL_MS/);
+  assert.match(health,/contactAccepted = result == 200/);
+  assert.match(health,/saveContactOutcome\(c, binding, reasonFor\(result\)\)/);
+  assert.match(health,/if \(reason.isEmpty\(\)\) e.putLong\("contactAt"/);
+  const flush=client.slice(client.indexOf('public static void syncNow'),client.indexOf('public static JSONObject syncStatus'));
+  assert.ok(flush.indexOf('reportCaptureContact(app)') < flush.indexOf('PendingStore.list(app)'));
+  assert.match(ui,/آخر اتصال أكّده السيرفر/);
+  assert.match(ui,/آخر إرسال ناجح/);
+  assert.match(ui,/حالة الاتصال:/);
+});
+
+test('automatic contact retries are bound to the same device link and never invoke receipt upload', () => {
+  const client=read('android/app/src/main/java/com/mohafzatypro/app/ConnectClient.java');
+  const retry=client.slice(client.indexOf('private static void scheduleContactRetry'),client.indexOf('private static void saveContactOutcome'));
+  assert.match(retry,/CaptureContactRetry\.delay/);
+  assert.match(retry,/binding\.equals\(CaptureState\.binding\(app\)\)/);
+  assert.match(retry,/reportCaptureContact\(app, binding\)/);
+  assert.doesNotMatch(retry,/syncNow|send\(|submit\(|PendingStore|purgeExpired/);
+  assert.match(client,/expectedBinding != null && !binding\.equals\(expectedBinding\)/);
 });

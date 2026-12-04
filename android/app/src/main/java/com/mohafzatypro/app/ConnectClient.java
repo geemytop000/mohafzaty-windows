@@ -111,31 +111,86 @@ public final class ConnectClient {
         return true;
     }
 
+    private static final long CONTACT_OK_INTERVAL_MS = 5 * 60000L;
+    private static final long CONTACT_RETRY_INTERVAL_MS = 20000L;
     private static long contactTick = -1;
     private static String contactBinding = "";
+    private static boolean contactAccepted;
+    private static int contactRetries;
+    private static Runnable contactRetry;
+    private static final android.os.Handler contactTimer = new android.os.Handler(android.os.Looper.getMainLooper());
 
-    /** A scoped health signal only. A failed status write never stops or repeats a receipt upload. */
-    private static synchronized void reportCaptureContact(Context c) {
+    /** Retry only the connection signal, never the transaction queue. */
+    private static void scheduleContactRetry(Context c, String binding, String reason) {
+        if (!binding.equals(contactBinding) || !binding.equals(CaptureState.binding(c))) return;
+        long wait = CaptureContactRetry.delay(reason, contactRetries);
+        if (wait <= 0 || contactRetry != null) return;
+        final Context app = c.getApplicationContext();
+        contactRetry = new Runnable() {
+            @Override public void run() {
+                synchronized (ConnectClient.class) {
+                    if (contactRetry != this) return;
+                    contactRetry = null;
+                    if (!binding.equals(contactBinding) || !binding.equals(CaptureState.binding(app))) return;
+                    contactRetries++;
+                }
+                new Thread(() -> reportCaptureContact(app, binding), "capture-contact-retry").start();
+            }
+        };
+        contactTimer.postDelayed(contactRetry, wait);
+    }
+
+    private static void stopContactRetry() {
+        if (contactRetry == null) return;
+        contactTimer.removeCallbacks(contactRetry);
+        contactRetry = null;
+    }
+
+    private static void saveContactOutcome(Context c, String binding, String reason) {
+        if (!binding.equals(CaptureState.binding(c))) return;
+        android.content.SharedPreferences sp = c.getSharedPreferences("connect-sync", Context.MODE_PRIVATE);
+        android.content.SharedPreferences.Editor e = sp.edit().putString("contactBinding", binding)
+                .putString("contactReason", reason).putLong("contactAttemptAt", System.currentTimeMillis());
+        if (reason.isEmpty()) e.putLong("contactAt", System.currentTimeMillis());
+        else if (!binding.equals(sp.getString("contactBinding", ""))) e.remove("contactAt");
+        e.apply();
+        if (reason.isEmpty()) {
+            stopContactRetry();
+            contactRetries = 0;
+        } else scheduleContactRetry(c, binding, reason);
+    }
+
+    /** A scoped health signal only. Retrying contact does not repeat any receipt upload. */
+    private static void reportCaptureContact(Context c) { reportCaptureContact(c, null); }
+
+    private static synchronized void reportCaptureContact(Context c, String expectedBinding) {
         if (!"com.mohafzatypro.app".equals(c.getPackageName())
                 || !"paired".equals(CaptureState.pairState(c))) return;
         final String binding = CaptureState.binding(c);
         final String org = CaptureState.orgId(c);
-        if (binding.isEmpty() || !validOrg(org, CaptureState.walletQr(c))) return;
+        if (binding.isEmpty() || (expectedBinding != null && !binding.equals(expectedBinding))
+                || !validOrg(org, CaptureState.walletQr(c))) return;
         final long tick = android.os.SystemClock.elapsedRealtime();
-        if (binding.equals(contactBinding) && contactTick >= 0 && tick - contactTick < 5 * 60000L) return;
+        if (binding.equals(contactBinding) && contactTick >= 0 &&
+                tick - contactTick < (contactAccepted ? CONTACT_OK_INTERVAL_MS : CONTACT_RETRY_INTERVAL_MS)) return;
+        stopContactRetry();
+        if (!binding.equals(contactBinding)) contactRetries = 0;
         contactTick = tick;
         contactBinding = binding;
+        contactAccepted = false;
         try {
-            if (!signIn(c) || !binding.equals(CaptureState.binding(c))) return;
+            if (!signIn(c)) { saveContactOutcome(c, binding, "signin"); return; }
+            if (!binding.equals(CaptureState.binding(c))) return;
             String name = docName(c, orgPrefix(c) + org + "/captureHealth/latest");
-            // Idempotent upsert; the Rules require a server timestamp and this device's own UID.
             JSONObject write = new JSONObject()
                     .put("update", new JSONObject().put("name", name).put("fields",
                         fields(new JSONObject().put("deviceUid", idUid))))
                     .put("updateTransforms", new JSONArray().put(new JSONObject()
                         .put("fieldPath", "at").put("setToServerValue", "REQUEST_TIME")));
-            commit(c, java.util.Collections.singletonList(write));
-        } catch (Exception ignored) { }
+            int result = commit(c, java.util.Collections.singletonList(write));
+            contactAccepted = result == 200;
+            saveContactOutcome(c, binding, reasonFor(result));
+        } catch (Exception ignored) { saveContactOutcome(c, binding, "network"); }
     }
 
     // ---------- Firestore values ----------
@@ -295,6 +350,7 @@ public final class ConnectClient {
                     new JSONObject().put("email", email).put("password", password).put("returnSecureToken", true));
             if (r.optInt("_status") != 200) return "network";
             String token = r.getString("idToken"), uid = r.getString("localId");
+            long signupExpiresAt = System.currentTimeMillis() + r.optLong("expiresIn", 3600L) * 1000L;
             final String org = orgPrefix(walletQr) + orgId;
             String hash = sha256(code);
             List<JSONObject> w = new ArrayList<>();
@@ -316,8 +372,12 @@ public final class ConnectClient {
             int st = commit(target, token, w);
             if (st != 200) return (st == 400 || st == 403 || st == 404 || st == 409) ? "code_refused" : "network";
             CaptureState.setDevice(c, orgId, email, password, walletQr);
-            signedBinding = null;
-            idToken = null;
+            // The same device token just completed pairing. Reuse it rather than
+            // requiring a second sign-in to report the very first connection.
+            signedBinding = CaptureState.binding(c);
+            idToken = token;
+            idUid = uid;
+            idTokenExpiresAt = signupExpiresAt;
             CaptureState.markPaired(c);
             // Both QR and direct pairing must send a first contact, even with an empty queue.
             syncSoon(c);
@@ -627,8 +687,7 @@ public final class ConnectClient {
     }
 
     /**
-     * One pass of everything that talks to the server: the send queue first (so a record exists before a
-     * decision about it is sent), then the decisions made on the phone, then the housekeeping.
+     * One pass: check contact independently, send queued records, then run housekeeping.
      * after runs on the main thread when the pass is done, so a screen can redraw once.
      */
     public static void syncNow(final Context c, final Runnable after) {
@@ -648,6 +707,7 @@ public final class ConnectClient {
             try {
                 lastReason = "";
                 if ("revoked".equals(CaptureState.pairState(app))) refreshPairState(app);
+                reportCaptureContact(app);
                 int refused = 0;
                 for (String e : PendingStore.list(app)) {
                     try {
@@ -667,7 +727,6 @@ public final class ConnectClient {
                     } catch (Exception ignored) { reason = "network"; break; }
                 }
                 refreshPairState(app);
-                reportCaptureContact(app);
                 purgeExpired(app);
             } catch (Throwable t) {
                 reason = reason.isEmpty() ? "network" : reason;
@@ -699,6 +758,12 @@ public final class ConnectClient {
             o.put("running", syncLock.get()).put("at", sp.getLong("at", 0)).put("sent", sp.getInt("sent", 0))
                     .put("lastSuccessAt", sp.getLong("lastSuccessAt", 0))
                     .put("left", sp.getInt("left", 0)).put("reason", sp.getString("reason", ""));
+            String binding = CaptureState.binding(c);
+            if (!binding.isEmpty() && binding.equals(sp.getString("contactBinding", ""))) {
+                o.put("contactAt", sp.getLong("contactAt", 0))
+                        .put("contactAttemptAt", sp.getLong("contactAttemptAt", 0))
+                        .put("contactReason", sp.getString("contactReason", ""));
+            }
         } catch (Exception ignored) { }
         return o;
     }

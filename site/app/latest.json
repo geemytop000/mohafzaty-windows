@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 47,
-  "versionName": "1.5.7",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.7.apk",
-  "sha256": "90e9284ec60c8d46093ea8144ee282dacd7533b4a1ad579c0810531481a598d1",
-  "sizeBytes": 2532657,
-  "publishedAt": "2026-12-04T04:59:18Z",
+  "versionCode": 48,
+  "versionName": "1.5.8",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.8.apk",
+  "sha256": "2485b8536ad170f613d25e854e2fa6bc38eddc5a44daaa96ee215f294e572834",
+  "sizeBytes": 2534340,
+  "publishedAt": "2026-12-04T12:57:35Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -55,6 +55,10 @@
     "47": {
       "ar": "إصلاح رفض مزامنة المعاملات من غير رقم مرجعي، وإرسال حالة الموبايل بعد الربط. ثبّت التحديث فوق النسخة الحالية من غير حذف التطبيق.",
       "en": "Fix syncing transactions without a reference and send phone status after pairing. Install over the current app without uninstalling."
+    },
+    "48": {
+      "ar": "تسجيل آخر اتصال بالموبايل قبل إرسال المعاملات، وإعادة محاولة تسجيل الاتصال تلقائيًا لو السيرفر ما أكّدهاش.",
+      "en": "Report phone contact before sending transactions and retry the contact signal if the server has not acknowledged it."
     }
   }
 }

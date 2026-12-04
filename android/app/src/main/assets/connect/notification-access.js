@@ -182,12 +182,22 @@
     if (bridge) { try { s = JSON.parse(bridge.status()); } catch (e) { s = null; } }
     if (s && s.sync && s.sync.running && n < 40) setTimeout(function () { pollSync(n + 1); }, 700);
   }
-  el('pilotSample').onclick = function () {
-    el('pilotSampleStatus').textContent = bridge && bridge.sendPilotSample()
-      ? 'بدأت معالجة العينة. راجع حالة المزامنة ثم صندوق الوارد.'
-      : 'فعّل الالتقاط بحساب الاختبار أولًا.';
-    setTimeout(load, 2000);
-  };
+  function pilotSend(repeat) {
+    const primary = el('pilotSample'), retry = el('pilotRepeat');
+    primary.disabled = retry.disabled = true;
+    try {
+      const ref = bridge && bridge.sendPilotSample(repeat);
+      el('pilotSampleStatus').textContent = ref
+        ? (repeat ? 'بدأت إعادة العينة بنفس المرجع: ' : 'بدأ إرسال عينة جديدة. المرجع: ') + ref
+        : (repeat ? 'مفيش عينة سابقة قابلة للإعادة. اتأكد من الربط وابعت عينة جديدة.' : 'فعّل الالتقاط بحساب الاختبار أولًا.');
+    } catch (ex) {
+      el('pilotSampleStatus').textContent = 'ما بدأش إرسال العينة. افتح إعدادات الاستقبال وحاول تاني.';
+    } finally {
+      setTimeout(function () { primary.disabled = retry.disabled = false; load(); }, 1500);
+    }
+  }
+  el('pilotSample').onclick = function () { pilotSend(false); };
+  el('pilotRepeat').onclick = function () { pilotSend(true); };
   el('sync').onclick = function () { if (bridge) { bridge.syncNow(); setTimeout(function () { pollSync(0); }, 300); } };
   el('selftest').onclick = function () {
     if (!bridge) return;

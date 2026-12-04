@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=notice-confirm-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=receipt-parties-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -493,7 +493,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 </style>
 
 <script src="connect-ledger.js"></script>
-<script src="connect-bell-view.js?v=shortcuts-20261204"></script>
+<script src="connect-bell-view.js?v=receipt-parties-20261204"></script>
 <script src="connect-qrcode.js"></script>
 <script>
 (function () {
@@ -3491,6 +3491,38 @@ function connectNoticeTime(value) {
   const stamp = Date.parse(value);
   return Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
 }
+function connectReceiptFields(item, withBalance = false) {
+  const c = state.connect, summary = item.summary || {};
+  if (!cloudUser || state.loading || state.locked || !c.source || c.feed !== 'ready' ||
+      c.noticeScope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source.noticeOrg) ||
+      getCurrentUser().role === 'cashier' || !(item.expiresAt > Date.now())) return [];
+  const direction = summary.direction;
+  const inwards = direction === 'in', outwards = direction === 'out';
+  const walletLabel = inwards ? 'رقم محفظتك المستقبِلة' : outwards ? 'رقم محفظتك المُرسِلة' : 'رقم محفظتك';
+  const partyLabel = inwards ? 'رقم المُرسِل' : outwards ? 'رقم المستلِم' : 'رقم الطرف الآخر';
+  const canRead = item.hasPrivate && !item.privateErasedAt;
+  const receipt = canRead ? c.priv?.[item.id] : null;
+  const fullPhone = value => {
+    const normalized = String(value || '').trim();
+    return /^[+＋]?[0-9٠-٩۰-۹][0-9٠-٩۰-۹ ()-]{6,19}$/.test(normalized) &&
+      normalized.replace(/[^0-9٠-٩۰-۹]/g, '').length >= 8 ? normalized : '';
+  };
+  let walletPhone = fullPhone(receipt?.walletPhone);
+  if (!walletPhone && !item.privateErasedAt && typeof getWallets === 'function') {
+    const wallets = getWallets();
+    const matched = typeof ConnectLedger.matchWallet === 'function' && ConnectLedger.matchWallet(summary.walletLast4, wallets);
+    walletPhone = matched?.walletId ? fullPhone(wallets.find(w => w.id === matched.walletId)?.phone) : '';
+  }
+  const placeholder = canRead && receipt == null ? 'جارِ تحميل التفاصيل…' :
+    item.privateErasedAt ? 'البيانات الخاصة اتمسحت' : 'غير متاح في الإشعار';
+  const fields = [[walletLabel, walletPhone, 'ltr'], [partyLabel, fullPhone(receipt?.phone), 'ltr']];
+  if (inwards) fields.push(['اسم الراسل', receipt?.name, 'auto']);
+  fields.push(['رقم العملية', receipt?.reference, 'auto']);
+  if (withBalance && Number.isSafeInteger(receipt?.balanceAfterMinor)) {
+    fields.push(['رصيد المحفظة بعد العملية', fmt(receipt.balanceAfterMinor / 100) + ' ' + CUR, 'auto']);
+  }
+  return fields.map(([label,value,dir]) => [label, value || '', dir, placeholder]);
+}
 function connectNoticeDetails(items) {
   const byArrival = it => connectNoticeTime(it.createdAt) || connectNoticeTime(it.summary.receivedAt) ||
     connectNoticeTime(it.summary.occurredAt);
@@ -3505,9 +3537,11 @@ function connectNoticeDetails(items) {
   const at = connectNoticeTime(s.occurredAt);
   const fallback = connectNoticeTime(s.receivedAt) || connectNoticeTime(latest.createdAt);
   const formatter = new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'});
+  const receipt = connectReceiptFields(latest);
   const rows = [
     ['نوع العملية',type],
-    ['المحفظة', provider || last4 ? [provider, last4 ? 'آخر ٤ أرقام: ' + last4 : ''].filter(Boolean).join(' · ') : 'مش محددة'],
+    ['المزوّد', provider || 'غير محدد'],
+    ...(!receipt[0]?.[1] && last4 ? [['المحفظة', 'آخر ٤ أرقام: ' + last4]] : []),
     [at ? 'وقت العملية' : 'وقت الوصول', at || fallback ? formatter.format(at || fallback) : 'غير متاح']
   ];
   const isEGP = !s.currency || s.currency === 'EGP';
@@ -3516,7 +3550,10 @@ function connectNoticeDetails(items) {
   return '<section class="wallet-reception-details" aria-label="تفاصيل عملية التحويل">' +
     (items.length > 1 ? '<p class="wallet-reception-latest">تفاصيل آخر عملية وصلت</p>' : '') +
     '<div class="wallet-reception-amount"><span>المبلغ</span><strong><bdi>' + esc(money) + '</bdi> <small>' + esc(currency) + '</small></strong></div>' +
-    '<dl>' + rows.map(([key,value]) => '<div><dt>' + key + '</dt><dd>' + esc(value) + '</dd></div>').join('') + '</dl></section>';
+    '<dl>' + rows.map(([key,value]) => '<div><dt>' + key + '</dt><dd>' + esc(value) + '</dd></div>').join('') +
+    receipt.map(([label,value,dir,placeholder]) => '<div><dt>' + esc(label) +
+      '</dt><dd>' + (value ? '<bdi dir="' + dir + '">' + esc(value) + '</bdi>' : esc(placeholder)) + '</dd></div>').join('') +
+    '</dl></section>';
 }
 function quickConnectNoticeCandidate(items, wallets, txns, activeTxns, ledger) {
   if (items.length !== 1) return null; // Each confirmation must describe exactly one transaction.
@@ -3581,18 +3618,27 @@ function renderConnectNotice() {
   const quick = c.feed === 'ready' && typeof c.source.decide === 'function'
     ? quickConnectNoticeCandidate(unread, getWallets(), state.txns, active(), ConnectLedger) : null;
   const signature = JSON.stringify([scope, quick?.walletId || '', unread.map(it => [it.id, Number.isSafeInteger(it.version) ? it.version : 0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
-  if (old?.noticeSignature === signature) return;
+  const detailsHTML = connectNoticeDetails(unread);
+  if (old?.noticeSignature === signature) {
+    // A private read may complete later. Keep the buttons and keyboard focus intact.
+    if (old.noticeDetailsHTML !== detailsHTML) {
+      old.querySelector('[data-notice-receipt]').innerHTML = detailsHTML;
+      old.noticeDetailsHTML = detailsHTML;
+    }
+    return;
+  }
   old?.remove();
   const b = document.createElement('aside');
   b.id = 'connBanner'; b.dir = 'rtl'; b.className = 'wallet-reception-notice noprint';
   b.setAttribute('aria-label', 'عمليات الاستقبال التلقائي');
   b.noticeSignature = signature;
+  b.noticeDetailsHTML = detailsHTML;
   const title = unread.length === 1
     ? (unread[0].summary.direction === 'in' ? 'وصل إشعار استلام' : 'وصل إشعار تحويل')
     : new Intl.NumberFormat('ar-EG').format(unread.length) + ' عمليات واردة للمراجعة';
   b.innerHTML = '<div class="wallet-reception-copy" role="status"><strong>' + title + '</strong>' +
     '<p>' + (unread.length > 1 ? 'راجع العمليات في صندوق الوارد قبل تسجيلها في الدفتر.' :
-      'العملية في صندوق الوارد، ولسه ما اتسجّلتش في الدفتر.') + '</p>' + connectNoticeDetails(unread) + '</div>' +
+      'العملية في صندوق الوارد، ولسه ما اتسجّلتش في الدفتر.') + '</p><div data-notice-receipt>' + detailsHTML + '</div></div>' +
     '<div class="wallet-reception-actions">' +
     (quick ? '<button type="button" data-inbox-confirm>تأكيد وتسجيل</button>' : '') +
     '<button type="button" data-inbox-open>افتح الوارد</button><button type="button" data-inbox-dismiss>إغلاق</button></div>';
@@ -3623,34 +3669,45 @@ window.addEventListener('storage', event => {
 // Private receipt details are held in memory for the authorized reviewer.
 async function connectLoadPrivate(items) {
   const c = state.connect, src = c.source, cache = c.priv;
-  if (!src || !src.getPrivate) return false;
+  const scope = c.noticeScope, uid = cloudUser?.uid;
+  if (!src || !src.getPrivate || c.feed !== 'ready' || !uid || getCurrentUser().role === 'cashier' ||
+      scope !== makeConnectNoticeScope(uid, PROFILE, src.noticeOrg)) return false;
   let changed = false;
   for (const it of items) {
-    if (!it || !it.hasPrivate || it.privateErasedAt || it.id in cache) continue;
+    if (!it || !it.hasPrivate || it.privateErasedAt || !(it.expiresAt > Date.now()) || it.id in cache) continue;
     cache[it.id] = null;
     try {
       const p = await src.getPrivate(it);
-      if (c.source !== src || c.priv !== cache) return false;
-      if (!p) continue;
-      cache[it.id] = {
+      if (c.source !== src || c.priv !== cache || cloudUser?.uid !== uid || c.noticeScope !== scope) return false;
+      const current = c.items.find(row => row.id === it.id);
+      if (!current?.hasPrivate || current.privateErasedAt || !(current.expiresAt > Date.now())) {
+        delete cache[it.id];
+        continue;
+      }
+      cache[it.id] = p ? {
         name: String(p.counterpartyName || '').slice(0, 60),
         phone: String(p.counterpartyPhone || '').slice(0, 20),
         walletPhone: String(p.walletPhone || '').slice(0, 20),
         reference: String(p.reference || '').slice(0, 40),
         balanceAfterMinor: Number.isSafeInteger(p.balanceAfterMinor) && p.balanceAfterMinor >= 0 ? p.balanceAfterMinor : null
-      };
+      } : {};
       changed = true;
-    } catch (e) { delete cache[it.id]; }
+      renderConnectNotice();
+    } catch (e) {
+      if (e?.code === 'permission-denied') { cache[it.id] = {}; changed = true; renderConnectNotice(); }
+      else delete cache[it.id];
+    }
   }
   return changed;
-}
-function connectWho(it) {
-  return it.hasPrivate && !it.privateErasedAt ? state.connect.priv[it.id]?.name || '' : '';
 }
 async function connectApply(items, meta) {
   state.connect.items = Array.isArray(items) ? items : [];
   const accepted = !(meta && meta.fromCache);
-  if (accepted) state.connect.noticeItems = state.connect.items;
+  if (accepted) {
+    state.connect.noticeItems = state.connect.items;
+    const visible = new Set(state.connect.items.filter(it => it.hasPrivate && !it.privateErasedAt && it.expiresAt > Date.now()).map(it => it.id));
+    for (const id of Object.keys(state.connect.priv || {})) if (!visible.has(id)) delete state.connect.priv[id];
+  }
   renderConnectNotice();
   if (!state.connect.busy && accepted) {
     state.connect.busy = true;
@@ -3712,7 +3769,7 @@ async function addManualTransfer() {
 }
 
 function viewBell() {
-  return ConnectBellView.viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectWho, connectDraftFor, getCurrentUser, active});
+  return ConnectBellView.viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectReceiptFields, connectDraftFor, getCurrentUser, active});
 }
 async function bellMatch(id) {
   const item = state.connect.items.find(row => row.id === id), source = state.connect.source;
@@ -3869,7 +3926,7 @@ function connectFirestoreSource(app, ident) {
           onError);
     },
     async getPrivate(item) {
-      const p = await org.collection('items').doc(item.id).collection('private').doc('block').get();
+      const p = await org.collection('items').doc(item.id).collection('private').doc('block').get({source:'server'});
       return p.exists ? p.data() : null;
     },
     // Same write set as the web inbox: version +1, one decision entry, one audit entry.

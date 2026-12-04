@@ -552,3 +552,6 @@ body.dark-mode .wallet-auto-post-warning { background: #302716; color: #ffdfa3; 
 .wallet-auto-post-consent { display: flex; gap: 9px; align-items: start; margin-block: 12px; line-height: 1.5; }
 .wallet-auto-post-consent input { width: 18px; height: 18px; flex: none; margin-block-start: 3px; }
 #walletAutoPostSave[disabled] { opacity: .55; cursor: not-allowed; }
+
+.connect-receipt, .wallet-reception-details dl { overflow-wrap: anywhere; }
+.connect-receipt dd bdi, .wallet-reception-details dd bdi { font-variant-numeric: tabular-nums; }

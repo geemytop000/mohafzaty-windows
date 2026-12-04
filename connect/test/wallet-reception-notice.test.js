@@ -145,3 +145,29 @@ test('quick confirmation awaits explicit verification and rejects changes during
   await c.confirmConnectFromNotice('clean',expected,button);
   assert.equal(called,1);
 });
+
+test('authorized private receipt fields keep the correct sender and recipient roles',()=>{
+  const {c}=setup();
+  const incoming=record('in',{hasPrivate:true,summary:{kind:'receive',direction:'in',amountMinor:100,
+    walletLast4:'2222'}});
+  const outgoing=record('out',{hasPrivate:true,summary:{kind:'send',direction:'out',amountMinor:100,
+    walletLast4:'2222'}});
+  c.state.connect.feed='ready';
+  c.state.connect.priv={in:{name:'اسم <الراسل>',phone:'01000001111',walletPhone:'01000002222',reference:'REF-111'},
+    out:{name:'اسم غير مطلوب',phone:'01000003333',walletPhone:'01000002222',reference:'REF-222'}};
+  const inbound=c.connectNoticeDetails([incoming]);
+  assert.match(inbound,/رقم محفظتك المستقبِلة[\s\S]*?01000002222/);
+  assert.match(inbound,/رقم المُرسِل[\s\S]*?01000001111/);
+  assert.match(inbound,/اسم الراسل[\s\S]*?اسم &lt;الراسل&gt;/);
+  assert.match(inbound,/رقم العملية[\s\S]*?REF-111/);
+  const outbound=c.connectNoticeDetails([outgoing]);
+  assert.match(outbound,/رقم محفظتك المُرسِلة[\s\S]*?01000002222/);
+  assert.match(outbound,/رقم المستلِم[\s\S]*?01000003333/);
+  assert.match(outbound,/REF-222/);
+  assert.doesNotMatch(outbound,/اسم الراسل|اسم غير مطلوب/);
+  assert.doesNotMatch(c.connectNoticeDetails([{...incoming,privateErasedAt:1700000000000}]),/01000001111|REF-111/);
+  c.cloudUser={uid:'another'};
+  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/01000001111|REF-111/);
+  c.cloudUser={uid:'first'}; c.state.locked=true;
+  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/01000001111|REF-111/);
+});

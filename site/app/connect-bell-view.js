@@ -13,21 +13,12 @@ function connectBellChip({state, getCurrentUser, connectBellCount}) {
     (linked ? 'صندوق الوارد' : 'ربط الاستقبال') + '</small></span></button>';
 }
 
-function receiptDetails(item, receipt, esc, fmt, currency) {
-  if (!item.hasPrivate || item.privateErasedAt || !receipt) return '';
-  const direction = item.summary?.direction;
-  const walletLabel = direction === 'in' ? 'رقم محفظتك المستقبِلة' : direction === 'out' ? 'رقم محفظتك المُرسِلة' : 'رقم محفظتك';
-  const partyLabel = direction === 'in' ? 'رقم المُرسِل' : direction === 'out' ? 'رقم المستلِم' : 'رقم الطرف الآخر';
-  const balance = receipt.balanceAfterMinor;
-  const rows = [
-    ...(direction === 'in' ? [['اسم الراسل', receipt.name]] : []),
-    [partyLabel, receipt.phone], [walletLabel, receipt.walletPhone], ['رقم العملية', receipt.reference],
-    ['رصيد المحفظة بعد العملية', Number.isSafeInteger(balance) ? fmt(balance / 100) + ' ' + currency : '']
-  ];
-  return '<dl class="connect-receipt">' + rows.map(([label, value]) => '<div><dt>' + esc(label) +
-    '</dt><dd>' + (value ? '<bdi>' + esc(value) + '</bdi>' : 'غير متاح في الرسالة') + '</dd></div>').join('') + '</dl>';
+function receiptDetails(fields, esc) {
+  if (!fields.length) return '';
+  return '<dl class="connect-receipt">' + fields.map(([label,value,dir,placeholder]) => '<div><dt>' + esc(label) +
+    '</dt><dd>' + (value ? '<bdi dir="' + dir + '">' + esc(value) + '</bdi>' : esc(placeholder)) + '</dd></div>').join('') + '</dl>';
 }
-function viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectWho, connectDraftFor, getCurrentUser, active}) {
+function viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectReceiptFields, connectDraftFor, getCurrentUser, active}) {
   const manual = getCurrentUser().role === 'cashier' ? '' : '<div class="card"><button type="button" class="btn-save" data-act="bellManual">إضافة تحويل يدويًا</button></div>';
   if (!state.connect.source) return manual + '<div class="card"><h3>عمليات من الإشعارات</h3><p>اربط حساب الاستقبال عشان تظهر المعاملات الواردة هنا.</p><button class="btn-save" data-act="tab" data-tab="connect">إعداد الاستقبال</button></div>';
   const feed = state.connect.feed;
@@ -52,13 +43,12 @@ function viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLe
     const sel = (opts, val) => opts.replace('value="' + val + '"', 'value="' + val + '" selected');
     const when = ConnectLedger.cairoDate(s.occurredAt) || ConnectLedger.cairoDate(s.receivedAt) || '';
     const who = [s.senderLabel, s.provider].filter(Boolean).join(' · ');
-    const counterparty = s.direction === 'in' ? '' : connectWho(it);
     const match = ConnectLedger.possibleManualMatches(it, getWallets(), active()).length
       ? '<button class="btn-save" data-act="bellMatch" data-id="' + esc(it.id) + '">اربط بتحويل يدوي متسجّل</button>' : '';
     const tone = r.kind === 'pending' ? 'var(--brass)' : 'var(--debit)';
     return '<div class="card review-item" style="border-inline-start:4px solid ' + tone + ';"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;"><strong>' + esc(who || 'رسالة وصلت') + '</strong><span class="num">' + (s.amountMinor > 0 ? fmt(s.amountMinor / 100) + ' ' + CUR : 'المبلغ غير محدد') + '</span></div>' +
-      (counterparty ? '<div dir="auto" style="font-size:13.5px;margin-top:4px">' + esc(counterparty) + '</div>' : '') + '<div style="font-size:12px;color:var(--ink-soft);margin:6px 0 8px;">' + esc(when) + (s.walletLast4 ? ' · خط ينتهي بـ ' + esc(s.walletLast4) : '') + '</div>' +
-      receiptDetails(it, state.connect.priv?.[it.id], esc, fmt, CUR) +
+      '<div style="font-size:12px;color:var(--ink-soft);margin:6px 0 8px;">' + esc(when) + '</div>' +
+      receiptDetails(connectReceiptFields(it, true), esc) +
       '<div style="font-size:12.5px;margin-bottom:8px;color:' + (r.kind === 'pending' ? 'var(--ink-soft)' : 'var(--debit)') + ';">' + esc(r.msg || '') + '</div>' +
       '<div class="field-row"><div class="field"><label>النوع</label><select data-bind="' + key + '.type">' + sel(typeOpts, d.type) + '</select></div>' +
       '<div class="field"><label>خط المحفظة للعملية</label><select data-bind="' + key + '.walletId">' + sel(wOpts, d.walletId) + '</select></div>' +

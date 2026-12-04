@@ -3,7 +3,7 @@ WORKDIR /src
 COPY connect/scripts/build-isolated-pilot.cjs ./connect/scripts/
 COPY connect/server/wallet-session-web.js ./connect/server/
 COPY connect/config/railway-pilot-public.json ./connect/config/
-COPY site/app/index.html site/app/demo.html site/app/wallet-provider-brands.js site/app/connect-bell-view.js site/app/connect-ledger.js site/app/connect-qrcode.js site/app/wallet-reconcile.js site/app/favicon.svg site/app/icon-192.png site/app/icon-512.png site/app/icon-maskable-512.png site/app/manifest.webmanifest site/app/sw.js site/app/wallet-shell.css ./site/app/
+COPY site/app/index.html site/app/demo.html site/app/wallet-signin.js site/app/wallet-provider-brands.js site/app/connect-bell-view.js site/app/connect-ledger.js site/app/connect-qrcode.js site/app/wallet-reconcile.js site/app/favicon.svg site/app/icon-192.png site/app/icon-512.png site/app/icon-maskable-512.png site/app/manifest.webmanifest site/app/sw.js site/app/wallet-shell.css ./site/app/
 RUN node connect/scripts/build-isolated-pilot.cjs connect/config/railway-pilot-public.json /pilot --web-only
 
 FROM node:22-bookworm-slim

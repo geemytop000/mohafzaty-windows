@@ -13,7 +13,7 @@ const APK_V4_PACKAGE = 'com.mohafzatypro.app.pilot.v4.preview';
 const APK_V5_PACKAGE = 'com.mohafzatypro.app.pilot.v5.preview';
 const SCHEME = 'mohafzatypro-pilot-capture';
 const PROD = new Set(['mohafzaty-41a32','mohafzaty-pro']);
-const APP_FILES = ['index.html','demo.html','wallet-provider-brands.js','connect-bell-view.js','connect-ledger.js','connect-qrcode.js','wallet-reconcile.js','favicon.svg',
+const APP_FILES = ['index.html','demo.html','wallet-signin.js','wallet-provider-brands.js','connect-bell-view.js','connect-ledger.js','connect-qrcode.js','wallet-reconcile.js','favicon.svg',
   'icon-192.png','icon-512.png','icon-maskable-512.png','manifest.webmanifest','sw.js','wallet-shell.css'];
 const JAVA = 'app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java';
 
@@ -60,6 +60,8 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
     for(const file of APP_FILES) fs.copyFileSync(path.join(ROOT,'site/app',file),path.join(app,file));
     edit(path.join(app,'index.html'),s=>{
       s=one(s,'<meta name="wallet-inbox-endpoint" content="">','<meta name="wallet-inbox-endpoint" content="'+c.apiOrigin+'">');
+      // Test hosting must not send billable SMS until the owner enables the provider and spending.
+      s=one(s,'<meta name="wallet-phone-signin" content="on">','<meta name="wallet-phone-signin" content="off">');
       s=one(s, /<!-- Google tag \(gtag\.js\):[\s\S]*?<\/script>/, '');
       s=one(s,'<title>محفظتي برو</title>','<title>محفظتي برو | تجربة معزولة</title>');
       s=one(s,'<body style="margin:0;">','<body style="margin:0;"><div id="pilot-banner" role="status" style="padding:10px;text-align:center;background:#fff2bd;color:#251700">نسخة اختبار معزولة · استخدم بيانات تجريبية فقط</div>');
@@ -89,7 +91,7 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
       s=one(s,'if (!window.firebase) return false;', "if (location.origin !== '"+webOrigin+"' || !window.firebase) return false;");
       return s;
     });
-    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v22';"));
+    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v23';"));
     edit(path.join(app,'manifest.webmanifest'),s=>JSON.stringify({...JSON.parse(s),name:'محفظتي برو | تجربة معزولة',short_name:'محفظتي تجربة'},null,2)+'\n');
     fs.writeFileSync(path.join(dest,'web/_headers'),'/app/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n');
     if (webOnly) { fs.renameSync(dest,target); return; }

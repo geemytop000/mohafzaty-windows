@@ -37,6 +37,8 @@ test('generated web and Android source are separate, restricted to pilot project
     const manifest=read('android/app/src/main/AndroidManifest.xml');
     for(const match of page.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) new vm.Script(match[1]);
     assert.match(page,/نسخة اختبار معزولة/);
+    assert.match(page, /<meta name="wallet-phone-signin" content="off">/);
+    assert.ok(fs.existsSync(path.join(output,'web/app/wallet-signin.js')));
     assert.match(page,/test-wallet-19\.firebaseapp\.com/);
     assert.match(page,/test-connect-29\.firebaseapp\.com/);
     assert.match(page,/synthetic-wallet-test\.up\.railway\.app/);

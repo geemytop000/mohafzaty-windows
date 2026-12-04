@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="wallet-inbox-endpoint" content="">
+<meta name="wallet-phone-signin" content="on">
 <meta name="theme-color" content="#2f4a39">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -496,6 +497,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 <script src="connect-bell-view.js?v=review-tools-20261204"></script>
 <script src="connect-qrcode.js"></script>
 <script src="wallet-reconcile.js?v=review-tools-20261204"></script>
+<script src="wallet-signin.js?v=methods-20261204"></script>
 <script>
 (function () {
 'use strict';
@@ -2765,7 +2767,7 @@ function bannersHtml() {
       h += '<div class="banner noprint"><span>قائمة المراجعة القديمة متاحة على الجهاز</span><button type="button" class="btn-save" data-act="tab" data-tab="legacyReview">عرض القائمة القديمة</button></div>';
     }
   }
-  if (cloudUser && !cloudUser.emailVerified) h += '<div class="banner noprint" style="background:#FFF3CD;border-color:#FFEEBA;color:#856404"><span>✉️ فعّل بريدك الإلكتروني (بعتنا لك رابط) عشان تقدر تستعيد حسابك لو نسيت كلمة المرور.</span><button class="btn-save" data-act="acct">حسابي</button></div>';
+  if (cloudUser?.email && !cloudUser.emailVerified) h += '<div class="banner noprint" style="background:#FFF3CD;border-color:#FFEEBA;color:#856404"><span>✉️ فعّل بريدك الإلكتروني (بعتنا لك رابط) عشان تقدر تستعيد حسابك لو نسيت كلمة المرور.</span><button class="btn-save" data-act="acct">حسابي</button></div>';
   const days = (Date.now() - (S().lastBackup || 0)) / 86400000;
   if (state.txns.length && days > 7)
     h += '<div class="banner noprint"><span>⚠️ آخر نسخة احتياطية ' + (S().lastBackup ? 'من ' + Math.floor(days) + ' يوم' : 'لسه ما اتعملتش') + ' — خد نسخة دلوقتي.</span><button class="btn-save" data-act="backup">نسخة احتياطية</button></div>';
@@ -5035,6 +5037,7 @@ function dismissWalletTour(dialog = walletTourDialog) {
 }
 function walletTourKey(uid) { return 'wl:intro-v1:' + uid; }
 async function registerWalletAccount(email, password) {
+  if (walletRegistration) throw new Error('wallet_signin_busy');
   let settle;
   walletRegistration = new Promise(resolve => { settle = resolve; });
   try {
@@ -5042,6 +5045,23 @@ async function registerWalletAccount(email, password) {
     walletTourUid = cred.user.uid;
     lsSet(walletTourKey(walletTourUid), 'pending');
     return cred;
+  } finally {
+    settle();
+    walletRegistration = null;
+  }
+}
+async function registerWalletCredential(method, start) {
+  if (walletRegistration) throw new Error('wallet_signin_busy');
+  let settle;
+  walletRegistration = new Promise(resolve => { settle = resolve; });
+  try {
+    const result = await start();
+    if (result?.additionalUserInfo?.isNewUser === true && result?.user?.uid) {
+      walletTourUid = result.user.uid;
+      lsSet(walletTourKey(walletTourUid),'pending');
+      if (typeof window.gtag === 'function' && ['google','phone'].includes(method)) window.gtag('event','sign_up',{method});
+    }
+    return result;
   } finally {
     settle();
     walletRegistration = null;
@@ -5181,11 +5201,17 @@ function startWalletTour() {
   dialog.addEventListener('cancel', event => { event.preventDefault(); finish('skipped', false); });
   void showStep();
 }
+let disposeWalletSignin = () => {};
+function clearWalletSignin() {
+  disposeWalletSignin();
+  disposeWalletSignin = () => {};
+}
 function authOverlay(inner) {
+  clearWalletSignin();
   let o = document.getElementById('authOv');
   if (!o) {
     o = document.createElement('div'); o.id = 'authOv'; o.dir = 'rtl';
-    o.style.cssText = 'position:fixed;inset:0;z-index:200000;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(135deg,#17261d 0,#2f4a39 100%);font-family:Tajawal,Segoe UI,Tahoma,sans-serif;overflow:auto';
+    o.style.cssText = 'position:fixed;inset:0;z-index:200000;display:flex;align-items:safe center;justify-content:center;padding:16px;background:linear-gradient(135deg,#17261d 0,#2f4a39 100%);font-family:Tajawal,Segoe UI,Tahoma,sans-serif;overflow:auto';
     document.body.appendChild(o);
   }
   o.innerHTML = '<div style="background:#F6F1E4;border-radius:22px;padding:24px;max-width:400px;width:100%;color:#202B22;box-shadow:0 24px 60px rgba(0,0,0,.35)">' + inner + '</div>';
@@ -5199,6 +5225,7 @@ function walletGuestLink() {
 var AUTH_BTN = 'width:100%;padding:13px;border:0;border-radius:12px;background:#2F6F4E;color:#fff;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit';
 function showAuthForm(mode, note) {
   const reg = mode === 'register';
+  const phoneEnabled = document.querySelector('meta[name="wallet-phone-signin"]')?.content === 'on';
   const o = authOverlay(
     '<div style="text-align:center;font-size:34px">💼</div>' +
     '<h2 style="text-align:center;margin:4px 0 2px">محفظتي برو</h2>' +
@@ -5212,7 +5239,7 @@ function showAuthForm(mode, note) {
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
-          : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>') + walletGuestLink()
+          : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>') + (window.WalletSignin?.markup({phoneEnabled}) || '') + walletGuestLink()
   );
   const q = function (s) { return o.querySelector(s); };
   q('#auTabIn').onclick = function () { showAuthForm('login'); };
@@ -5223,7 +5250,11 @@ function showAuthForm(mode, note) {
     if (q('#auGo').disabled) return;
     if (!email || !pw) return msg('اكتب البريد وكلمة المرور');
     if (reg && !name) return msg('اكتب اسمك');
-    q('#auGo').disabled = true; msg('جارِ التنفيذ…', true);
+    q('#auGo').disabled = true;
+    const additional = q('#wallet-signin');
+    const providerControls = Array.from(additional?.querySelectorAll('input,button') || []).filter(el => !el.disabled);
+    providerControls.forEach(el => el.disabled = true);
+    msg('جارِ التنفيذ…', true);
     try {
       if (reg) {
         const cred = await registerWalletAccount(email, pw);
@@ -5233,11 +5264,15 @@ function showAuthForm(mode, note) {
         }
         try { await cred.user.updateProfile({ displayName: name }); } catch (e) {}
         try { await cred.user.sendEmailVerification(); } catch (e) {}
-      } else { await fbAuth.signInWithEmailAndPassword(email, pw); }
-    } catch (e) { q('#auGo').disabled = false; msg(authMsg(e)); }
+      } else { await registerWalletCredential('email', () => fbAuth.signInWithEmailAndPassword(email, pw)); }
+    } catch (e) { q('#auGo').disabled = false; providerControls.forEach(el => el.disabled = false); msg(authMsg(e)); }
   };
   q('#auGo').onclick = go;
-  o.querySelectorAll('input').forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); }); });
+  o.querySelectorAll('#auName,#auEmail,#auPw').forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); }); });
+  if (window.WalletSignin) disposeWalletSignin = WalletSignin.mount(q('#wallet-signin'), {
+    auth:fbAuth, firebase:window.firebase, runCredential:registerWalletCredential, phoneEnabled,
+    setBusy(busy) { o.querySelectorAll('#auGo,#auTabIn,#auTabReg').forEach(el => el.disabled = busy); }
+  });
   const fg = q('#auForgot');
   if (fg) fg.onclick = async function (ev) {
     ev.preventDefault();
@@ -5250,7 +5285,7 @@ function showAuthForm(mode, note) {
 function authGate() {
   return new Promise(function (resolve) {
     let done = false;
-    const finish = function () { if (done) return; done = true; const o = document.getElementById('authOv'); if (o) o.remove(); resolve(); };
+    const finish = function () { if (done) return; done = true; clearWalletSignin(); const o = document.getElementById('authOv'); if (o) o.remove(); resolve(); };
     if (!fbInit()) {
       if (lsGet('wl:uid')) { setTimeout(function () { toast('شغال بدون إنترنت — المزامنة هتتفعل لما الإنترنت يرجع'); }, 800); return finish(); }
       const o = authOverlay('<div style="text-align:center;font-size:34px">📡</div><h3 style="text-align:center">محتاج إنترنت لأول تسجيل دخول</h3><div style="font-size:13px;color:#596153;text-align:center;margin-bottom:14px">اتأكد من الاتصال وبعدين حاول تاني.</div><button id="auRetry" style="' + AUTH_BTN + '">إعادة المحاولة</button>' + walletGuestLink());
@@ -5285,19 +5320,21 @@ function accountDialog() {
   if (!cloudUser) { toast('سجّل الدخول أولاً لاستخدام المزامنة السحابية'); return; }
   const u = fbAuth.currentUser || cloudUser;
   const ver = u.emailVerified;
+  const hasPassword = Boolean(u.email && u.providerData?.some(p => p.providerId === 'password'));
   const bs = 'width:100%;padding:12px;border:0;border-radius:12px;cursor:pointer;font-family:inherit;font-weight:700;margin-top:8px;';
   const ov = acctModalShell(
     '<h3 style="margin:0 0 4px">☁️ حسابي</h3>' +
     '<div style="font-size:14px;margin-bottom:2px">' + esc(u.displayName || '') + '</div>' +
-    '<div style="font-size:13px;color:#596153;direction:ltr;text-align:right">' + esc(u.email || '') + '</div>' +
-    '<div style="margin:10px 0;font-size:13px">' + (ver ? '✅ البريد متحقق منه' : '⚠️ افتح الرابط اللي بعتناه لبريدك عشان تأكّده.') + '</div>' +
+    '<div style="font-size:13px;color:#596153;direction:ltr;text-align:right">' + esc(u.email || u.phoneNumber || '') + '</div>' +
+    (u.email ? '<div style="margin:10px 0;font-size:13px">' + (ver ? '✅ البريد متحقق منه' : '⚠️ افتح الرابط اللي بعتناه لبريدك عشان تأكّده.') + '</div>' : '') +
     '<div id="acSync" style="font-size:13px;color:#596153;margin-bottom:6px">' + (syncSt.err ? ('⚠️ ' + esc(syncSt.err)) : (syncSt.ok ? ('آخر مزامنة للدفتر: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG')) : 'لسه ما اتسجّلتش مزامنة للدفتر.')) + '</div>' +
     '<div id="acMsg" style="min-height:18px;font-size:13px;color:#8C3A2E"></div>' +
     '<button id="acSyncNow" style="' + bs + 'background:#2F6F4E;color:#fff">🔄 مزامنة الدفتر الآن</button>' +
-    (ver ? '' : '<button id="acResend" style="' + bs + 'background:#8C6E2F;color:#fff">إعادة إرسال رابط التحقق</button><button id="acRecheck" style="' + bs + 'background:#E3DCC7">تحقّق من حالة البريد</button>') +
-    '<button id="acReset" style="' + bs + 'background:#E3DCC7">إرسال رابط تغيير كلمة المرور</button>' +
+    (!u.email || ver ? '' : '<button id="acResend" style="' + bs + 'background:#8C6E2F;color:#fff">إعادة إرسال رابط التحقق</button><button id="acRecheck" style="' + bs + 'background:#E3DCC7">تحقّق من حالة البريد</button>') +
+    (hasPassword ? '<button id="acReset" style="' + bs + 'background:#E3DCC7">إرسال رابط تغيير كلمة المرور</button>' : '') +
     '<button id="acOut" style="' + bs + 'background:#E3DCC7">تسجيل الخروج</button>' +
-    '<button id="acDel" style="' + bs + 'background:#F1E2DC;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</button>' +
+    (hasPassword ? '<button id="acDel" style="' + bs + 'background:#F1E2DC;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</button>'
+      : '<button id="acDeleteHelp" style="' + bs + 'background:#E3DCC7">مساعدة في حذف الحساب</button>') +
     '<button id="acX" style="' + bs + 'background:#E3DCC7">إغلاق</button>' +
     '<div style="font-size:12px;margin-top:10px;text-align:center"><a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a> · <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a></div>'
   );
@@ -5309,9 +5346,12 @@ function accountDialog() {
   if (rs) rs.onclick = async function () { try { await u.sendEmailVerification(); msg('بعتنا رابط التحقق على بريدك', true); } catch (e) { msg(authMsg(e)); } };
   const rc = q('#acRecheck');
   if (rc) rc.onclick = async function () { try { await u.reload(); cloudUser = fbAuth.currentUser; ov.remove(); render(); toast(cloudUser.emailVerified ? 'تم التحقق من البريد ✅' : 'لسه ما اتحققش'); } catch (e) { msg(authMsg(e)); } };
-  q('#acReset').onclick = async function () { try { await fbAuth.sendPasswordResetEmail(u.email); msg('بعتنا رابط تغيير كلمة المرور على بريدك', true); } catch (e) { msg(authMsg(e)); } };
+  const reset = q('#acReset');
+  if (reset) reset.onclick = async function () { try { await fbAuth.sendPasswordResetEmail(u.email); msg('بعتنا رابط تغيير كلمة المرور على بريدك', true); } catch (e) { msg(authMsg(e)); } };
   q('#acOut').onclick = function () { ov.remove(); logoutFlow(); };
-  q('#acDel').onclick = function () { ov.remove(); deleteAccountFlow(); };
+  const del = q('#acDel'), help = q('#acDeleteHelp');
+  if (del) del.onclick = function () { ov.remove(); deleteAccountFlow(); };
+  if (help) help.onclick = function () { ov.remove(); void goTab('support'); toast('تواصل مع الدعم لو عايز تحذف الحساب.'); };
 }
 async function logoutFlow() {
   if (!confirm('تسجيل الخروج هيمسح بيانات الدفتر من الجهاز ده (بياناتك محفوظة في حسابك). متأكد؟')) return;
@@ -5325,6 +5365,8 @@ async function logoutFlow() {
   location.reload();
 }
 function deleteAccountFlow() {
+  const candidate = fbAuth?.currentUser;
+  if (!candidate?.email || !candidate.providerData?.some(p => p.providerId === 'password')) return;
   const ov = acctModalShell(
     '<h3 style="margin:0 0 6px;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</h3>' +
     '<div style="font-size:13px;margin-bottom:10px">الحذف هيمسح حسابك وبياناته من الجهاز والسحابة نهائيًا. هنحاول ننزّل نسخة احتياطية الأول. اكتب كلمة المرور للتأكيد:</div>' +
@@ -5340,7 +5382,9 @@ function deleteAccountFlow() {
     q('#dlGo').disabled = true; msg.style.color = '#596153'; msg.textContent = 'جارِ الحذف…';
     try {
       const u = fbAuth.currentUser;
+      if (u?.uid !== candidate.uid) return ov.remove();
       await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      if (fbAuth.currentUser?.uid !== candidate.uid) return ov.remove();
       try { downloadBlob('backup-before-delete-' + todayStr() + '.json', JSON.stringify(backupObject()), 'application/json'); } catch (e) {}
       const snap = await ledgerCol().get();
       let docs = snap.docs.slice();

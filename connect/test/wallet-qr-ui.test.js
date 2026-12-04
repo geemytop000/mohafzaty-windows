@@ -46,19 +46,3 @@ test('native callback is constrained to the official App Link and the sealed loc
   assert.match(manifest,/android:host="mohafzatypro.com" android:path="\/capture-link\/"/);
   assert.doesNotMatch(java,/@JavascriptInterface public boolean saveDevice|@JavascriptInterface public boolean pair\(/);
 });
-test('Android resume tap targets the official app while keeping the pairing token out of the fallback',()=>{
-  const ctx=vm.createContext({encodeURIComponent});
-  vm.runInContext(html.slice(html.indexOf('function walletDirectAppHref'),html.indexOf('const devicePairing')),ctx);
-  const token='A_b-1'.repeat(20);
-  const generated=ctx.walletDirectAppHref(token);
-  const split=generated.lastIndexOf('#Intent;');
-  const parsed=new URL(generated.slice(0,split).replace(/^intent:/,'https:'));
-  assert.equal(parsed.origin,'https://mohafzatypro.com');
-  assert.equal(parsed.pathname,'/capture-link/');
-  assert.equal(parsed.search,'');
-  assert.equal(parsed.hash,'#'+token);
-  assert.equal(generated.slice(split),'#Intent;scheme=https;package=com.mohafzatypro.app;S.browser_fallback_url='+encodeURIComponent(parsed.origin+parsed.pathname)+';end');
-  for (const bad of ['short', 'xyz;package=other.app'.repeat(3), 'a'.repeat(701), null]) assert.equal(ctx.walletDirectAppHref(bad),'');
-  assert.match(html,/directHref:walletDirectAppHref\(token\)/);
-  assert.match(html,/id="wallet-direct-open"[^>]+rel="noreferrer"/);
-});

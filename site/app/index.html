@@ -4268,15 +4268,6 @@ async function connectBoot() {
   } finally { f.busy = false; render(); }
 }
 window.addEventListener('online', connectBoot);
-// A same-origin HTTPS tap can stay in the Android browser. Explicitly target the
-// installed official app while keeping the original verified HTTPS callback as Intent data.
-function walletDirectAppHref(token) {
-  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{30,700}$/.test(token)) return '';
-  const callback = 'https://mohafzatypro.com/capture-link/';
-  return 'intent://mohafzatypro.com/capture-link/#' + token +
-    '#Intent;scheme=https;package=com.mohafzatypro.app;S.browser_fallback_url=' +
-    encodeURIComponent(callback) + ';end';
-}
 const devicePairing = { qr: '', code: '', directHref: '', orgId: '', walletUid: null, source: null, busy: false, error: '', timer: null };
 async function issueWalletQr(deviceChallenge = '') {
   const uid = cloudUser?.uid, profile = PROFILE;
@@ -4318,7 +4309,7 @@ async function issueWalletQr(deviceChallenge = '') {
     const token = deviceChallenge ? btoa(JSON.stringify({...payload,challenge:deviceChallenge}))
       .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'') : '';
     Object.assign(devicePairing,{walletUid:uid,source:linked,orgId,qr:qr?.createSvgTag({cellSize:5,margin:20,scalable:true}) || '',
-      directHref:walletDirectAppHref(token)});
+      directHref:token ? 'https://mohafzatypro.com/capture-link/#' + token : ''});
     devicePairing.timer = setTimeout(()=>{
       if (!current()) return;
       devicePairing.qr = '';
@@ -4329,14 +4320,7 @@ async function issueWalletQr(deviceChallenge = '') {
   } catch (_) {
     if (active()) devicePairing.error = 'تعذّر إنشاء رمز الربط. اتأكد من الإنترنت وحاول تاني.';
   } finally {
-    if (devicePairing.walletUid === uid) {
-      devicePairing.busy=false;
-      render();
-      if (active() && devicePairing.directHref) {
-        const next = $('wallet-direct-open');
-        if (next) { next.focus({preventScroll:true}); next.scrollIntoView({block:'center'}); }
-      }
-    }
+    if (devicePairing.walletUid === uid) { devicePairing.busy=false; render(); }
   }
 }
 async function issueDevicePairing() {
@@ -4447,9 +4431,8 @@ function viewDevicePairing() {
     '<p class="hint">' + (walletQrMode() ? 'استخدم إصدار أندرويد 1.5.6 أو أحدث. افتح إعداد الاستقبال واضغط «مسح كود الربط».' : 'افتح إعداد الاستقبال على الموبايل واضغط «مسح كود الربط».') + '</p>' +
     '<button type="button" class="btn-save green" data-act="issueDevicePairing"' +
     (devicePairing.busy ? ' disabled' : '') + '>' + (devicePairing.busy ? 'جارِ إصدار الرمز…' : 'اعرض رمز الربط') + '</button>' +
-    (direct ? '<p role="status">الموافقة تمت على الدفتر. الموبايل لسه ما اتربطش.</p>' +
-      '<a id="wallet-direct-open" class="btn-save green" rel="noreferrer" href="' + esc(direct) + '">افتح التطبيق وكمل الربط</a>' +
-      '<p class="hint">اضغط من نفس الموبايل اللي بدأت منه الطلب. لو ما فتحش، استخدم «مسح كود الربط».</p>' : '') +
+    (direct ? '<p role="status">تمت الموافقة. افتح التطبيق عشان يكمل الربط.</p>' +
+      '<a class="btn-save green" rel="noreferrer" href="' + esc(direct) + '">افتح التطبيق وكمل الربط</a>' : '') +
     (devicePairing.error ? '<p role="alert">' + esc(devicePairing.error) + '</p>' : '') +
     (showQr ? '<div class="wallet-pairing-qr" role="img" aria-label="رمز QR لربط هاتف الاستقبال">' + devicePairing.qr + '</div>' +
       '<p>صالح لمدة ٨ دقائق ولاستخدام واحد.</p>' +

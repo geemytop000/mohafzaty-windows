@@ -14,7 +14,8 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css">
+<link rel="stylesheet" href="wallet-shell.css?v=official-155">
+<script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
 <!-- Google tag (gtag.js): track the production app only, not preview deployments. -->
@@ -502,9 +503,10 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 
 </style>
 
-<script src="connect-ledger.js"></script>
-<script src="connect-bell-view.js"></script>
+<script src="connect-ledger.js?v=official-155"></script>
+<script src="connect-bell-view.js?v=official-155"></script>
 <script src="connect-qrcode.js"></script>
+<script src="wallet-reconcile.js?v=official-155"></script>
 <script>
 (function () {
 'use strict';
@@ -561,9 +563,9 @@ const K = {
 const DEFAULTS = {
   shopName: 'محفظتي برو',
   people: [],
-  withdrawRate: 1.5,
-  depositRate: 0.5,
-  minCommission: 5,
+  withdrawRate: 0,
+  depositRate: 0,
+  minCommission: 0,
   limitIn: 0,
   limitOut: 0,
   lowCash: 0,
@@ -585,7 +587,7 @@ const DEFAULTS = {
 
 const ALL_TYPE_LABELS = {
   'ايداع': 'إيداع (تحويل)', 'سحب': 'سحب', 'عمولة': 'عمولة',
-  'دائن': 'دائن', 'مدين': 'مدين', 'تعديل رصيد': 'تعديل رصيد',
+  'دائن': 'فلوس ليك', 'مدين': 'فلوس عليك', 'تعديل رصيد': 'تعديل رصيد',
   'فوري': 'تحويل لمكنة فوري', 'تحويل قسم': 'تحويل بين الأقسام', 'تصحيح': 'قيد عكسي (إلغاء)'
 };
 const LEDGER_SOURCES = [
@@ -646,7 +648,7 @@ const state = {
   license: { deviceId: '', first: 0, lastSeen: 0, key: '' },
   authUntil: 0, failCount: 0, lockoutUntil: 0,
   panel: null, err: '', detailId: null, mobileMenuOpen: false,
-  customerSearch: '',
+  customerSearch: '', walletFilter: '',
   filters: { type: '', search: '', from: '', to: '', showVoided: false, limit: 50, walletId: '' },
   repMonth: '',
   folder: { status: supportsFS ? 'checking' : 'unsupported', name: '' },
@@ -1304,11 +1306,12 @@ function modalShell(html) {
 }
 
 // تأكيد داخل التطبيق (بديل confirm الأصلي اللي بيتمنع في بعض البيئات)
-function askConfirm(msg) {
+function askConfirm(msg, {detail = '', confirmLabel = 'تأكيد'} = {}) {
   return new Promise(function(resolve) {
     const ov = modalShell('<div style="font-weight:700;font-size:16px;line-height:1.7;margin-bottom:14px;text-align:center">' + esc(msg) + '</div>' +
-      '<button class="btn-save" data-ac="yes">تأكيد</button><button class="modal-close" data-ac="no" style="margin-top:0">إلغاء</button>');
-    ov.style.zIndex = 3000;
+      (detail ? '<p class="hint" style="margin:0 0 14px;text-align:center">' + esc(detail) + '</p>' : '') +
+      '<button class="btn-save" data-ac="yes">' + esc(confirmLabel) + '</button><button class="modal-close" data-ac="no" style="margin-top:0">إلغاء</button>');
+    ov.style.zIndex = document.querySelector('.wallet-form-overlay') ? '100010' : '3000';
     ov.addEventListener('click', function(e) {
       const b = e.target.closest ? e.target.closest('[data-ac]') : null;
       if (!b && e.target !== ov) return;
@@ -1444,7 +1447,7 @@ async function reconcileStores() {
     }
     if (diffs.length) {
       audit('storage-conflict', 'النسخة المحلية تختلف عن السحابية: ' + diffs.join('، ') + ' — تم الإبقاء على المحلية دون الكتابة فوق السحابية');
-      setTimeout(() => { try { toast('⚠️ البيانات المحلية تختلف عن النسخة السحابية — الإبقاء على المحلية، راجع سجل التدقيق'); } catch (e) {} }, 800);
+      setTimeout(() => { try { toast('⚠️ نسخة الجهاز مختلفة. سبناها زي ما هي. راجع سجل التغييرات'); } catch (e) {} }, 800);
     }
   } catch (e) { console.warn(e); }
 }
@@ -1521,17 +1524,13 @@ function normalizeWalletNumber(value) {
     .replace(/[\s+()\-.]/g, '')
     .trim();
 }
+const WALLET_PROVIDER_LABELS = Object.freeze({
+  vodafone: 'فودافون كاش', etisalat: 'اتصالات / e&', orange: 'أورنج كاش', we: 'WE Pay',
+  instapay: 'إنستاباي', custom: 'نوع آخر'
+});
 function walletProviderOptions(selected) {
-  const items = [
-    ['vodafone', 'فودافون'],
-    ['etisalat', 'اتصالات / e&'],
-    ['orange', 'أورنج'],
-    ['we', 'WE'],
-    ['instapay', 'إنستاباي'],
-    ['custom', 'نوع آخر']
-  ];
-  return '<option value="">اختار نوع الرقم</option>' + items.map(function(x) {
-    return '<option value="' + x[0] + '"' + (selected === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
+  return '<option value="">اختار نوع الرقم</option>' + Object.entries(WALLET_PROVIDER_LABELS).map(function(x) {
+    return '<option value="' + x[0] + '"' + (selected === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>';
   }).join('');
 }
 const INSTAPAY_BANKS = [
@@ -1561,20 +1560,54 @@ function walletProviderDescription(w) {
   const names = { vodafone: 'فودافون كاش', etisalat: 'اتصالات / e&', orange: 'أورنج كاش', we: 'WE' };
   return names[w.providerType] || w.label || 'نوع غير محدد';
 }
-function validateWalletDetails(result, editingId) {
+function walletDisplayBrand(w) {
+  if (w.providerType === 'instapay' && w.bank) return w.bank;
+  if (w.providerType === 'custom') return w.customProvider || 'نوع آخر';
+  return WALLET_PROVIDER_LABELS[w.providerType] || 'جهة غير محددة';
+}
+function walletBrandBadge(w, withLabel = false) {
+  const name = walletDisplayBrand(w);
+  const pack = typeof WalletProviderBrands === 'undefined' ? null : WalletProviderBrands;
+  const brand = pack ? pack.get(w.providerType, w.bank) : null;
+  const pigment = (hex, fallback) => /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : fallback;
+  const mark = /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(brand?.image || '') ?
+    '<img src="' + esc(brand.image) + '" alt="" width="28" height="28" decoding="async">' : (brand?.svg || esc(brand?.text || 'م'));
+  const isBankWordmark = w.providerType === 'instapay' && !!w.bank && brand?.isOfficial && !!brand.image;
+  const tile = '<span class="wallet-brand-icon' + (isBankWordmark ? ' wallet-brand-icon--bank' : '') + '" aria-hidden="true" style="--brand-ink:' +
+    pigment(brand?.color, '#285445') + ';--brand-bg:' + pigment(brand?.background, '#e7f2ec') + '">' +
+    mark + '</span>';
+  return '<span class="wallet-provider-mark"' + (withLabel ? '' : ' aria-label="' + esc(name) + '" role="img"') +
+    ' title="' + esc(name) + '">' + tile + (withLabel ? '<span class="wallet-provider-name">' + esc(name) + '</span>' : '') + '</span>';
+}
+function walletAddedCount(wallets = getWallets()) {
+  return wallets.filter(w => /^\d{11}$/.test(normalizeWalletNumber(w.phone))).length;
+}
+function walletFilterOptions(wallets) {
+  const opts = [['', 'كل الشركات والبنوك'], ...Object.entries(WALLET_PROVIDER_LABELS), ['unassigned', 'جهة غير محددة']];
+  const banks = Array.from(new Set(wallets.filter(w => w.providerType === 'instapay' && w.bank)
+    .map(w => String(w.bank).trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ar'));
+  return opts.concat(banks.map(bank => ['bank:' + bank, bank]));
+}
+function filteredWalletLines(wallets, filter) {
+  if (!filter) return wallets;
+  if (filter === 'unassigned') return wallets.filter(w => !Object.prototype.hasOwnProperty.call(WALLET_PROVIDER_LABELS, w.providerType));
+  if (filter.startsWith('bank:')) return wallets.filter(w => w.providerType === 'instapay' && String(w.bank || '').trim() === filter.slice(5));
+  return wallets.filter(w => w.providerType === filter);
+}
+async function validateWalletDetails(result, editingId) {
   if (!result) return false;
   const provider = result.providerType || '';
-  if (!provider) { toast('اختار نوع الخط أو المحفظة'); return false; }
-  if (provider === 'custom' && !String(result.customProvider || '').trim()) { toast('اكتب نوع الرقم الآخر'); return false; }
+  if (!Object.prototype.hasOwnProperty.call(WALLET_PROVIDER_LABELS, provider)) return 'اختار نوع الخط أو المحفظة قبل الحفظ.';
+  if (provider === 'custom' && !String(result.customProvider || '').trim()) return 'اكتب نوع الرقم الآخر.';
   if (provider === 'instapay') {
-    if (!String(result.bank || '').trim()) { toast('اختار البنك المرتبط بإنستاباي أو اختر «بنك آخر» واكتب اسمه'); return false; }
+    if (!String(result.bank || '').trim()) return 'اختار البنك المرتبط بإنستاباي أو اختر «بنك آخر» واكتب اسمه.';
     if (result.bank === 'بنك آخر') {
-      if (!String(result.bankOther || '').trim()) { toast('اكتب اسم البنك'); return false; }
+      if (!String(result.bankOther || '').trim()) return 'اكتب اسم البنك.';
       result.bank = String(result.bankOther).trim();
     }
   }
   const normalized = normalizeWalletNumber(result.phone);
-  if (!/^\d{11}$/.test(normalized)) { toast('رقم الموبايل لازم يكون 11 رقم بالضبط'); return false; }
+  if (!/^\d{11}$/.test(normalized)) return 'رقم الموبايل لازم يكون ١١ رقم بالضبط.';
   const duplicates = getWallets().filter(function(w) { return w.id !== editingId && normalizeWalletNumber(w.phone) === normalized; });
   if (duplicates.length) {
     const sameAccount = duplicates.some(function(w) {
@@ -1583,11 +1616,10 @@ function validateWalletDetails(result, editingId) {
       if (provider === 'custom') return normBotText(w.customProvider) === normBotText(result.customProvider);
       return true;
     });
-    if (sameAccount) { toast(provider === 'instapay' ? 'رقم الهاتف مضاف بالفعل إلى إنستا باي في هذا البنك' : 'رقم الخط مضاف بالفعل لهذا النوع'); return false; }
-    if (provider !== 'instapay') { toast('رقم الهاتف مضاف بالفعل. يمكن استخدامه في إنستا باي فقط إذا كان مرتبطًا بحساب بنك مختلف.'); return false; }
+    if (sameAccount) return provider === 'instapay' ? 'رقم الهاتف مضاف بالفعل إلى إنستاباي في البنك ده.' : 'رقم الخط مضاف بالفعل لنفس النوع.';
+    if (provider !== 'instapay') return 'الرقم مضاف بالفعل. يمكن استخدامه في إنستاباي فقط لو مرتبط ببنك مختلف.';
     const descriptions = duplicates.map(walletProviderDescription);
-    const message = 'الرقم ' + normalized + ' مضاف بالفعل إلى:\n• ' + descriptions.join('\n• ') + '\n\nتأكيد: تريد إضافة إنستا باي لهذا البنك أيضًا؟';
-    if (!window.confirm(message)) return false;
+    if (!(await askConfirm('الرقم ' + normalized + ' مضاف بالفعل إلى: ' + descriptions.join('، ') + '. تضيفه لإنستاباي في البنك ده كمان؟'))) return false;
   }
   result.phone = normalized;
   return true;
@@ -1623,7 +1655,7 @@ function setActiveWallet(wid) {
   state.draftMain.walletId = wid;
   persist('settings');
   const w = getWallets().find(x => x.id === wid);
-  toast('تم تفعيل ' + (w ? w.label || w.phone : 'المحفظة') + ' كرقم نشط للعمليات');
+  toast('الخط الافتراضي للعمليات: ' + (w ? w.label || w.phone : 'المحفظة'));
   render();
 }
 
@@ -1726,8 +1758,21 @@ function walletLimitDefaults(provider) {
   };
   return limits[provider] || limits.custom;
 }
-async function addWalletModal() {
-  const fields = walletTypeFields();
+let walletAddOpen = false;
+let activeReceiptWalletDialog = null;
+async function addWalletModal(receipt = null) {
+  if (walletAddOpen) return;
+  walletAddOpen = true;
+  try { return await saveNewWalletFromForm(receipt); }
+  finally { walletAddOpen = false; }
+}
+async function saveNewWalletFromForm(receipt) {
+  const fields = walletTypeFields(receipt ? {phone:receipt.phone} : undefined);
+  const phoneField = fields.find(f => f.k === 'phone');
+  if (receipt) {
+    phoneField.fixedLabel = true;
+    phoneField.label = receipt.direction === 'in' ? 'رقم محفظتك اللي استلمت عليها' : 'رقم محفظتك اللي حوّلت منها';
+  }
   fields.push(
     { k: 'label', label: 'اسم الخط أو المحفظة (مثال: فودافون كاش - خط 1)' },
     { k: 'opening', label: 'الرصيد الافتتاحي للحساب أو المحفظة', type: 'number', value: '0' },
@@ -1735,16 +1780,35 @@ async function addWalletModal() {
     { k: 'dailyLimit', label: 'الحد اليومي بالجنيه (0 = بدون حد مسجل)', type: 'number', value: '0' },
     { k: 'monthlyLimit', label: 'الحد الشهري بالجنيه (0 = بدون حد مسجل)', type: 'number', value: '0' }
   );
-  const r = await askModal('إضافة رقم محفظة جديد', fields, 'إضافة', function(value) { return validateWalletDetails(value, ''); }, function(provider) {
+  const r = await askModal(receipt ? 'إضافة محفظتك من العملية' : 'إضافة رقم محفظة جديد', fields, 'إضافة', function(value) {
+    if (receipt) {
+      if (!receipt.stillCurrent()) return 'حالة العملية اتغيّرت. اقفل النموذج وراجع الوارد.';
+      const phone = normalizeWalletNumber(value.phone);
+      if ((receipt.phone && phone !== receipt.phone) || (receipt.last4 && !phone.endsWith(receipt.last4))) {
+        return 'رقم محفظتك مش مطابق للرقم الموجود في العملية.';
+      }
+    }
+    return validateWalletDetails(value, '');
+  }, function(provider) {
     const d = walletLimitDefaults(provider);
     const byKey = { transactionLimit: d.transaction, dailyLimit: d.daily, monthlyLimit: d.monthly };
     fields.forEach(function(f, i) { if (byKey[f.k] != null) { const input = document.getElementById('mf' + i); if (input) input.value = String(byKey[f.k]); } });
-  });
+  }, receipt?.stillCurrent);
   if (!r) return;
-  const ws = S().wallets && S().wallets.length ? S().wallets.slice() : getWallets().slice();
-  const wid = 'w_' + Date.now().toString(36);
+  if (receipt && (!receipt.stillCurrent() || !canWrite())) {
+    toast('حالة العملية اتغيّرت. المحفظة ما اتضافتش.');
+    return;
+  }
+  const settings = S(), priorWallets = settings.wallets, priorActive = settings.activeWalletId;
+  if (receipt && getWallets().some(w => normalizeWalletNumber(w.phone) === r.phone)) {
+    toast('رقم المحفظة موجود. اختار المحفظة من العملية.');
+    return;
+  }
+  const ws = Array.isArray(priorWallets) && priorWallets.length ? priorWallets.slice() : getWallets().slice();
+  const wid = 'w_' + uid().slice(3);
   ws.push({
     id: wid,
+    ...(receipt ? {manualInboxBefore:Math.max(Date.now(), receipt.createdAt || 0)} : {}),
     phone: r.phone,
     providerType: r.providerType,
     customProvider: r.providerType === 'custom' ? r.customProvider.trim() : '',
@@ -1757,12 +1821,23 @@ async function addWalletModal() {
     monthlyLimit: parseFloat(r.monthlyLimit) || 0
   });
   state.settings.wallets = ws;
-  if (!state.settings.activeWalletId) state.settings.activeWalletId = wid;
+  if (!settings.activeWalletId) settings.activeWalletId = wid;
+  if (!(await persist('settings'))) {
+    if (S() === settings && settings.wallets === ws) {
+      settings.wallets = priorWallets;
+      settings.activeWalletId = priorActive;
+    }
+    toast('المحفظة ما اتحفظتش. جرّب تاني.');
+    render();
+    return;
+  }
+  if (S() !== settings) return;
+  if (state.walletFilter && !filteredWalletLines([ws.at(-1)], state.walletFilter).length) state.walletFilter = '';
   syncTotalPhoneOpening();
-  await persist('settings');
   audit('wallet-add', 'إضافة رقم محفظة: ' + r.phone + ' — ' + r.label);
   toast('تمت إضافة رقم المحفظة بنجاح ✓');
   render();
+  return wid;
 }
 
 async function editWalletModal(wid) {
@@ -1813,8 +1888,7 @@ async function delWallet(wid) {
   render();
 }
 
-function walletsOverviewHtml() {
-  const ws = getWallets();
+function walletsOverviewHtml(ws = getWallets()) {
   const activeWid = getActiveWalletId();
 
   return '<div class="card" style="margin-top:22px;border-top:3px solid var(--brass)">' +
@@ -1822,7 +1896,7 @@ function walletsOverviewHtml() {
     '<div><h3 style="margin:0;font-size:16px">📱 أرصدة وحدود محافظ المحمول بالتفصيل</h3>' +
     '<p class="hint" style="margin:2px 0 0">تُحسب الحدود من القيود المسجلة؛ يتجدد العداد اليومي كل يوم والشهري في اليوم الأول من كل شهر وفق تاريخ الجهاز. قد يمنع البرنامج حفظ قيد يتجاوز الحد المدخل، لكنه لا يتصل بمقدم الخدمة ولا يقرأ عداده.</p></div>' +
     '<button type="button" class="mini ok noprint" data-act="addWalletModal">➕ إضافة رقم محفظة</button></div>' +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;margin-top:12px">' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;margin-top:12px">' +
     ws.map(w => {
       const st = getWalletStats(w.id);
       const isActive = w.id === activeWid;
@@ -1873,13 +1947,13 @@ function walletsOverviewHtml() {
 
       return '<div class="box" style="border:1.5px solid ' + (isActive ? 'var(--credit)' : 'var(--line)') + ';background:' + (isActive ? '#F7FAF7' : '#fff') + ';border-radius:14px;padding:14px">' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">' +
-        '<div><div style="font-weight:700;font-size:15px;color:var(--ink)">' + esc(w.phone) + '</div><div style="font-size:12px;color:var(--ink-soft)">' + esc(w.label) + '</div></div>' +
+        '<div class="wallet-row-brand">' + walletBrandBadge(w) + '<div><div style="font-weight:700;font-size:15px;color:var(--ink)">' + esc(w.phone) + '</div><div style="font-size:12px;color:var(--ink-soft)">' + esc(w.label) + '</div></div></div>' +
         (isActive
-          ? '<span class="badge-plan pro" style="font-size:11px">الرقم النشط ✓</span>'
-          : '<button type="button" class="mini noprint" data-act="setActiveWallet" data-id="' + esc(w.id) + '">اختيار للعمليات</button>'
+          ? '<span class="badge-plan pro" style="font-size:11px">الرقم الافتراضي ✓</span>'
+          : '<button type="button" class="mini noprint" data-act="setActiveWallet" data-id="' + esc(w.id) + '">استخدمه للعمليات</button>'
         ) + '</div>' +
         '<div style="margin:8px 0">' +
-        '<div style="font-size:12px;color:var(--ink-soft)">الرصيد الفعلي في الخط:</div>' +
+        '<div style="font-size:12px;color:var(--ink-soft)">رصيد الخط حسب الدفتر:</div>' +
         '<div class="num" style="font-size:22px;font-weight:900;color:var(--credit)">' + fmt(st.balance) + ' <span style="font-size:13px;font-weight:400">' + CUR + '</span></div>' +
         '</div>' +
         limitWarning +
@@ -1939,7 +2013,8 @@ async function addMainTxn(manualDraft) {
     return render();
   }
 
-  const name = pickName(d.name), pid = manualDraft ? manualDraft.entryId : uid();
+  const importId = /^connect:[A-Za-z0-9_-]{1,128}$/.test(state.importingId || '') ? state.importingId : '';
+  const name = pickName(d.name), pid = manualDraft ? manualDraft.entryId : (importId || uid());
   const recs = [{
     id: pid, date: d.date, time: curTimeStr(), at: Date.now(), type: td.base || d.type, name, notes: d.notes.trim(), amount: amt, flow: td.flow, sourceImportId: state.importingId || undefined,
     drawerDelta: round2(td.drawer * amt), phoneDelta: round2(td.phone * amt), payments: td.fawry ? [] : undefined, walletId: td.phone !== 0 ? wid : undefined,
@@ -1950,7 +2025,7 @@ async function addMainTxn(manualDraft) {
     const cc = calcCommission(td, amt);
     if (cc.c !== 0) {
       recs.push({
-        id: uid(), date: d.date, time: curTimeStr(), at: Date.now(), type: 'عمولة', name,
+        id: importId ? importId + ':commission' : uid(), date: d.date, time: curTimeStr(), at: Date.now(), type: 'عمولة', name,
         notes: 'عمولة تلقائية (' + (Math.round(td.rate * 10000) / 100) + '%) على ' + td.label + (cc.usedMin ? ' - الحد الأدنى ' + fmt(cc.min) + ' ' + CUR : ''),
         amount: cc.c, flow: 'دائن', drawerDelta: 0, phoneDelta: 0, auto: true, parentId: pid
       });
@@ -2110,7 +2185,7 @@ async function saveClosing() {
   const T = totals();
   const expCash = round2(T.drawerBalance + T.commissionAccumulated), expPhone = round2(T.phoneBalance);
   const aCash = parseFloat(d.drawer), aPhone = parseFloat(d.phone);
-  if (isNaN(aCash) || isNaN(aPhone)) return toast('اكتب الكاش الفعلي ورصيد التلفون الفعلي');
+  if (isNaN(aCash) || isNaN(aPhone)) return toast('اكتب الكاش الفعلي ورصيد المحافظ من تطبيقاتها');
   const rec = {
     id: uid(), date: todayStr(), at: Date.now(), expCash, expPhone,
     actCash: round2(aCash), actPhone: round2(aPhone),
@@ -2118,7 +2193,7 @@ async function saveClosing() {
   };
   state.closings.push(rec);
   if (!(await persist('closings'))) { state.closings.pop(); return toast('تعذر الحفظ'); }
-  audit('closing', 'إقفال ' + todayStr() + ' | فرق الكاش ' + fmt(rec.diffCash) + ' | فرق التلفون ' + fmt(rec.diffPhone));
+  audit('closing', 'إقفال ' + todayStr() + ' | فرق الكاش ' + fmt(rec.diffCash) + ' | فرق رصيد المحافظ ' + fmt(rec.diffPhone));
   state.draftClose = { drawer: '', phone: '', notes: '' };
   toast('تم حفظ الإقفال'); render(); autoExport();
 }
@@ -2320,7 +2395,7 @@ async function restoreFromText(text) {
   let obj;
   try { obj = JSON.parse(text); } catch (e) { return toast('الملف مش نسخة احتياطية صحيحة'); }
   const verr = validBackup(obj); if (verr) return toast(verr);
-  if (!confirm('الاسترجاع هيستبدل كل البيانات الحالية (' + state.txns.length + ' عملية) بالنسخة (' + obj.txns.length + ' عملية). متأكد؟')) return;
+  if (!confirm('هتستبدل بيانات الدفتر الحالية (' + state.txns.length + ' عملية) بالنسخة (' + obj.txns.length + ' عملية). تكمّل؟')) return;
   const names = ['txns', 'opening', 'settings', 'closings', 'audit'];
   const oldState = { txns: state.txns, opening: state.opening, settings: state.settings, closings: state.closings, audit: state.audit };
   const rawOld = []; for (const n of names) rawOld.push([K[n], await readRaw(K[n])]);
@@ -2483,7 +2558,7 @@ async function createTenant(name, code) {
 const ROLES = {
   admin: { id: 'admin', label: 'المدير / المالك', desc: 'صلاحيات كاملة على كل شيء' },
   cashier: { id: 'cashier', label: 'كاشير / مسؤول نوبة', desc: 'تسجيل العمليات والإيصالات، حجب رأس المال والإلغاء' },
-  accountant: { id: 'accountant', label: 'محاسب / مراجع', desc: 'مراجعة التقارير وسجل التدقيق والديون فقط' }
+  accountant: { id: 'accountant', label: 'محاسب / مراجع', desc: 'مراجعة التقارير وسجل التغييرات والديون فقط' }
 };
 function roleLabel(r) { return (ROLES[r] && ROLES[r].label) || r || 'مستخدم'; }
 
@@ -2650,21 +2725,27 @@ function getShiftSummary(cashierName) {
 }
 
 
+function walletShortcut(action, icon, title, caption, options = {}) {
+  const appearance = options.pressed === undefined ? '' : ' aria-label="تبديل الوضع الليلي" aria-pressed="' + options.pressed + '"';
+  return '<button type="button" class="wallet-shortcut' + (options.accent ? ' wallet-shortcut--' + options.accent : '') +
+    '" data-act="' + action + '"' + appearance + '><span class="wallet-shortcut-icon">' + navIcon(icon) +
+    '</span><span class="wallet-shortcut-copy"><strong>' + esc(title) + '</strong><small>' + esc(caption) +
+    '</small></span></button>';
+}
+
 function headerHtml() {
-  const tenant = currentTenant();
-  const curUser = getCurrentUser();
-  const tenantChip = '<button type="button" class="chip-tenant noprint" data-act="tenantModal" title="تبديل الفرع أو المؤسسة">🏢 ' + esc(tenant.name) + ' ▾</button>';
-  const userChip = '<button type="button" class="chip-user noprint" data-act="userModal" title="تبديل المستخدم">👤 ' + esc(curUser.name) + ' (' + esc(roleLabel(curUser.role)) + ') ▾</button>';
-  
-
-  const acctChip = '<button type="button" class="chip noprint" style="cursor:pointer" data-act="acct" title="حسابي والمزامنة">☁️ حسابي</button>';
-  const darkToggleChip = '<button type="button" class="chip noprint" style="cursor:pointer;font-size:14px;padding:2px 8px;background:var(--paper);border-color:var(--border);color:var(--ink)" data-act="toggleDark" title="تغيير المظهر">☀️/🌙</button>';
-
+  const tenant = currentTenant(), curUser = getCurrentUser();
+  const dark = document.body.classList.contains('dark-mode');
+  const userTitle = {admin:'المدير', cashier:'الكاشير', accountant:'المحاسب'}[curUser.role] || 'المستخدم';
   return '<header class="head wallet-head"><div class="wallet-brand"><img src="icon-192.png" width="46" height="46" alt=""><div><h1>محفظتي برو</h1>' +
-    '<p>' + esc(S().shopName) + '</p></div></div><div class="wallet-controls">' +
-    connectBellChip() + tenantChip + userChip + acctChip + darkToggleChip +
-    '<button type="button" class="chip noprint" data-act="openProfiles">الحسابات</button>' +
-    '<button type="button" class="chip noprint" data-act="openAssistant">المساعد الذكي</button></div></header>';
+    '<p>' + esc(S().shopName) + '</p></div></div><div class="wallet-controls noprint" role="group" aria-label="اختصارات محفظتي برو">' +
+    connectBellChip() +
+    walletShortcut('tenantModal', 'branch', 'الفروع والمؤسسات', tenant.name) +
+    walletShortcut('userModal', 'cust', userTitle, curUser.name === userTitle ? 'تبديل المستخدم' : curUser.name) +
+    walletShortcut('acct', 'cloud', 'حسابي', 'مزامنة الدفتر والحساب') +
+    walletShortcut('toggleDark', dark ? 'moon' : 'sun', 'المظهر', dark ? 'الوضع الليلي' : 'الوضع الفاتح', {pressed:dark}) +
+    walletShortcut('openAssistant', 'assistant', 'المساعد الذكي', 'اسأل عن دفترك', {accent:'assistant'}) +
+    '</div></header>';
 }
 function currentLegacyReview() {
   if (getCurrentUser().role === 'cashier') return { items: [], unavailable: false };
@@ -2695,7 +2776,7 @@ function bannersHtml() {
       h += '<div class="banner noprint"><span>قائمة المراجعة القديمة متاحة على الجهاز</span><button type="button" class="btn-save" data-act="tab" data-tab="legacyReview">عرض القائمة القديمة</button></div>';
     }
   }
-  if (cloudUser && !cloudUser.emailVerified) h += '<div class="banner noprint" style="background:#FFF3CD;border-color:#FFEEBA;color:#856404"><span>✉️ فعّل بريدك الإلكتروني (بعتنا لك رابط) عشان تقدر تستعيد حسابك لو نسيت كلمة المرور.</span><button class="btn-save" data-act="acct">حسابي</button></div>';
+  if (cloudUser?.email && !cloudUser.emailVerified) h += '<div class="banner noprint" style="background:#FFF3CD;border-color:#FFEEBA;color:#856404"><span>✉️ فعّل بريدك الإلكتروني (بعتنا لك رابط) عشان تقدر تستعيد حسابك لو نسيت كلمة المرور.</span><button class="btn-save" data-act="acct">حسابي</button></div>';
   const days = (Date.now() - (S().lastBackup || 0)) / 86400000;
   if (state.txns.length && days > 7)
     h += '<div class="banner noprint"><span>⚠️ آخر نسخة احتياطية ' + (S().lastBackup ? 'من ' + Math.floor(days) + ' يوم' : 'لسه ما اتعملتش') + ' — خد نسخة دلوقتي.</span><button class="btn-save" data-act="backup">نسخة احتياطية</button></div>';
@@ -2725,21 +2806,27 @@ function navIcon(name) {
     wallets: '<rect x="3" y="6" width="18" height="15" rx="2"/><path d="M3 9h18M16 14h2"/><path d="M7 6V4a1 1 0 0 1 1-1h10"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8z"/>',
     support: '<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2zM20 13h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z"/><path d="M16 20c-.8 1-2 1.5-4 1.5"/>',
+    branch: '<rect x="3" y="14" width="5" height="6" rx="1"/><rect x="16" y="14" width="5" height="6" rx="1"/><rect x="8" y="3" width="8" height="5" rx="1"/><path d="M12 8v3m-6 3v-3h12v3"/>',
+    cloud: '<path d="M7 18h11a4 4 0 0 0 .3-8A6 6 0 0 0 7 9a4.5 4.5 0 0 0 0 9Z"/><path d="m10 14 2 2 3-3"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
+    moon: '<path d="M20 15.5A8.8 8.8 0 0 1 8.5 4 8.7 8.7 0 1 0 20 15.5Z"/>',
+    assistant: '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="m12 7 1 2.4 2.5 1.1-2.5 1.1L12 14l-1-2.4-2.5-1.1L11 9.4z"/>',
+    send: '<path d="M3 11.5 21 3l-5 18-4-8-9-1.5Z"/><path d="M12 13 21 3"/>',
     more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
   };
   return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (paths[name] || paths.more) + '</svg>';
 }
 
 function tabsHtml() {
-  const main = [['home', 'الرئيسية'], ['ops', 'العمليات'], ['cust', 'العملاء'], ['rep', 'التقارير']];
+  const canReceive = getCurrentUser().role !== 'cashier';
+  const main = [['home', 'الرئيسية'], ['ops', 'العمليات'], ['cust', 'العملاء']];
+  if (canReceive) main.push(['connect', 'الاستقبال التلقائي']);
+  main.push(['rep', 'التقارير']);
   const more = [
     ['stats', 'الإحصائيات', 'تابع نشاط المحل'],
     ['wallets', 'إدارة الخطوط', 'الأرصدة والحدود لكل خط']
   ];
-  if (getCurrentUser().role !== 'cashier') {
-    more.push(['connect', 'الاستقبال التلقائي', 'ربط حساب الاستقبال وصندوق الوارد'],
-      ['set', 'الإعدادات', 'إدارة الدفتر والنسخ الاحتياطي']);
-  }
+  if (canReceive) more.push(['set', 'الإعدادات', 'إدارة الدفتر والنسخ الاحتياطي']);
   more.push(['support', 'تواصل ودعم', 'مساعدة في استخدام البرنامج']);
   const button = ([id, label, description], className) => {
     const active = state.tab === id || (id === 'connect' && state.tab === 'bell');
@@ -2749,8 +2836,8 @@ function tabsHtml() {
       (description ? '<small>' + description + '</small>' : '') + '</span></button>';
   };
   return '<nav class="wallet-nav noprint" aria-label="أقسام التطبيق">' +
-    '<div class="wallet-primary">' + main.map(tab => button(tab, 'wallet-tab')).join('') +
-    '<button type="button" class="wallet-tab wallet-more' + (state.mobileMenuOpen || more.some(t => t[0] === state.tab) || state.tab === 'bell' ? ' on' : '') +
+    '<div class="wallet-primary' + (canReceive ? ' with-reception' : '') + '">' + main.map(tab => button(tab, 'wallet-tab')).join('') +
+    '<button type="button" class="wallet-tab wallet-more' + (state.mobileMenuOpen || more.some(t => t[0] === state.tab) ? ' on' : '') +
     '" data-act="mobileMore" aria-controls="wallet-more-items" aria-expanded="' + state.mobileMenuOpen +
     '"><span class="tab-icon">' + navIcon('more') + '</span><span>المزيد</span></button></div>' +
     '<div class="wallet-extra' + (state.mobileMenuOpen ? ' is-open' : '') + '" id="wallet-more-items">' +
@@ -2780,7 +2867,7 @@ async function postConnectItem(item, overrides) {
     state.err = '';
     state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
   }
-  if (ConnectLedger.alreadyPosted(state.txns, item.id)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
+  if (ConnectLedger.alreadyPosted(state.txns, item)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
   return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
 
@@ -2812,11 +2899,11 @@ function viewOperationTools() {
     '<div class="form-actions"><button class="btn-save" data-act="saveMain">حفظ العملية</button></div></div>';
 
   const ledgerForm = state.panel !== 'ledger' ? '' :
-    '<div class="form-panel"><h3>قيد دائن / مدين</h3>' +
-    '<div class="field"><label>الحركة (دائن = انت سلّفت حد · مدين = حد سلّفك)</label><div class="seg">' +
-    '<button type="button" class="' + (state.draftLedger.flow === 'دائن' ? 'on credit' : '') + '" data-act="lflow" data-v="دائن">دائن</button>' +
-    '<button type="button" class="' + (state.draftLedger.flow === 'مدين' ? 'on debit' : '') + '" data-act="lflow" data-v="مدين">مدين</button></div></div>' +
-    '<div class="field"><label>الخانة المتأثرة بالمبلغ الأصلي</label><div class="seg">' +
+    '<div class="form-panel"><h3>تسجيل دين</h3>' +
+    '<div class="field"><label>الفلوس لمين؟</label><div class="seg">' +
+    '<button type="button" class="' + (state.draftLedger.flow === 'دائن' ? 'on credit' : '') + '" data-act="lflow" data-v="دائن">فلوس ليك</button>' +
+    '<button type="button" class="' + (state.draftLedger.flow === 'مدين' ? 'on debit' : '') + '" data-act="lflow" data-v="مدين">فلوس عليك</button></div></div>' +
+    '<div class="field"><label>الرصيد اللي هيتغيّر</label><div class="seg">' +
     LEDGER_SOURCES.map(s => '<button type="button" class="' + (ledgerSource(state.draftLedger) === s.id ? 'on credit' : '') + '" data-act="lsource" data-v="' + s.id + '">' + s.label + '</button>').join('') + '</div></div>' +
     '<div class="field-row"><div class="field"><label>التاريخ</label><input type="date" data-bind="draftLedger.date" value="' + esc(state.draftLedger.date) + '"></div>' +
     '<div class="field"><label>اسم العميل</label><input type="text" list="custList" data-bind="draftLedger.name" value="' + esc(state.draftLedger.name) + '" placeholder="الاسم"></div></div>' +
@@ -2831,7 +2918,7 @@ function viewOperationTools() {
 
   return '<div class="head-btns noprint">' +
     '<button class="btn-add' + (state.panel === 'main' ? ' active' : '') + '" data-act="panel" data-v="main">' + (state.panel === 'main' ? 'إغلاق' : '+ عملية إيداع / سحب') + '</button>' +
-    '<button class="btn-add alt' + (state.panel === 'ledger' ? ' active' : '') + '" data-act="panel" data-v="ledger">' + (state.panel === 'ledger' ? 'إغلاق' : '+ دائن / مدين') + '</button>' +
+    '<button class="btn-add alt' + (state.panel === 'ledger' ? ' active' : '') + '" data-act="panel" data-v="ledger">' + (state.panel === 'ledger' ? 'إغلاق' : '+ تسجيل دين') + '</button>' +
     '<button class="btn-add alt' + (state.panel === 'sec' ? ' active' : '') + '" data-act="panel" data-v="sec">' + (state.panel === 'sec' ? 'إغلاق' : '🔁 تحويل بين الأقسام') + '</button>' +
     '<button class="btn-add alt' + (state.panel === 'adjust' ? ' active' : '') + '" data-act="panel" data-v="adjust">' + (state.panel === 'adjust' ? 'إغلاق' : '⚖️ تعديل رصيد') + '</button>' +
     '<button class="btn-add alt" data-act="addSection">➕ قسم</button></div>' +
@@ -2863,8 +2950,8 @@ function viewHome() {
       : '<div class="split">' + lblBox('phone', T.phoneBalance) + '</div>'
     ) + sectionBoxes(T) +
     '<div class="stats"><div class="stat"><div class="l">عمولة الشهر</div><div class="v num">' + fmt(T.commissionMonth) + '</div></div>' +
-    '<div class="stat credit"><div class="l">الدائن المتبقي</div><div class="v num">' + fmt(T.credit) + '</div></div>' +
-    '<div class="stat debit"><div class="l">المدين المتبقي</div><div class="v num">' + fmt(T.debit) + '</div></div></div>' +
+    '<div class="stat credit"><div class="l">فلوس ليك</div><div class="v num">' + fmt(T.credit) + '</div></div>' +
+    '<div class="stat debit"><div class="l">فلوس عليك</div><div class="v num">' + fmt(T.debit) + '</div></div></div>' +
     '</div><div class="wallet-home-today"><div class="card"><h4>ملخص النهارده</h4><div class="stats" style="margin:0"><div class="stat"><div class="l">عدد العمليات</div><div class="v num">' + tdMain.length + '</div></div>' +
     '<div class="stat"><div class="l">حجم التعامل</div><div class="v num">' + fmt(tdVol) + '</div></div>' +
     '<div class="stat credit"><div class="l">عمولة النهارده</div><div class="v num">' + fmt(tdCom) + '</div></div></div></div>' +
@@ -2876,6 +2963,17 @@ function viewHome() {
 
 function viewWallets() {
   const ws = getWallets();
+  const options = walletFilterOptions(ws);
+  const filter = options.some(([id]) => id === state.walletFilter) ? state.walletFilter : '';
+  const visible = filteredWalletLines(ws, filter);
+  const totalAdded = walletAddedCount(ws);
+  const shownAdded = walletAddedCount(visible);
+  const filterBar = '<div class="wallet-list-tools noprint"><div class="wallet-list-count" role="status">' +
+    '<strong>الخطوط المضافة: <span class="num">' + totalAdded + '</span></strong>' +
+    (filter ? '<small>المعروض: <span class="num">' + shownAdded + '</span> من <span class="num">' + totalAdded + '</span></small>' : '') +
+    '</div><div class="field"><label for="walletProviderFilter">تصفية حسب الشركة أو البنك</label>' +
+    '<select id="walletProviderFilter" data-bind="walletFilter" data-render>' + options.map(([id,label]) =>
+      '<option value="' + esc(id) + '"' + (id === filter ? ' selected' : '') + '>' + esc(label) + '</option>').join('') + '</select></div></div>';
   let totalBal = 0, totWithToday = 0, totDepToday = 0, totWithMonth = 0, totDepMonth = 0;
   ws.forEach(w => {
     const st = getWalletStats(w.id);
@@ -2886,40 +2984,40 @@ function viewWallets() {
     totDepMonth += st.depositedMonth;
   });
 
-  const tableCard = '<div class="card wallets-management-card"><h3>📱 جدول أرقام المحافظ والتحكم بالخطوط</h3>' +
-    '<p class="hint">إدارة كاملة لخطوط المحافظ (فودافون، أورنج، إي آند، إنستاباي، وي): تحديد الحد اليومي والشهري لكل خط والتفعيل والتعديل والحذف مع المنع التلقائي عند التجاوز.</p>' +
-    '<table class="tbl wallets-table" style="margin-top:10px"><thead><tr><th>الرقم</th><th>الاسم</th><th>الرصيد الفعلي</th><th>الحد اليومي</th><th>الحد الشهري</th><th>التحكم</th></tr></thead><tbody>' +
-    ws.map(function(w) {
+  const tableCard = '<div class="card wallets-management-card"><h3>📱 خطوط المحافظ والبنوك</h3>' +
+    '<p class="hint">اختار الخط الافتراضي أو عدّل بيانات أي خط.</p>' +
+    (visible.length ? '<table class="tbl wallets-table" style="margin-top:10px"><thead><tr><th>الرقم</th><th>الاسم</th><th>الرصيد حسب الدفتر</th><th>الحد اليومي</th><th>الحد الشهري</th><th>التحكم</th></tr></thead><tbody>' +
+    visible.map(function(w) {
       var st = getWalletStats(w.id);
       var isAct = w.id === getActiveWalletId();
-      return '<tr><td data-label="رقم المحفظة"><b>' + esc(w.phone) + '</b>' + (isAct ? ' <span class="badge-plan pro" style="font-size:10px">النشط ✓</span>' : '') + '</td>' +
-        '<td data-label="اسم الخط">' + esc(w.label) + '</td>' +
-        '<td class="num" data-label="الرصيد الفعلي">' + fmt(st.balance) + ' ' + CUR + '</td>' +
+      return '<tr><td data-label="رقم المحفظة"><b>' + esc(w.phone) + '</b>' + (isAct ? ' <span class="badge-plan pro" style="font-size:10px">الافتراضي ✓</span>' : '') + '</td>' +
+        '<td data-label="اسم الخط"><span class="wallet-row-brand">' + walletBrandBadge(w, true) + '<span>' + esc(w.label) + '</span></span></td>' +
+        '<td class="num" data-label="الرصيد حسب الدفتر">' + fmt(st.balance) + ' ' + CUR + '</td>' +
         '<td class="num" data-label="الحد اليومي">' + (w.dailyLimit > 0 ? fmt(w.dailyLimit) + ' (باقي ' + fmt(st.remDaily) + ')' : 'بدون حد') + '</td>' +
         '<td class="num" data-label="الحد الشهري">' + (w.monthlyLimit > 0 ? fmt(w.monthlyLimit) + ' (باقي ' + fmt(st.remMonthly) + ')' : 'بدون حد') + '</td>' +
         '<td class="wallet-actions" data-label="التحكم"><div class="wallet-action-buttons">' +
-        (!isAct ? '<button type="button" class="mini ok" data-act="setActiveWallet" data-id="' + esc(w.id) + '">تفعيل</button>' : '') +
+        (!isAct ? '<button type="button" class="mini ok" data-act="setActiveWallet" data-id="' + esc(w.id) + '">استخدمه للعمليات</button>' : '') +
         '<button type="button" class="mini" data-act="editWalletModal" data-id="' + esc(w.id) + '">تعديل</button>' +
         '<button type="button" class="mini del" data-act="delWallet" data-id="' + esc(w.id) + '">حذف</button>' +
         '</div></td></tr>';
     }).join('') +
-    '</tbody></table></div>';
+    '</tbody></table>' : '<p class="empty">مفيش خطوط مطابقة للتصفية.</p>') + '</div>';
 
   return '<div class="card" style="margin-bottom:14px;background:linear-gradient(135deg,#F6F1E4,#EDE7D8);border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">' +
     '<div><h3 style="margin:0;font-size:18px;color:var(--ink)">🔒 إدارة الخطوط وحدود السحب والإيداع</h3>' +
-    '<p class="hint" style="margin:3px 0 0">متابعة دقيقة لكل خط: سحب وإيداع اليوم والشهر، والحدود والمتبقي مع التنبيه التلقائي والمنع عند التجاوز.</p></div>' +
+    '<p class="hint" style="margin:3px 0 0">شوف رصيد كل خط في الدفتر والمتبقي من حدوده.</p></div>' +
     '<button type="button" class="btn-save green noprint" data-act="addWalletModal" style="width:auto;padding:9px 16px">➕ إضافة رقم محفظة</button>' +
-    '</div></div>' +
+    '</div>' + filterBar + '</div>' +
     '<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:12px 0 16px">' +
-    '<div class="stat"><div class="l">إجمالي أرصدة الخطوط</div><div class="v num" style="color:var(--credit)">' + fmt(totalBal) + ' <span style="font-size:11px">' + CUR + '</span></div></div>' +
+    '<div class="stat"><div class="l">إجمالي الأرصدة (كل الخطوط)</div><div class="v num" style="color:var(--credit)">' + fmt(totalBal) + ' <span style="font-size:11px">' + CUR + '</span></div></div>' +
     '<div class="stat debit"><div class="l">سحب اليوم (وارد)</div><div class="v num">' + fmt(totWithToday) + ' <span style="font-size:11px">' + CUR + '</span></div></div>' +
     '<div class="stat credit"><div class="l">إيداع اليوم (صادر)</div><div class="v num">' + fmt(totDepToday) + ' <span style="font-size:11px">' + CUR + '</span></div></div>' +
     '<div class="stat debit"><div class="l">سحب الشهر (وارد)</div><div class="v num">' + fmt(totWithMonth) + ' <span style="font-size:11px">' + CUR + '</span></div></div>' +
     '<div class="stat credit"><div class="l">إيداع الشهر (صادر)</div><div class="v num">' + fmt(totDepMonth) + ' <span style="font-size:11px">' + CUR + '</span></div></div>' +
     '</div>' +
     tableCard +
-    walletsOverviewHtml();
+    (visible.length ? walletsOverviewHtml(visible) : '');
 }
 
 function viewOps() {
@@ -2945,7 +3043,7 @@ function whatsappLink(c) {
 }
 function viewCust() {
   const list = customers();
-  if (!list.length) return '<div class="empty"><b>مفيش ديون مفتوحة</b>القيود الدائنة والمدينة المتبقية هتظهر هنا مجمّعة بالعميل</div>';
+  if (!list.length) return '<div class="empty"><b>مفيش ديون مفتوحة</b>الفلوس اللي ليك أو عليك هتظهر هنا باسم كل عميل.</div>';
   const owedToMe = list.reduce((s, c) => s + c.lent, 0);
   const iOwe = list.reduce((s, c) => s + c.borrowed, 0);
   const query = state.customerSearch.trim().toLocaleLowerCase('ar');
@@ -2953,8 +3051,8 @@ function viewCust() {
   const matches = list.filter(c => c.name.toLocaleLowerCase('ar').includes(query) ||
     (phone && ConnectLedger.digits(c.phone).includes(phone)));
   return '<section class="wallet-customers" aria-labelledby="wallet-customers-title"><h2 id="wallet-customers-title">العملاء والمديونيات</h2>' +
-    '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat credit"><div class="l">ليك عند الناس</div><div class="v num">' + fmt(owedToMe) + '</div></div>' +
-    '<div class="stat debit"><div class="l">عليك للناس</div><div class="v num">' + fmt(iOwe) + '</div></div></div>' +
+    '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat credit"><div class="l">فلوس ليك عند العملاء</div><div class="v num">' + fmt(owedToMe) + '</div></div>' +
+    '<div class="stat debit"><div class="l">فلوس عليك للعملاء</div><div class="v num">' + fmt(iOwe) + '</div></div></div>' +
     '<div class="field customer-search"><label for="customerSearch">بحث بالاسم أو رقم الهاتف</label>' +
     '<input type="search" id="customerSearch" data-bind="customerSearch" data-live value="' + esc(state.customerSearch) + '"></div>' +
     '<h3 class="sec-title" role="status">حسابات العملاء (' + matches.length + ')</h3>' +
@@ -2982,6 +3080,16 @@ function chartSvg(mk, list) {
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto" role="img" aria-label="العمولة اليومية">' + bars + '</svg>';
 }
 
+const reconcileDrafts = new Map();
+let reconcileScope = '';
+function updateReconcileScope() {
+  const operator = !state.loading && !state.locked && state.tab === 'rep' ? getCurrentUser() : null;
+  const uid = cloudUser?.uid;
+  const next = operator && operator.role !== 'cashier' && uid && fbAuth?.currentUser?.uid === uid
+    ? JSON.stringify([PROFILE,uid,operator.id,operator.role,todayStr()]) : '';
+  if (next !== reconcileScope) reconcileDrafts.clear();
+  reconcileScope = next;
+}
 function viewReports() {
   const mk = state.repMonth || currentMonthKey();
   const list = active().filter(t => monthKeyOf(t.date) === mk);
@@ -3005,7 +3113,7 @@ function viewReports() {
     '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><div class="l">عمليات السحب</div><div class="v"><span class="num">' + w.length + '</span> · <span class="num">' + fmt(sum(w)) + '</span></div></div>' +
     '<div class="stat"><div class="l">عمليات الإيداع</div><div class="v"><span class="num">' + dp.length + '</span> · <span class="num">' + fmt(sum(dp)) + '</span></div></div>' +
     '<div class="stat credit"><div class="l">إجمالي العمولة</div><div class="v num">' + fmt(com) + '</div></div>' +
-    '<div class="stat"><div class="l">قيود دائن / مدين</div><div class="v num">' + list.filter(t => t.type === 'دائن' || t.type === 'مدين').length + '</div></div></div>' +
+    '<div class="stat"><div class="l">الديون المسجّلة</div><div class="v num">' + list.filter(t => t.type === 'دائن' || t.type === 'مدين').length + '</div></div></div>' +
     '<div class="card"><h4>العمولة اليومية</h4>' + chartSvg(mk, list) + '</div>' +
     '<div class="card"><h4>أداء الموظفين</h4>' + (perRows.length ?
       '<table class="tbl"><tr><th>الموظف</th><th>العمليات</th><th>الحجم</th><th>العمولة</th></tr>' +
@@ -3014,15 +3122,16 @@ function viewReports() {
     '<div class="form-actions noprint" style="margin-bottom:18px"><button class="btn-save dark" data-act="printRep">🖨️ طباعة / PDF</button>' +
     '<button class="btn-save" data-act="exportMonth" data-month="' + mk + '">⬇️ ملف الشهر</button></div>' +
 
-    '<div class="card noprint"><h3>إقفال اليوم (جرد الدرج)</h3>' +
-    '<p class="hint">المتوقع حسب الدفتر: كاش الدرج (شامل العمولة) <b class="num">' + fmt(expCash) + '</b> · التلفون <b class="num">' + fmt(expPhone) + '</b>. اعدّ الكاش الفعلي واكتبه عشان تكتشف أي فرق.</p>' +
+    '<div class="card noprint"><h3>إقفال اليوم: الكاش والمحافظ</h3>' +
+    '<p class="hint">المتوقع حسب الدفتر: كاش الدرج (شامل العمولة) <b class="num">' + fmt(expCash) + '</b> · رصيد المحافظ <b class="num">' + fmt(expPhone) + '</b>. قارن الأرقام دي بالكاش والرصيد اللي عندك دلوقتي.</p>' +
     '<div class="field-row"><div class="field"><label>الكاش الفعلي في الدرج</label><input type="number" inputmode="decimal" step="0.01" data-bind="draftClose.drawer" value="' + esc(state.draftClose.drawer) + '"></div>' +
-    '<div class="field"><label>رصيد التلفون الفعلي</label><input type="number" inputmode="decimal" step="0.01" data-bind="draftClose.phone" value="' + esc(state.draftClose.phone) + '"></div></div>' +
+    '<div class="field"><label>رصيد المحافظ من تطبيقاتها</label><input type="number" inputmode="decimal" step="0.01" data-bind="draftClose.phone" value="' + esc(state.draftClose.phone) + '"></div></div>' +
     '<div class="preview" id="closePreview"></div>' +
     '<div class="field"><label>ملاحظات (اختياري)</label><input type="text" data-bind="draftClose.notes" value="' + esc(state.draftClose.notes) + '"></div>' +
     '<div class="form-actions"><button class="btn-save green" data-act="saveClosing">حفظ الإقفال</button></div>' +
-    (state.closings.length ? '<hr class="rule"><h4>آخر الإقفالات</h4><table class="tbl"><tr><th>التاريخ</th><th>فرق الكاش</th><th>فرق التلفون</th></tr>' +
-      state.closings.slice(-8).reverse().map(c => '<tr><td>' + fmtDate(c.date) + '</td><td class="num" style="color:' + (Math.abs(c.diffCash) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffCash) + '</td><td class="num" style="color:' + (Math.abs(c.diffPhone) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffPhone) + '</td></tr>').join('') + '</table>' : '') + '</div>';
+    (state.closings.length ? '<hr class="rule"><h4>آخر الإقفالات</h4><table class="tbl"><tr><th>التاريخ</th><th>فرق الكاش</th><th>فرق رصيد المحافظ</th></tr>' +
+      state.closings.slice(-8).reverse().map(c => '<tr><td>' + fmtDate(c.date) + '</td><td class="num" style="color:' + (Math.abs(c.diffCash) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffCash) + '</td><td class="num" style="color:' + (Math.abs(c.diffPhone) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffPhone) + '</td></tr>').join('') + '</table>' : '') + '</div>' +
+    (reconcileScope && window.WalletReconcile ? WalletReconcile.render({wallets:getWallets(), getWalletStats, fmt, esc, values:reconcileDrafts}) : '');
 }
 
 function viewStats() {
@@ -3149,16 +3258,17 @@ function viewSettings() {
     '<div class="field"><label>أسماء الموظفين (افصل بينهم بفاصلة)</label><input type="text" data-bind="draftSet.people" value="' + esc(d.people) + '"></div>' +
     '<div class="field"><label>تسمية الإيداع والسحب</label><select data-bind="draftSet.transactionLabelStyle"><option value="merchant"' + (d.transactionLabelStyle === 'merchant' ? ' selected' : '') + '>واضحة للتاجر: سحب كاش / إيداع كاش</option><option value="classic"' + (d.transactionLabelStyle === 'classic' ? ' selected' : '') + '>التسميات المعتادة: سحب / إيداع (تحويل)</option><option value="custom"' + (d.transactionLabelStyle === 'custom' ? ' selected' : '') + '>تسميات أكتبها بنفسي</option></select><div class="field-row"><div class="field"><label>اسم عملية السحب</label><input type="text" data-bind="draftSet.withdrawDisplayName" value="' + esc(d.withdrawDisplayName) + '" placeholder="مثال: صرف نقدي"></div><div class="field"><label>اسم عملية الإيداع</label><input type="text" data-bind="draftSet.depositDisplayName" value="' + esc(d.depositDisplayName) + '" placeholder="مثال: شحن محفظة"></div></div><div class="hint">الأسماء المخصصة تظهر عند اختيار «تسميات أكتبها بنفسي». تتطبق في الرئيسية والمراجعة وسجل العمليات.</div></div>' +
     '<h4 style="margin-top:14px">العمولات والتنبيهات</h4>' +
-    '<div class="field-row"><div class="field"><label>عمولة السحب %</label><input type="number" step="0.01" min="0" data-bind="draftSet.withdrawRate" value="' + esc(d.withdrawRate) + '"></div>' +
-    '<div class="field"><label>عمولة الإيداع %</label><input type="number" step="0.01" min="0" data-bind="draftSet.depositRate" value="' + esc(d.depositRate) + '"></div></div>' + sectionsSettingsCard() +
-    '<div class="field-row"><div class="field"><label>الحد الأدنى للعمولة</label><input type="number" step="0.01" min="0" data-bind="draftSet.minCommission" value="' + esc(d.minCommission) + '"></div>' +
-    '<div class="field"><label>تنبيه لما الكاش يقل عن (0 = إيقاف)</label><input type="number" step="1" min="0" data-bind="draftSet.lowCash" value="' + esc(d.lowCash) + '"></div></div>' +
+    '<p class="hint">بتبدأ من صفر في الدفتر الجديد. اكتب نسب العمولات والحد الأدنى وتنبيه نقص الكاش حسب شغلك، أو سيبها صفر لو مش محتاجها.</p>' +
+    '<div class="field-row"><div class="field"><label for="settings-withdrawRate">عمولة السحب %</label><input id="settings-withdrawRate" type="number" step="0.01" min="0" data-bind="draftSet.withdrawRate" value="' + esc(d.withdrawRate) + '"></div>' +
+    '<div class="field"><label for="settings-depositRate">عمولة الإيداع %</label><input id="settings-depositRate" type="number" step="0.01" min="0" data-bind="draftSet.depositRate" value="' + esc(d.depositRate) + '"></div></div>' + sectionsSettingsCard() +
+    '<div class="field-row"><div class="field"><label for="settings-minCommission">الحد الأدنى للعمولة</label><input id="settings-minCommission" type="number" step="0.01" min="0" data-bind="draftSet.minCommission" value="' + esc(d.minCommission) + '"></div>' +
+    '<div class="field"><label for="settings-lowCash">تنبيه لما الكاش يقل عن (0 = إيقاف)</label><input id="settings-lowCash" type="number" step="1" min="0" data-bind="draftSet.lowCash" value="' + esc(d.lowCash) + '"></div></div>' +
 
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.showCapitalToCashier"' + (d.showCapitalToCashier ? ' checked' : '') + '> إظهار إجمالي رأس المال والأرصدة في الصفحة الرئيسية للكاشير (للمراجعة وتقفيل الحسابات)</label></div>' +
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.lockOnOpen"' + (d.lockOnOpen ? ' checked' : '') + '> اطلب كلمة السر عند فتح البرنامج</label></div>' +
     '<div class="form-actions"><button class="btn-save" data-act="saveSettings">حفظ الإعدادات</button></div>';
 
-  const balances = '<p class="hint">نقطة البداية قبل أي عمليات. أي تغيير بيتسجل في سجل التدقيق.</p>' +
+  const balances = '<p class="hint">نقطة البداية قبل أي عمليات. أي تغيير بيتسجل في سجل التغييرات.</p>' +
     '<div class="field-row"><div class="field"><label>رصيد الدرج</label><input type="number" step="0.01" data-bind="draftOpening.drawer" value="' + esc(state.draftOpening.drawer) + '"></div>' +
     '<div class="field"><label>رصيد التلفون</label><input type="number" step="0.01" data-bind="draftOpening.phone" value="' + esc(state.draftOpening.phone) + '"></div></div>' +
     '<div class="form-actions"><button class="btn-save" data-act="saveOpening">حفظ الرصيد الافتتاحي</button></div>' +
@@ -3194,7 +3304,7 @@ function viewSettings() {
     settingsGroup('balances', 'الأرصدة', 'الرصيد الافتتاحي وتسجيل تعديل الرصيد', balances) +
     settingsGroup('security', 'كلمات السر والأمان', 'كلمة سر موحدة أو كلمات سر لكل إجراء', securitySettingsHtml()) +
     settingsGroup('backup', 'النسخ الاحتياطي والتصدير', 'حفظ نسخة، استرجاعها أو تنزيل ملفات الشهور', backup) +
-    settingsGroup('audit', 'سجل التدقيق', 'آخر 40 إجراء حساس', auditHistory) +
+    settingsGroup('audit', 'سجل التغييرات', 'آخر ٤٠ تغيير مهم', auditHistory) +
 
     '<div style="text-align:center;margin-top:24px">' +
     '<div style="font-size:11px;color:var(--ink-soft);margin-top:10px">محفظتي برو (mohafzaty-pro) · الإصدار ' + APP_VERSION + '</div></div></section>';
@@ -3205,6 +3315,7 @@ function viewContact() {
   return '<div class="card support-card" aria-labelledby="supportContactTitle">' +
     '<h3 id="supportContactTitle">تواصل معنا والدعم الفني</h3>' +
     '<p class="hint">يسعدنا مساعدتك والإجابة عن استفساراتك. اختر وسيلة التواصل المناسبة.</p>' +
+    (getCurrentUser().role !== 'cashier' ? '<button type="button" class="btn-save green" data-act="walletTour">إعادة الجولة التعريفية</button>' : '') +
     '<div style="display:grid;gap:10px;margin-top:14px">' +
     '<a href="https://wa.me/201555560865" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:12px;min-height:58px;padding:12px 14px;border-radius:14px;background:var(--credit);color:#fff;text-decoration:none;font-weight:700"><span>◉</span><span>واتساب الدعم</span><span style="margin-inline-start:auto;direction:ltr">01555560865</span></a>' +
     '<a href="https://t.me/mohafzatypro_bot" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:12px;min-height:58px;padding:12px 14px;border-radius:14px;border:1px solid var(--border);background:var(--paper-raised);color:var(--ink);text-decoration:none;font-weight:700"><span>✈</span><span>دعم تليجرام</span><span style="margin-inline-start:auto;direction:ltr">@mohafzatypro_bot</span></a>' +
@@ -3266,13 +3377,29 @@ function lockHtml() {
    Render + events
 ========================================================= */
 
+function legacyTenantChoices(tenants) {
+  const known = new Set(tenants.map(t => t.id));
+  try {
+    const old = JSON.parse(lsGet('wl:profiles') || '[]');
+    return (Array.isArray(old) ? old : []).filter(item => {
+      if (!item || !/^p[a-z0-9]+$/.test(item.id) || typeof item.name !== 'string' || known.has(item.id)) return false;
+      known.add(item.id);
+      return true;
+    });
+  } catch (e) { return []; }
+}
 function showTenantModal() {
   const tenants = getTenants();
+  const legacy = legacyTenantChoices(tenants);
+  const row = t => '<button type="button" class="mdl-row' + (t.id === PROFILE ? ' on' : '') +
+    '" data-t="' + esc(t.id) + '">' + esc(t.name) + (t.id === PROFILE ? ' (الدفتر الحالي ✓)' : '') + '</button>';
   const ov = document.createElement('div');
   ov.dir = 'rtl'; ov.className = 'mdl-ov noprint';
-  ov.innerHTML = '<div class="mdl"><h3>🏢 إدارة الفروع والمؤسسات (Multi-Tenancy)</h3>' +
-    '<div class="hint">كل فرع أو شركة لها قاعدة بيانات ودفتر مستقل تماماً ومعزول ومشفّر.</div>' +
-    tenants.map(t => '<button class="mdl-row' + (t.id === PROFILE ? ' on' : '') + '" data-t="' + t.id + '">' + esc(t.name) + (t.id === PROFILE ? ' (الفرع الحالي ✓)' : '') + '</button>').join('') +
+  ov.innerHTML = '<div class="mdl wallet-branches-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-branches-title">' +
+    '<h3 id="wallet-branches-title">إدارة الفروع والمؤسسات</h3>' +
+    '<div class="hint">اختار الفرع أو المؤسسة اللي عايز تفتح دفترها.</div>' +
+    tenants.map(row).join('') +
+    (legacy.length ? '<h4>دفاتر سابقة على الجهاز</h4>' + legacy.map(row).join('') : '') +
     '<hr class="rule"><label>إضافة فرع أو حساب منشأة جديد</label>' +
     '<input id="newTenantName" placeholder="اسم الفرع الجديد (مثال: فرع المعادي)">' +
     '<div class="mdl-b"><button class="mdl-ok" id="btnNewTenant">➕ إضافة الفرع</button><button class="mdl-x">إغلاق</button></div></div>';
@@ -3357,10 +3484,11 @@ function printShiftReport() {
 
 // ===== Connect bell: pending Connect items shown inside the wallet (phase 2) =====
 // A source is {subscribe(cb)->unsub, decide(item, 'Reviewed'|'Rejected', note)->Promise}. Phase 3 supplies the real one.
-state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, primed: false, seen: {}, priv: {} };
+state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, priv: {}, noticeItems: [], noticeScope: '' };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  state.connect.source = source; state.connect.items = []; state.connect.feed = 'loading'; state.connect.primed = false; state.connect.seen = {}; state.connect.priv = {};
+  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [], drafts:{},
+    noticeScope: makeConnectNoticeScope(cloudUser?.uid, PROFILE, source.noticeOrg)});
   state.connect.unsub = source.subscribe(function (items, meta) {
     if (state.connect.source !== source) return;
     state.connect.feed = meta && meta.fromCache ? 'offline' : 'ready';
@@ -3368,16 +3496,19 @@ function connectAttach(source) {
   }, function (error) {
     if (state.connect.source !== source) return;
     state.connect.feed = error && error.code === 'permission-denied' ? 'denied' : 'unavailable';
-    state.connect.items = []; state.connect.priv = {};
+    state.connect.items = []; state.connect.priv = {}; state.connect.noticeItems = [];
+    captureStatusCheck = null;
     render();
   });
   render();
 }
 function connectDetach() {
+  captureStatusCheck = null;
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
   clearTimeout(devicePairing.timer);
   Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
-  state.connect.source = null; state.connect.items = []; state.connect.unsub = null; state.connect.priv = {}; render();
+  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], drafts:{}, noticeScope:''});
+  render();
 }
 function connectBellCount() {
   const c = ConnectLedger.classify(state.connect.items, getWallets(), state.txns);
@@ -3387,54 +3518,267 @@ function connectBellCount() {
 function connectUpdateBadge() {
   const b = $('bellBadge'); if (!b) return;
   const n = connectBellCount().count;
-  b.textContent = n > 99 ? '99+' : String(n); b.style.display = n ? 'inline-block' : 'none';
+  b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n;
 }
-// On-screen notice for items that show up while the app is open. The first server snapshot after linking only
-// records what is already there; a cache-only snapshot never counts, so old items never announce themselves.
-function connectNewItems(items, meta) {
-  const c = state.connect;
-  if (meta && meta.fromCache) return [];
-  const fresh = c.primed ? items.filter(i => i && i.id && !c.seen[i.id]) : [];
-  items.forEach(i => { if (i && i.id) c.seen[i.id] = 1; });
-  c.primed = true;
-  return fresh;
+// Acknowledgement is per authorized account, ledger, shop and browser. The inbox stays the source of truth.
+const connectNoticeSeen = new Map();
+function makeConnectNoticeScope(uid, profile, org) {
+  return uid && profile && org
+    ? 'wl:connect-notices:v1:' + [uid, profile, org].map(encodeURIComponent).join(':') : '';
 }
-function connectNoticeText(it) {
-  const s = it.summary || {}, w = ConnectLedger.matchWallet(s.walletLast4, getWallets());
-  const wal = w.walletId ? (getWallets().find(x => x.id === w.walletId) || {}).label : (s.walletLast4 ? 'خط ينتهي بـ ' + s.walletLast4 : '');
-  if (!(s.amountMinor > 0)) return 'رسالة جديدة محتاجة مراجعة';
-  const kind = s.direction === 'in' ? 'استلام' : s.direction === 'out' ? 'تحويل' : 'عملية';
-  return kind + ' ' + fmt(s.amountMinor / 100) + ' ' + CUR + (wal ? ' · ' + wal : '');
-}
-// Counterparty name and number come from the item's private block, read with the signed-in reviewer account.
-// They live in memory for display only: never written to the ledger, storage or the console.
-async function connectLoadPrivate(items) {
-  const c = state.connect, src = c.source; if (!src || !src.getPrivate) return false;
-  let any = false;
+function unreadConnectNotices(items, seen, alreadyPosted, now = Date.now()) {
+  const directions = {receive:'in', deposit:'in', send:'out', withdraw:'out'};
+  const distinct = new Map();
   for (const it of items) {
-    if (!it || !it.hasPrivate || it.id in c.priv) continue;
-    c.priv[it.id] = null;
-    try { const p = await src.getPrivate(it); if (p && (p.counterpartyName || p.counterpartyPhone)) { c.priv[it.id] = { name: String(p.counterpartyName || '').slice(0, 60), phone: String(p.counterpartyPhone || '').slice(0, 20) }; any = true; } } catch (e) {}
+    const s = it?.summary;
+    if (!it?.id || seen.has(it.id) || it.status !== 'Pending Review' || it.duplicateOf ||
+        !Number.isFinite(it.expiresAt) || it.expiresAt <= now || !s || !Object.prototype.hasOwnProperty.call(directions, s.kind) || directions[s.kind] !== s.direction ||
+        !Number.isSafeInteger(s.amountMinor) || s.amountMinor <= 0 || alreadyPosted(it)) continue;
+    distinct.set(it.id, it);
   }
-  return any;
+  return [...distinct.values()];
 }
-function connectWho(it) {
-  const p = state.connect.priv[it.id]; if (!p) return '';
-  return [p.name, p.phone].filter(Boolean).join(' · ');
+function readConnectNoticeSeen(scope) {
+  if (!connectNoticeSeen.has(scope)) {
+    let saved;
+    try { saved = JSON.parse(lsGet(scope) || '[]'); } catch (e) { saved = []; }
+    connectNoticeSeen.set(scope, new Set(Array.isArray(saved) ? saved.filter(id => typeof id === 'string').slice(-400) : []));
+  }
+  return connectNoticeSeen.get(scope);
 }
-function showConnectBanner(lines, who) {
-  let b = $('connBanner'); if (b) b.remove();
-  b = document.createElement('div'); b.id = 'connBanner'; b.dir = 'rtl'; b.setAttribute('role', 'status');
-  b.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 40px));box-sizing:border-box;text-align:center;z-index:100000;background:#1E3A2B;color:#fff;border-radius:16px;padding:20px 18px;box-shadow:0 12px 40px rgba(0,0,0,.45);cursor:pointer;line-height:1.7';
-  b.innerHTML = '<div style="font-size:26px;line-height:1">🔔</div><div style="font-weight:700;font-size:17px;margin-top:6px">' + esc(lines[0]) + '</div>' + (who ? '<div dir="auto" style="font-size:15px;margin-top:4px">' + esc(who) + '</div>' : '') + (lines[1] ? '<div style="opacity:.88;font-size:13.5px;margin-top:2px">' + esc(lines[1]) + '</div>' : '') + '<div style="opacity:.6;font-size:11.5px;margin-top:8px">دوس عشان تفتح الجرس</div>';
-  b.onclick = function () { b.remove(); goTab('bell'); };
+function acknowledgeConnectNotices(scope, items) {
+  const seen = readConnectNoticeSeen(scope);
+  for (const it of items) seen.add(it.id);
+  const saved = [...seen].slice(-400);
+  connectNoticeSeen.set(scope, new Set(saved));
+  lsSet(scope, JSON.stringify(saved));
+}
+function connectNoticeTime(value) {
+  if (Number.isFinite(value) && value > 0 && value <= 8640000000000000) return value;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return 0;
+  const stamp = Date.parse(value);
+  return Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
+}
+function connectReceiptFields(item, withBalance = false) {
+  const c = state.connect, summary = item.summary || {};
+  if (!cloudUser || state.loading || state.locked || !c.source || c.feed !== 'ready' ||
+      c.noticeScope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source.noticeOrg) ||
+      getCurrentUser().role === 'cashier' || !(item.expiresAt > Date.now())) return [];
+  const direction = summary.direction;
+  const inwards = direction === 'in', outwards = direction === 'out';
+  const walletLabel = inwards ? 'رقم محفظتك المستقبِلة' : outwards ? 'رقم محفظتك المُرسِلة' : 'رقم محفظتك';
+  const partyLabel = inwards ? 'رقم المُرسِل' : outwards ? 'رقم المستلِم' : 'رقم الطرف الآخر';
+  const canRead = item.hasPrivate && !item.privateErasedAt;
+  const receipt = canRead ? c.priv?.[item.id] : null;
+  const fullPhone = value => {
+    const normalized = String(value || '').trim();
+    return /^[+＋]?[0-9٠-٩۰-۹][0-9٠-٩۰-۹ ()-]{6,19}$/.test(normalized) &&
+      normalized.replace(/[^0-9٠-٩۰-۹]/g, '').length >= 8 ? normalized : '';
+  };
+  let walletPhone = fullPhone(receipt?.walletPhone);
+  if (!walletPhone && !item.privateErasedAt && typeof getWallets === 'function') {
+    const wallets = getWallets();
+    const matched = typeof ConnectLedger.matchWallet === 'function' && ConnectLedger.matchWallet(summary.walletLast4, wallets);
+    walletPhone = matched?.walletId ? fullPhone(wallets.find(w => w.id === matched.walletId)?.phone) : '';
+  }
+  const placeholder = canRead && receipt == null ? 'جارِ تحميل التفاصيل…' :
+    item.privateErasedAt ? 'البيانات الخاصة اتمسحت' : 'غير متاح في الإشعار';
+  const fields = [[walletLabel, walletPhone, 'ltr'], [partyLabel, fullPhone(receipt?.phone), 'ltr']];
+  if (inwards) fields.push(['اسم الراسل', receipt?.name, 'auto']);
+  fields.push(['رقم العملية', receipt?.reference, 'auto']);
+  if (withBalance && Number.isSafeInteger(receipt?.balanceAfterMinor)) {
+    fields.push(['رصيد المحفظة بعد العملية', fmt(receipt.balanceAfterMinor / 100) + ' ' + CUR, 'auto']);
+  }
+  return fields.map(([label,value,dir]) => [label, value || '', dir, placeholder]);
+}
+function connectNoticeDetails(items) {
+  const byArrival = it => connectNoticeTime(it.createdAt) || connectNoticeTime(it.summary.receivedAt) ||
+    connectNoticeTime(it.summary.occurredAt);
+  const latest = items.slice().sort((a,b) => byArrival(b) - byArrival(a))[0];
+  const s = latest.summary;
+  const labels = {receive:'استلام', send:'تحويل صادر', deposit:'إيداع', withdraw:'سحب'};
+  const providers = {vodafone_cash:'فودافون كاش', orange_cash:'أورنج كاش', etisalat_cash:'إي آند كاش',
+    we_pay:'WE Pay', instapay:'إنستاباي'};
+  const type = Object.prototype.hasOwnProperty.call(labels, s.kind) ? labels[s.kind] : 'حركة محفظة';
+  const provider = Object.prototype.hasOwnProperty.call(providers, s.provider) ? providers[s.provider] : '';
+  const last4 = typeof s.walletLast4 === 'string' && /^(?:[0-9]{4}|[٠-٩]{4}|[۰-۹]{4})$/.test(s.walletLast4) ? s.walletLast4 : '';
+  const at = connectNoticeTime(s.occurredAt);
+  const fallback = connectNoticeTime(s.receivedAt) || connectNoticeTime(latest.createdAt);
+  const formatter = new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'});
+  const receipt = connectReceiptFields(latest);
+  const rows = [
+    ['نوع العملية',type],
+    ['المزوّد', provider || 'غير محدد'],
+    ...(!receipt[0]?.[1] && last4 ? [['المحفظة', 'آخر ٤ أرقام: ' + last4]] : []),
+    [at ? 'وقت العملية' : 'وقت الوصول', at || fallback ? formatter.format(at || fallback) : 'غير متاح']
+  ];
+  const isEGP = !s.currency || s.currency === 'EGP';
+  const money = new Intl.NumberFormat('ar-EG', {maximumFractionDigits:2}).format(s.amountMinor / 100);
+  const currency = isEGP ? 'جنيه' : /^[A-Z]{3}$/.test(s.currency) ? s.currency : '';
+  return '<section class="wallet-reception-details" aria-label="تفاصيل عملية التحويل">' +
+    (items.length > 1 ? '<p class="wallet-reception-latest">تفاصيل آخر عملية وصلت</p>' : '') +
+    '<div class="wallet-reception-amount"><span>المبلغ</span><strong><bdi>' + esc(money) + '</bdi> <small>' + esc(currency) + '</small></strong></div>' +
+    '<dl>' + rows.map(([key,value]) => '<div><dt>' + key + '</dt><dd>' + esc(value) + '</dd></div>').join('') +
+    receipt.map(([label,value,dir,placeholder]) => '<div><dt>' + esc(label) +
+      '</dt><dd>' + (value ? '<bdi dir="' + dir + '">' + esc(value) + '</bdi>' : esc(placeholder)) + '</dd></div>').join('') +
+    '</dl></section>';
+}
+function quickConnectNoticeCandidate(items, wallets, txns, activeTxns, ledger) {
+  if (items.length !== 1) return null; // Each confirmation must describe exactly one transaction.
+  const it = items[0], summary = it.summary || {};
+  if (it.status !== 'Pending Review' || it.duplicateOf || it.conflict || !Number.isSafeInteger(it.version) || it.version < 1 ||
+      summary.currency !== 'EGP' || summary.confidenceBand !== 'high' || !Number.isFinite(summary.confidence) || summary.confidence < 90 ||
+      !summary.ruleId || summary.ruleId === 'tolerant' || !/^[a-f0-9]{32}$/i.test(summary.refHash || '') ||
+      (summary.scamFlags && (!Array.isArray(summary.scamFlags) || summary.scamFlags.length))) return null;
+  if (ledger.alreadyPosted(txns, it) || ledger.possibleManualMatches(it, wallets, activeTxns).length) return null;
+  const plan = ledger.preview(it, wallets, txns);
+  return plan.action === 'post' && plan.draft.walletId ? {item:it, walletId:plan.draft.walletId} : null;
+}
+function latestNoticeQuickCandidate(id, expected) {
+  const c = state.connect;
+  if (!cloudUser || c.source !== expected.source || c.noticeScope !== expected.scope || c.feed !== 'ready' ||
+      expected.scope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source?.noticeOrg) ||
+      document.hidden || state.loading || state.locked || state.restoring || getCurrentUser().role === 'cashier') return null;
+  const snapshot = c.noticeItems.find(it => it.id === id && it.version === expected.version);
+  const current = c.items.find(it => it.id === id && it.version === expected.version && it.status === 'Pending Review');
+  const unread = snapshot && current
+    ? unreadConnectNotices([current], readConnectNoticeSeen(expected.scope), it => ConnectLedger.alreadyPosted(state.txns,it)) : [];
+  const valid = quickConnectNoticeCandidate(unread, getWallets(), state.txns, active(), ConnectLedger);
+  return valid?.walletId === expected.walletId ? valid : null;
+}
+let noticeConfirmBusy = false;
+async function confirmConnectFromNotice(id, expected, button) {
+  if (noticeConfirmBusy || state.connect.busy || button.disabled) return;
+  const valid = latestNoticeQuickCandidate(id, expected);
+  if (!valid) { toast('حالة العملية اتغيّرت. افتح الوارد عشان تراجعها.'); return; }
+  noticeConfirmBusy = true;
+  button.disabled = true;
+  try {
+    const summary = valid.item.summary;
+    const money = new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2}).format(summary.amountMinor / 100);
+    const direction = summary.direction === 'in' ? 'الاستلام' : 'التحويل الصادر';
+    const agreed = await askConfirm('تأكدت من ' + direction + ' بمبلغ ' + money +
+      ' جنيه في تطبيق البنك أو المحفظة؟ الإشعار لوحده مش دليل. التأكيد هيسجّل العملية دي بس في الدفتر.');
+    if (!agreed) return;
+    if (!latestNoticeQuickCandidate(id, expected) || state.connect.busy) {
+      toast('حالة العملية اتغيّرت. افتح الوارد عشان تراجعها.');
+      return;
+    }
+    await bellConfirm(id, expected);
+  } finally { noticeConfirmBusy = false; button.disabled = false; }
+}
+function renderConnectNotice() {
+  const old = $('connBanner');
+  const c = state.connect, scope = c.noticeScope;
+  if (!scope || !cloudUser || !c.source || scope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source.noticeOrg) ||
+      document.hidden || state.loading || state.locked || $('authOv') || getCurrentUser().role === 'cashier' ||
+      walletTourDialog?.open) {
+    old?.remove();
+    return;
+  }
+  const unread = unreadConnectNotices(c.noticeItems, readConnectNoticeSeen(scope),
+    item => ConnectLedger.alreadyPosted(state.txns, item));
+  if (!unread.length || state.tab === 'bell') {
+    if (unread.length) acknowledgeConnectNotices(scope, unread);
+    old?.remove();
+    return;
+  }
+  const quick = c.feed === 'ready' && typeof c.source.decide === 'function'
+    ? quickConnectNoticeCandidate(unread, getWallets(), state.txns, active(), ConnectLedger) : null;
+  const signature = JSON.stringify([scope, quick?.walletId || '', unread.map(it => [it.id, Number.isSafeInteger(it.version) ? it.version : 0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+  const detailsHTML = connectNoticeDetails(unread);
+  if (old?.noticeSignature === signature) {
+    // A private read may complete later. Keep the buttons and keyboard focus intact.
+    if (old.noticeDetailsHTML !== detailsHTML) {
+      old.querySelector('[data-notice-receipt]').innerHTML = detailsHTML;
+      old.noticeDetailsHTML = detailsHTML;
+    }
+    return;
+  }
+  old?.remove();
+  const b = document.createElement('aside');
+  b.id = 'connBanner'; b.dir = 'rtl'; b.className = 'wallet-reception-notice noprint';
+  b.setAttribute('aria-label', 'عمليات الاستقبال التلقائي');
+  b.noticeSignature = signature;
+  b.noticeDetailsHTML = detailsHTML;
+  const title = unread.length === 1
+    ? (unread[0].summary.direction === 'in' ? 'وصل إشعار استلام' : 'وصل إشعار تحويل')
+    : new Intl.NumberFormat('ar-EG').format(unread.length) + ' عمليات واردة للمراجعة';
+  b.innerHTML = '<div class="wallet-reception-copy" role="status"><strong>' + title + '</strong>' +
+    '<p>' + (unread.length > 1 ? 'راجع العمليات في صندوق الوارد قبل تسجيلها في الدفتر.' :
+      'العملية في صندوق الوارد، ولسه ما اتسجّلتش في الدفتر.') + '</p><div data-notice-receipt>' + detailsHTML + '</div></div>' +
+    '<div class="wallet-reception-actions">' +
+    (quick ? '<button type="button" data-inbox-confirm>تأكيد وتسجيل</button>' : '') +
+    '<button type="button" data-inbox-open>افتح الوارد</button><button type="button" data-inbox-dismiss>إغلاق</button></div>';
+  const dismiss = () => {
+    if (b !== $('connBanner') || state.connect.noticeScope !== scope) return false;
+    acknowledgeConnectNotices(scope, unread);
+    b.remove();
+    return true;
+  };
+  b.querySelector('[data-inbox-dismiss]').onclick = dismiss;
+  b.querySelector('[data-inbox-open]').onclick = () => { if (dismiss()) void goTab('bell'); };
+  if (quick) {
+    const button = b.querySelector('[data-inbox-confirm]');
+    const expected = {scope, source:c.source, version:quick.item.version, walletId:quick.walletId};
+    button.onclick = () => {
+      if (b === $('connBanner')) void confirmConnectFromNotice(quick.item.id, expected, button);
+    };
+  }
   document.body.appendChild(b);
-  setTimeout(function () { if (b.parentNode) b.remove(); }, 9000);
+}
+document.addEventListener('visibilitychange', renderConnectNotice);
+window.addEventListener('storage', event => {
+  if (event.key === state.connect.noticeScope) {
+    connectNoticeSeen.delete(event.key);
+    renderConnectNotice();
+  }
+});
+// Private receipt details are held in memory for the authorized reviewer.
+async function connectLoadPrivate(items) {
+  const c = state.connect, src = c.source, cache = c.priv;
+  const scope = c.noticeScope, uid = cloudUser?.uid;
+  if (!src || !src.getPrivate || c.feed !== 'ready' || !uid || getCurrentUser().role === 'cashier' ||
+      scope !== makeConnectNoticeScope(uid, PROFILE, src.noticeOrg)) return false;
+  let changed = false;
+  for (const it of items) {
+    if (!it || !it.hasPrivate || it.privateErasedAt || !(it.expiresAt > Date.now()) || it.id in cache) continue;
+    cache[it.id] = null;
+    try {
+      const p = await src.getPrivate(it);
+      if (c.source !== src || c.priv !== cache || cloudUser?.uid !== uid || c.noticeScope !== scope) return false;
+      const current = c.items.find(row => row.id === it.id);
+      if (!current?.hasPrivate || current.privateErasedAt || !(current.expiresAt > Date.now())) {
+        delete cache[it.id];
+        continue;
+      }
+      cache[it.id] = p ? {
+        name: String(p.counterpartyName || '').slice(0, 60),
+        phone: String(p.counterpartyPhone || '').slice(0, 20),
+        walletPhone: String(p.walletPhone || '').slice(0, 20),
+        reference: String(p.reference || '').slice(0, 40),
+        balanceAfterMinor: Number.isSafeInteger(p.balanceAfterMinor) && p.balanceAfterMinor >= 0 ? p.balanceAfterMinor : null
+      } : {};
+      changed = true;
+      renderConnectNotice();
+    } catch (e) {
+      if (e?.code === 'permission-denied') { cache[it.id] = {}; changed = true; renderConnectNotice(); }
+      else delete cache[it.id];
+    }
+  }
+  return changed;
 }
 async function connectApply(items, meta) {
   state.connect.items = Array.isArray(items) ? items : [];
-  const fresh = connectNewItems(state.connect.items, meta);
-  if (!state.connect.busy && !(meta && meta.fromCache)) {
+  const accepted = !(meta && meta.fromCache);
+  paintCaptureStatus();
+  if (accepted) {
+    state.connect.noticeItems = state.connect.items;
+    const visible = new Set(state.connect.items.filter(it => it.hasPrivate && !it.privateErasedAt && it.expiresAt > Date.now()).map(it => it.id));
+    for (const id of Object.keys(state.connect.priv || {})) if (!visible.has(id)) delete state.connect.priv[id];
+  }
+  renderConnectNotice();
+  if (!state.connect.busy && accepted) {
     state.connect.busy = true;
     try {
       let posted = 0;
@@ -3443,17 +3787,10 @@ async function connectApply(items, meta) {
         if (r.ok && !r.skipped) posted++;
         else if (!r.ok) state.connect.refused[x.item.id] = r.message || 'تعذر تسجيل العملية';
       }
-      if (posted) { state.connect.justPosted += posted; if (!fresh.length) toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
+      if (posted) { state.connect.justPosted += posted; toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
     } finally { state.connect.busy = false; }
   }
-  if (fresh.length) {
-    const last = fresh[fresh.length - 1];
-    await Promise.race([connectLoadPrivate(fresh), new Promise(r => setTimeout(r, 2500))]);
-    const done = ConnectLedger.alreadyPosted(state.txns, last.id);
-    const head = fresh.length > 1 ? fresh.length + ' عمليات جديدة من الإشعارات' : connectNoticeText(last);
-    const sub = fresh.length > 1 ? connectNoticeText(last) : (done ? 'اترحّلت في الدفتر' : 'محتاجة تأكيدك، دوس هنا');
-    showConnectBanner([head, sub], fresh.length > 1 ? '' : connectWho(last));
-  }
+  renderConnectNotice();
   connectLoadPrivate(state.connect.items.filter(i => i.status !== 'Rejected')).then(function (any) { if (any && state.tab === 'bell') { const ae = document.activeElement; if (!(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); } });
   const ae = document.activeElement;
   if (state.tab === 'bell' && !(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); else { connectUpdateBadge(); if (state.tab === 'home' || state.tab === 'ops') render(); }
@@ -3500,8 +3837,74 @@ async function addManualTransfer() {
   } finally { manualTransferBusy = false; }
 }
 
+// This flow adds the operator's wallet only. Neither the counterparty nor a masked
+// suffix can become a prefilled number. Confirming the receipt is a separate action.
+function receiptWalletAddDetails(item, plan, now = Date.now()) {
+  const c = state.connect;
+  if (state.tab !== 'bell' || state.loading || state.locked || state.restoring || !cloudUser?.uid ||
+      fbAuth?.currentUser?.uid !== cloudUser.uid || getCurrentUser().role !== 'admin' || !c.source ||
+      c.feed !== 'ready' || c.noticeScope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source.noticeOrg) ||
+      !item || !['Pending Review','Conflict','Reviewed'].includes(item.status) || !(item.expiresAt > now) ||
+      !['in','out'].includes(item.summary?.direction)) return null;
+  const official = c.items.find(row => row.id === item.id);
+  if (!official || official.version !== item.version || official.status !== item.status || !c.noticeItems?.includes(official)) return null;
+  if (!['no_wallet_match','no_wallet_last4','ambiguous_wallet'].includes(plan?.reason)) return null;
+  const raw = item.hasPrivate && !item.privateErasedAt ? c.priv?.[item.id]?.walletPhone : '';
+  const normalized = normalizeWalletNumber(raw).replace(/^20(1[0-9]{9})$/, '0$1');
+  const last4 = /^[0-9]{4}$/.test(item.summary.walletLast4 || '') ? item.summary.walletLast4 : '';
+  const full = /^01[0-9]{9}$/.test(normalized) ? normalized : '';
+  const phone = full && (!last4 || full.endsWith(last4)) ? full : '';
+  // A disagreement between full details and the masked summary is not resolved by guessing.
+  if (full && !phone) return null;
+  if (phone && getWallets().some(w => normalizeWalletNumber(w.phone) === phone)) return null;
+  if (plan.reason === 'ambiguous_wallet' && !phone) return null;
+  return {phone, last4, direction:item.summary.direction, createdAt:item.createdAt};
+}
+function canAddReceiptWallet(item, plan) { return Boolean(receiptWalletAddDetails(item, plan)); }
+let receiptWalletAddBusy = false;
+async function addReceiptWallet(id) {
+  if (receiptWalletAddBusy || walletAddOpen) return;
+  const c = state.connect, source = c.source, scope = c.noticeScope, walletUid = cloudUser?.uid;
+  const item = c.items.find(row => row.id === id);
+  let details = item && receiptWalletAddDetails(item, ConnectLedger.preview(item, getWallets(), state.txns));
+  if (!details || !canWrite()) return;
+  const exactState = () => {
+    const cur = c.items.find(row => row.id === id);
+    return c.source === source && c.noticeScope === scope && cloudUser?.uid === walletUid &&
+      fbAuth?.currentUser?.uid === walletUid && state.tab === 'bell' && !state.loading && !state.locked &&
+      !state.restoring && getCurrentUser().role === 'admin' && c.feed === 'ready' &&
+      cur?.version === item.version && cur?.status === item.status && cur?.expiresAt > Date.now() &&
+      c.noticeItems?.includes(cur) && (!details.phone || !cur.privateErasedAt);
+  };
+  receiptWalletAddBusy = true;
+  try {
+    if (!(await requireAuth('إضافة محفظة من الوارد','wallets'))) return;
+    const currentDetails = () => {
+      if (!exactState()) return null;
+      const cur = c.items.find(row => row.id === id);
+      return receiptWalletAddDetails(cur, ConnectLedger.preview(cur, getWallets(), state.txns));
+    };
+    const latest = currentDetails();
+    if (!latest) return;
+    details = latest;
+    const stillCurrent = () => {
+      const next = currentDetails();
+      // Private details that finish loading while the form is open must not authorize
+      // an unchecked number. Reopen the form if the authoritative details have changed.
+      return next?.phone === details.phone && next.last4 === details.last4 && next.direction === details.direction;
+    };
+    const wid = await addWalletModal({...details, stillCurrent});
+    if (!wid || !exactState()) return;
+    c.drafts[id] = {...connectDraftFor(item, ConnectLedger.preview(item, getWallets(), state.txns)), walletId:wid};
+    render();
+    const row = Array.from(document.querySelectorAll('[data-receipt-id]')).find(el => el.dataset.receiptId === id);
+    row?.focus({preventScroll:true});
+    row?.scrollIntoView({block:'center'});
+    toast('المحفظة اتضافت. راجع العملية واضغط «تأكيد وتسجيل في الدفتر».');
+  } finally { receiptWalletAddBusy = false; }
+}
 function viewBell() {
-  return ConnectBellView.viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectWho, connectDraftFor, getCurrentUser, active});
+  return ConnectBellView.viewBell({state, connectBellCount, getWallets, esc, fmt, CUR, ConnectLedger, connectReceiptFields, connectDraftFor, canAddReceiptWallet, getCurrentUser, active});
 }
 async function bellMatch(id) {
   const item = state.connect.items.find(row => row.id === id), source = state.connect.source;
@@ -3522,9 +3925,12 @@ async function bellMatch(id) {
   finally { state.connect.busy = false; render(); }
 }
 
-async function bellConfirm(id) {
-  const it = state.connect.items.find(x => x.id === id); if (!it || state.connect.busy) return;
-  const d = state.connect.drafts[id] || {};
+async function bellConfirm(id, noticeExpected = null) {
+  const quick = noticeExpected ? latestNoticeQuickCandidate(id, noticeExpected) : null;
+  const it = noticeExpected ? quick?.item : state.connect.items.find(x => x.id === id);
+  if (!it || state.connect.busy || (noticeExpected && !canWrite())) return;
+  // The notification only confirms the canonical data on display, never a saved editable inbox draft.
+  const d = noticeExpected ? {} : (state.connect.drafts[id] || {});
   if (it.status === 'Conflict' && !(await askConfirm('العملية دي متعلّمة إنها ممكن تكون مكررة. تسجّلها برضه؟'))) return;
   if (state.connect.busy) return;
   const edits = { walletId: d.walletId || undefined, type: d.type || undefined, amount: d.amount ? parseFloat(d.amount) : undefined };
@@ -3602,16 +4008,72 @@ async function connectIdentity(app) {
   if (['owner', 'reviewer'].indexOf(d.role) < 0) throw new Error('not_reviewer');
   return { uid: u.uid, orgId: d.orgId, role: d.role, email: u.email || '' };
 }
+const WALLET_AUTO_POST_PROFILE = Object.freeze({
+  policyVersion: 'autosave-v1', amountCapMinor: 50000, directions: Object.freeze(['in']),
+  knownNumbersOnly: true, dailyCountCap: 10, dailyAmountCapMinor: 200000
+});
+function createWalletAutoPostManagement(app, db, org, ident) {
+  // An inbox/capture session is not an administrative session, even for a wallet owner.
+  if (ident.role !== 'owner' || app.name !== 'connect') return null;
+  const ref = org.collection('settings').doc('autosave');
+  function assertOwnerSession() {
+    if (!ident.uid || app.auth().currentUser?.uid !== ident.uid) throw new Error('owner_session_changed');
+  }
+  return {
+    async read() {
+      assertOwnerSession();
+      const snap = await ref.get({source:'server'});
+      assertOwnerSession();
+      return snap.exists && snap.data().enabled === true;
+    },
+    async save({enabled, accepted}, stillAuthorized) {
+      if (typeof enabled !== 'boolean' || (enabled && accepted !== true)) throw new Error('acceptance_required');
+      const check = () => {
+        assertOwnerSession();
+        if (!stillAuthorized()) throw new Error('owner_scope_changed');
+      };
+      check();
+      return db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        check();
+        const previous = snap.exists ? snap.data() : {};
+        if ((previous.enabled === true) === enabled) return enabled;
+        const rev = (Number.isSafeInteger(previous.rev) ? previous.rev : 0) + 1;
+        const at = firebase.firestore.FieldValue.serverTimestamp();
+        if (enabled) tx.set(ref, {...WALLET_AUTO_POST_PROFILE, directions:['in'],
+          enabled:true, acceptedBy:ident.uid, acceptedAt:at, rev});
+        else tx.update(ref, {enabled:false, rev});
+        tx.set(org.collection('audit').doc('as_' + rev),
+          {uid:ident.uid, orgId:ident.orgId, at, action:enabled ? 'autosave_enable' : 'autosave_disable'});
+        return enabled;
+      });
+    }
+  };
+}
 function connectFirestoreSource(app, ident) {
   const db = app.firestore(), org = db.collection('orgs').doc(ident.orgId);
   return {
+    noticeOrg: ident.orgId,
+    autoPostManagement: createWalletAutoPostManagement(app, db, org, ident),
+    async getCaptureHealth() {
+      const allowed = () => app.auth().currentUser?.uid === ident.uid;
+      if (!allowed()) throw new Error('capture_account_changed');
+      const snap = await org.collection('captureHealth').doc('latest').get({source:'server'});
+      if (!allowed()) throw new Error('capture_account_changed');
+      const value = snap.data(), serverNow = Date.now();
+      if (!value || !/^[A-Za-z0-9_-]{1,128}$/.test(value.deviceUid || '') || !value.at?.toMillis) return {serverNow};
+      const member = (await org.collection('members').doc(value.deviceUid).get({source:'server'})).data();
+      if (!allowed()) throw new Error('capture_account_changed');
+      if (!member || member.revoked === true || member.role !== 'device') return {serverNow};
+      return {serverNow:Date.now(),lastContact:value.at.toMillis(),label:typeof member.label === 'string' ? member.label.slice(0,40) : 'Android'};
+    },
     subscribe(cb, onError) {
       return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
         .onSnapshot({ includeMetadataChanges: true }, snap => cb(snap.docs.map(d => connectItem(d.id, d.data())).filter(i => i.expiresAt > Date.now()), { fromCache: !!(snap.metadata && (snap.metadata.fromCache || snap.metadata.hasPendingWrites)) }),
           onError);
     },
     async getPrivate(item) {
-      const p = await org.collection('items').doc(item.id).collection('private').doc('block').get();
+      const p = await org.collection('items').doc(item.id).collection('private').doc('block').get({source:'server'});
       return p.exists ? p.data() : null;
     },
     // Same write set as the web inbox: version +1, one decision entry, one audit entry.
@@ -3643,9 +4105,9 @@ function connectErrMsg(e) {
   if (c.indexOf('not_a_member') >= 0) return 'الحساب ده مش مربوط بأي محل في الاستقبال.';
   if (c.indexOf('not_reviewer') >= 0) return 'الحساب ده مش مراجع أو مالك. ادخل بحساب مالك المحل.';
   if (['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(e?.code)) {
-    return 'Firebase رفض بيانات الدخول. اكتب بريد حساب الاستقبال واضغط «إعادة تعيين كلمة المرور» لو محتاج.';
+    return 'راجع بريد الاستقبال وكلمة المرور، أو اضغط «إعادة تعيين كلمة المرور».';
   }
-  if (e?.code === 'permission-denied') return 'الحساب دخل بنجاح، لكن صلاحية قراءة عضوية المحل مرفوضة.';
+  if (e?.code === 'permission-denied') return 'الحساب مش مسموح له يفتح الوارد. ادخل بحساب الاستقبال بتاع المحل.';
   return authMsg(e);
 }
 async function connectLink(method = 'password') {
@@ -3738,10 +4200,10 @@ async function connectBoot() {
   if (!walletUid || f.busy || state.connect.source) return;
   const boundUid = lsGet(connectBindingKey(walletUid));
   const legacy = walletUid === legacyConnectWallet && lsGet('wl:connect') === '1';
-  if (!boundUid && !legacy) return;
-  const app = connectApp(); if (!app) return;
   f.busy = true; f.err = ''; render();
   try {
+    if (!boundUid && !legacy) return;
+    const app = connectApp(); if (!app) return;
     const auth = app.auth();
     const u = await new Promise((resolve, reject) => {
       const unsubscribe = auth.onAuthStateChanged(user => {
@@ -3762,7 +4224,7 @@ async function connectBoot() {
     state.connect.account = ident.email || app.auth().currentUser?.phoneNumber || '';
     connectAttach(connectFirestoreSource(app, ident));
   } catch (e) {
-    f.err = 'تعذّر استعادة الربط دلوقتي. جرّب إعادة الاتصال أو افتح الربط عند رجوع الإنترنت.';
+    f.err = 'الربط ما رجعش. اتأكد من النت واضغط «استعادة الربط».';
   } finally { f.busy = false; render(); }
 }
 window.addEventListener('online', connectBoot);
@@ -3829,17 +4291,164 @@ function viewDevicePairing() {
       '</b></p><p>رمز الربط اليدوي <b dir="ltr">' + esc(devicePairing.code) + '</b></p>' : '') + '</section>';
 }
 var CAPTURE_SETUP_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;component=com.mohafzatypro.app/.NotificationAccessActivity;end';
-function inAppShell() {
+var CAPTURE_PREVIEW_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app.preview;component=com.mohafzatypro.app.preview/com.mohafzatypro.app.NotificationAccessActivity;end';
+function appShellVariant() {
+  // This is presentation only. Android still controls permissions and device pairing.
+  const marker = new URLSearchParams(location.search).get('walletAndroid');
+  const referrer = /^android-app:\/\/com\.mohafzatypro\.app(\.preview)?(?:\/|$)/.exec(document.referrer || '');
+  const current = referrer ? (referrer[1] ? 'preview' : 'official')
+    : (marker === 'official' || marker === 'preview' ? marker : '');
   try {
-    if (String(document.referrer || '').indexOf('android-app://com.mohafzatypro.app') === 0) localStorage.setItem('wl:inapp', '1');
-    return localStorage.getItem('wl:inapp') === '1';
-  } catch (e) { return false; }
+    if (current) sessionStorage.setItem('wl:android-shell', current);
+    const saved = sessionStorage.getItem('wl:android-shell');
+    return saved === 'official' || saved === 'preview' ? saved : current;
+  } catch (e) { return current; }
 }
+function inAppShell() { return Boolean(appShellVariant()); }
 function viewCaptureSetupCard() {
-  if (!inAppShell()) return '';
-  return '<section class="card"><h3>إعداد الاستقبال على Android</h3>' +
-    '<p class="hint">من إعداد الجهاز تقدر تراجع الأذونات، تربط الهاتف، أو تشوف حالة الإرسال.</p>' +
-    '<a class="btn-save green capture-setup-link" href="' + CAPTURE_SETUP_LINK + '">افتح إعداد الالتقاط</a></section>';
+  const variant = appShellVariant();
+  if (!variant) return '';
+  const link = variant === 'preview' ? CAPTURE_PREVIEW_LINK : CAPTURE_SETUP_LINK;
+  return '<section class="card connect-device"><h3>الاستقبال على التليفون ده</h3>' +
+    '<p class="hint">اربط الموبايل، وراجع إذن القراءة وحالة الإرسال.</p>' +
+    '<a class="btn-save green capture-setup-link" href="' + link + '">إعداد الاستقبال على الموبايل</a></section>';
+}
+
+const WALLET_RECEPTION_GUIDE = Object.freeze({
+  phone: 'الاستقبال التلقائي بيجيب عمليات السحب والإيداع المدعومة من موبايل أندرويد لصندوق الوارد.',
+  activate: 'على موبايل التحويلات: افتح «الاستقبال التلقائي ← إعداد الاستقبال على الموبايل». امسح رمز الربط من الكمبيوتر، واسمح بقراءة الإشعارات.',
+  desktop: 'على الكمبيوتر: افتح نفس الدفتر، وادخل بحساب الاستقبال بتاع المحل، وبعدين افتح «صندوق الوارد».',
+  review: 'راجع العملية واضغط «تأكيد وتسجيل في الدفتر» لو البيانات صح.',
+  warning: 'الاستقبال لازم يتفعّل على نفس الموبايل اللي بتوصله إشعارات التحويلات.',
+});
+const WALLET_AUTO_POST_WARNING = 'الإشعار ممكن يكون مزوّر. اتأكد من وصول الفلوس في تطبيق البنك أو المحفظة قبل تسليم كاش أو بضاعة.';
+function viewWalletAutoPost() {
+  const owner = getCurrentUser().role === 'admin' && Boolean(state.connect.source?.autoPostManagement);
+  return '<section class="card wallet-auto-post" aria-labelledby="wallet-auto-post-title"><h3 id="wallet-auto-post-title">القيد التلقائي: تسجيل من غير مراجعة</h3>' +
+    '<p>يسجّل بعض عمليات الاستلام في الدفتر من غير تأكيد منك. مقفول افتراضيًا، ومش بيحوّل فلوس.</p>' +
+    '<p class="wallet-auto-post-warning"><strong>المراجعة اليدوية أأمن.</strong> ' + WALLET_AUTO_POST_WARNING + '</p>' +
+    (owner ? '<button type="button" class="btn-save" data-act="autoPostSettings">إعداد التسجيل من غير مراجعة</button>'
+      : '<p class="hint">تغيير الإعداد متاح من حساب مالك الاستقبال بس.</p>') +
+    '</section>';
+}
+async function showWalletAutoPost() {
+  const src = state.connect.source, manager = src?.autoPostManagement, walletUid = cloudUser?.uid;
+  const allowed = () => manager && walletUid && cloudUser?.uid === walletUid &&
+    state.connect.source === src && !state.locked && getCurrentUser().role === 'admin';
+  if (!allowed() || $('walletAutoPostStatus')) return;
+  const overlay = modalShell('<h3 id="walletAutoPostStatus">القيد التلقائي: تسجيل من غير مراجعة</h3>' +
+    '<p class="wallet-auto-post-warning">' + WALLET_AUTO_POST_WARNING + '</p>' +
+    '<p id="walletAutoPostResult" role="status">جارِ تحميل حالة الإعداد…</p>' +
+    '<div id="walletAutoPostControls"></div><button type="button" class="modal-close" id="walletAutoPostClose">إغلاق</button>');
+  overlay.classList.add('wallet-auto-post-overlay');
+  const root = overlay.querySelector('.modal-card');
+  root.setAttribute('role','dialog');
+  root.setAttribute('aria-modal','true');
+  root.setAttribute('aria-labelledby','walletAutoPostStatus');
+  const status = overlay.querySelector('#walletAutoPostResult'), controls = overlay.querySelector('#walletAutoPostControls');
+  const close = overlay.querySelector('#walletAutoPostClose');
+  close.onclick = () => overlay.remove();
+  close.focus();
+  try {
+    const enabled = await manager.read();
+    if (!overlay.isConnected || !allowed()) { overlay.remove(); return; }
+    status.textContent = enabled ? 'التسجيل من غير مراجعة مفعّل في حساب الاستقبال.' : 'مقفول. العمليات بتفضل في الوارد للمراجعة.';
+    controls.innerHTML = enabled ? '<button type="button" class="btn-save" id="walletAutoPostSave">إيقاف التسجيل من غير مراجعة</button>' :
+      '<p>السياسة دي للاستلام من الأرقام المعروفة فقط: لحد ٥٠٠ جنيه للعملية، و١٠ عمليات أو ٢٠٠٠ جنيه في اليوم، أيهم يوصل الأول. أي عملية مش مطابقة بتفضل للمراجعة.</p>' +
+      '<label class="wallet-auto-post-consent"><input type="checkbox" id="walletAutoPostConsent"> فاهم إن الإشعار مش تأكيد من البنك، وهتحمّل مسؤولية مراجعة القيود اللي تتسجّل تلقائيًا.</label>' +
+      '<button type="button" class="btn-save" id="walletAutoPostSave" disabled>تفعيل التسجيل من غير مراجعة</button>';
+    const button = controls.querySelector('#walletAutoPostSave'), consent = controls.querySelector('#walletAutoPostConsent');
+    if (consent) consent.onchange = () => { button.disabled = !consent.checked; };
+    button.onclick = async () => {
+      if (button.disabled || !allowed() || (!enabled && !consent?.checked)) return;
+      button.disabled = true;
+      try {
+        if (!(await requireAuth('تغيير إعداد التسجيل من غير مراجعة', 'settings'))) return;
+        if (!overlay.isConnected || !allowed()) return;
+        const updated = await manager.save({enabled:!enabled, accepted:consent?.checked === true}, () => overlay.isConnected && allowed());
+        if (!overlay.isConnected || !allowed()) return;
+        controls.innerHTML = '';
+        status.textContent = updated ? 'تم التفعيل وحُفظت موافقتك.' : 'اتقفل التسجيل من غير مراجعة. العمليات الجديدة بترجع للمراجعة.';
+      } catch (e) { status.textContent = 'تعذّر تغيير الإعداد. اتأكد من الاتصال وصلاحية حساب المالك.'; }
+      finally { button.disabled = !enabled && !consent?.checked; }
+    };
+  } catch (e) {
+    status.textContent = 'تعذّر معرفة الحالة من الخادم. ما اتغيّرش أي إعداد.';
+  }
+}
+// The phone's last contact is independent from inbox connectivity or transaction volume.
+const CAPTURE_CONTACT_STALE_MS = 90 * 60 * 1000;
+let captureStatusCheck = null;
+function captureStatusContext() {
+  if (state.locked || state.loading || getCurrentUser().role === 'cashier' ||
+      typeof state.connect.source?.getCaptureHealth !== 'function' || !cloudUser?.uid || fbAuth?.currentUser?.uid !== cloudUser.uid ||
+      state.connect.noticeScope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, state.connect.source.noticeOrg)) return null;
+  return {source: state.connect.source, uid: cloudUser.uid, ledger: PROFILE};
+}
+function sameCaptureStatusScope(a, b) {
+  return !!a && !!b && a.source === b.source && a.uid === b.uid && a.ledger === b.ledger;
+}
+function latestCaptureOperation(items, now) {
+  return items.reduce((latest, item) => {
+    if (!Number.isFinite(item.createdAt) || item.createdAt <= 0 || item.createdAt > now ||
+        !(item.expiresAt > now) || !['in','out'].includes(item.summary?.direction) || !(item.summary?.amountMinor > 0)) return latest;
+    return Math.max(latest, item.createdAt);
+  }, 0);
+}
+function formatCaptureAge(at, now) {
+  const minutes = Math.max(0, Math.floor((now - at) / 60000));
+  if (!minutes) return 'الآن';
+  const [unit, n] = minutes >= 1440 ? ['day', Math.floor(minutes / 1440)]
+    : minutes >= 60 ? ['hour', Math.floor(minutes / 60)] : ['minute', minutes];
+  return new Intl.RelativeTimeFormat('ar-EG').format(-n, unit);
+}
+function viewCaptureStatusCard() {
+  if (!captureStatusContext()) {
+    if (!cloudUser || state.locked || getCurrentUser().role === 'cashier' || state.connect.source) return '';
+    return '<section class="card connect-overview"><h3>حالة موبايل الاستقبال</h3>' +
+      '<p class="hint">اربط حساب الاستقبال عشان يظهر اسم الموبايل ووقت آخر اتصال.</p></section>';
+  }
+  return '<section class="card connect-overview capture-health" aria-labelledby="capture-health-title">' +
+    '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3><p id="capture-health-details" role="status">جارِ التحقق من حالة الموبايل…</p>' +
+    '<p class="hint">آخر اتصال مش معناه إن إذن قراءة الإشعارات مفعّل.</p></section>';
+}
+function paintCaptureStatus() {
+  const el = $('capture-health-details'), scope = captureStatusContext(), check = captureStatusCheck;
+  if (!el || !scope) return;
+  const ready = sameCaptureStatusScope(check?.scope, scope) && check.data;
+  const now = ready ? check.data.serverNow + Math.max(0, performance.now() - check.received) : Date.now();
+  const at = ready ? check.data.lastContact : 0;
+  const fresh = at > 0 && now - at <= CAPTURE_CONTACT_STALE_MS;
+  const phone = at > 0 ? (fresh ? 'الموبايل اتصل مؤخرًا' : 'مفيش اتصال حديث من الموبايل')
+    : ready ? 'لسه مفيش اتصال مسجّل. افتح إعداد الاستقبال على الموبايل واتأكد من الربط ومن تحديث التطبيق.'
+      : check?.error && sameCaptureStatusScope(check.scope, scope) ? 'تعذّر التحقق حاليًا.' : 'جارِ التحقق…';
+  const last = latestCaptureOperation(state.connect.feed === 'ready' ? state.connect.items : [], now);
+  const date = value => esc(new Intl.DateTimeFormat('ar-EG', {dateStyle:'medium', timeStyle:'short', timeZone:'Africa/Cairo'}).format(value)) + ' (' + esc(formatCaptureAge(value, now)) + ')';
+  el.innerHTML = '<span class="capture-health-' + (fresh ? 'recent' : 'unknown') + '">' + phone + '</span>' +
+    '<span><strong>آخر موبايل اتصل:</strong> ' + (at ? '<bdi>' + esc(check.data.label || 'Android') + '</bdi>' : 'غير معروف لسه') + '</span>' +
+    '<span><strong>آخر اتصال:</strong> ' + (at ? date(at) : 'غير متاح') + '</span>' +
+    '<span><strong>آخر عملية وصلت للوارد:</strong> ' + (state.connect.feed !== 'ready' ? 'الوارد مش متاح للتحقق'
+      : last ? date(last) : 'مفيش عملية ظاهرة في الوارد') + '</span>';
+}
+async function refreshCaptureStatus() {
+  if (!$('capture-health-details') || document.hidden) return;
+  const scope = captureStatusContext(), previous = captureStatusCheck;
+  if (!scope) return;
+  paintCaptureStatus();
+  if (sameCaptureStatusScope(previous?.scope, scope) && performance.now() - previous.started < 120000) return;
+  const check = captureStatusCheck = {scope, started: performance.now(), data: sameCaptureStatusScope(previous?.scope, scope) ? previous.data : null, received: previous?.received};
+  try {
+    const data = await scope.source.getCaptureHealth();
+    if (!sameCaptureStatusScope(scope, captureStatusContext()) || check !== captureStatusCheck) return;
+    if (!Number.isFinite(data.serverNow) || ('lastContact' in data && (!Number.isFinite(data.lastContact) || data.lastContact > data.serverNow))) throw new Error('capture_status_invalid');
+    check.data = data;
+    check.received = performance.now();
+  } catch (e) { check.data = null; check.error = true; }
+  if (check === captureStatusCheck && sameCaptureStatusScope(scope, captureStatusContext())) paintCaptureStatus();
+}
+if (typeof setInterval === 'function') {
+  setInterval(refreshCaptureStatus, 60000);
+  document.addEventListener('visibilitychange', refreshCaptureStatus);
 }
 function viewConnectLink() {
   const f = state.connectForm;
@@ -3849,23 +4458,28 @@ function viewConnectLink() {
   const feedLabels = {
     loading: 'جارِ تحميل صندوق الوارد',
     offline: 'في انتظار الاتصال بصندوق الوارد',
-    denied: 'صلاحية قراءة صندوق الوارد مرفوضة',
+    denied: 'الحساب مش مسموح له يفتح صندوق الوارد',
     unavailable: 'تعذّر تحميل صندوق الوارد',
     ready: 'صندوق الوارد متاح'
   };
-  const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : 'حساب الاستقبال غير مربوط';
+  const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : 'اربط حساب الاستقبال عشان تفتح الوارد';
   const head = '<section class="card connect-overview"><h2>الاستقبال التلقائي</h2>' +
-    '<p>راجع المعاملات الواردة من الجرس قبل تسجيلها في الدفتر.</p>' +
+    '<div class="connect-getting-started"><p>' + WALLET_RECEPTION_GUIDE.phone + '</p>' +
+    '<details><summary>إزاي تبدأ؟</summary><ol><li>' + WALLET_RECEPTION_GUIDE.activate + '</li><li>' +
+    WALLET_RECEPTION_GUIDE.desktop + '</li><li>' + WALLET_RECEPTION_GUIDE.review + '</li></ol></details>' +
+    '<details><summary>لو وقفت معاك خطوة</summary><p>لو العملية مش في الوارد، راجع ربط الموبايل والنت. اضغط «مزامنة الآن» من شاشة الاستقبال على الموبايل لإرسال العمليات المعلّقة.</p>' +
+    '<p>«مزامنة الدفتر الآن» من «حسابي» بتحدّث الدفتر، مش بتربط الموبايل.</p></details>' +
+    '<p class="wallet-intro-tip"><strong>مهم: </strong>' + WALLET_RECEPTION_GUIDE.warning + '</p>' + '</div>' +
     '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
-  const devices = viewCaptureSetupCard();
-  if (linked) return head + devices + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
-    '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
+  const devices = viewCaptureSetupCard(), autoPost = viewWalletAutoPost(), health = viewCaptureStatusCard();
+  if (linked) return devices + health + head + autoPost + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
+    '<p class="hint">الحساب ده بيفتح صندوق الوارد بس.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
     '<button class="btn-save danger" data-act="connectUnlink">فصل حساب الاستقبال</button></section>';
-  return head + devices + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
-    '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
+  return devices + health + head + autoPost + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
+    '<p class="hint">ادخل بحساب الاستقبال بتاع المحل. ربط الموبايل بيتعمل من الموبايل نفسه.</p>' +
     '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
     '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off"></div>' +
     (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
@@ -3883,6 +4497,8 @@ function viewConnectLink() {
 // ===== end Connect bell =====
 
 function render() {
+  if (activeReceiptWalletDialog && !activeReceiptWalletDialog.current()) activeReceiptWalletDialog.dismiss();
+  updateReconcileScope();
   const app = $('app');
   const settings = app.querySelector('.wallet-settings');
   if (settings) {
@@ -3892,12 +4508,19 @@ function render() {
   const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'الاستقبال التلقائي | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
   document.title = sectionTitles[state.tab] || 'محفظتي برو';
   document.body.classList.toggle('wallet-shell-open', !state.loading && !state.locked);
+  if (state.loading || state.locked) renderConnectNotice();
   if (state.loading) { app.innerHTML = '<div class="boot boot-skel" role="status" aria-live="polite" aria-label="جارِ فتح الدفتر"><span class="sr-only">جارِ فتح الدفتر…</span><div class="sk sk-title"></div><div class="sk-grid"><div class="sk sk-stat"></div><div class="sk sk-stat"></div></div><div class="sk sk-tabs"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div></div>'; return; }
   if (state.locked) { app.innerHTML = lockHtml(); const p = $('lockPw'); if (p) p.focus(); return; }
   const views = { home: viewHome, legacyReview: viewLegacyReview, bell: viewBell, connect: viewConnectLink, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
+  const sectionName = state.tab === 'home' ? 'الرئيسية' : sectionTitles[state.tab]?.split(' | ')[0] || 'محتوى الدفتر';
   app.innerHTML = '<div class="wrap wallet-shell">' + headerHtml() + tabsHtml() +
-    '<main class="wallet-main">' + bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
+    '<main id="wallet-section-start" class="wallet-main" tabindex="-1" aria-label="' + esc(sectionName) + '">' +
+    bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
+  if (reconcileScope && window.WalletReconcile) WalletReconcile.attach($('wallet-reconcile'), reconcileDrafts, fmt);
+  paintWalletTourTarget();
+  refreshCaptureStatus();
   updatePreviews();
+  renderConnectNotice();
 }
 
 function updatePreviews() {
@@ -3952,20 +4575,35 @@ function onInput(e) {
     if (b.startsWith('filters.')) state.filters.limit = 50;
     render(); restoreFocus(el.id); return;
   }
-  if (el.dataset.render !== undefined && e.type === 'change') { if (b.startsWith('filters.')) state.filters.limit = 50; render(); return; }
+  if (el.dataset.render !== undefined && e.type === 'change') { if (b.startsWith('filters.')) state.filters.limit = 50; render(); if (b === 'walletFilter') $('walletProviderFilter')?.focus({preventScroll:true}); return; }
   updatePreviews();
 }
 
-async function goTab(t) {
+function revealWalletSection(tab) {
+  window.requestAnimationFrame(() => {
+    if (state.tab !== tab || state.loading || state.locked || walletTourDialog?.open) return;
+    const target = (tab === 'bell' && $('wallet-inbox-start')) || $('wallet-section-start');
+    if (!target) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.focus({preventScroll:true});
+    target.classList.add('wallet-section-revealed');
+    target.scrollIntoView({behavior: reduce ? 'instant' : 'smooth', block:'start'});
+    window.setTimeout(() => target.classList.remove('wallet-section-revealed'), 1500);
+  });
+}
+async function goTab(t, stillWanted = () => true, reveal = true) {
   const isCashier = getCurrentUser().role === 'cashier';
   if (isCashier && t === 'set') {
     toast('شاشة الإعدادات مقفولة ومخصصة للمدير فقط');
-    return;
+    return false;
   }
-  if (t === 'set' && !(await requireAuth('الدخول للإعدادات', 'settings'))) return;
+  if (t === 'set' && !(await requireAuth('الدخول للإعدادات', 'settings'))) return false;
+  if (!stillWanted()) return false;
   state.tab = t; state.panel = null; state.err = ''; state.mobileMenuOpen = false;
   if (t === 'set') initSetDrafts();
-  render(); if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+  render();
+  if (reveal) revealWalletSection(t);
+  return true;
 }
 
 async function handleClick(e) {
@@ -3974,12 +4612,13 @@ async function handleClick(e) {
   if (act === 'closeOverlay' && e.target !== el) return;
   switch (act) {
     case 'tab': return goTab(el.dataset.tab);
+    case 'walletTour': return startWalletTour();
+    case 'autoPostSettings': return showWalletAutoPost();
     case 'mobileMore':
       state.mobileMenuOpen = !state.mobileMenuOpen;
       render();
       $('app').querySelector('[data-act="mobileMore"]').focus();
       return;
-    case 'openProfiles': return $('walletProfilesLauncher').click();
     case 'openAssistant': return $('fabBot').click();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
@@ -4026,10 +4665,13 @@ async function handleClick(e) {
       await persist('settings');
       toast(state.settings.customPasswordsEnabled ? 'تم تفعيل نظام كلمات السر المختلفة لكل قسم ✓' : 'تم تفعيل نظام كلمة السر الموحدة ✓');
       return render();
-    case 'toggleDark':
+    case 'toggleDark': {
       const isDark = document.body.classList.toggle('dark-mode');
       try { localStorage.setItem('wl:dark', isDark ? '1' : '0'); } catch(e){}
+      render();
+      $('app').querySelector('[data-act="toggleDark"]')?.focus({preventScroll:true});
       return;
+    }
     case 'editCatPwModal': return editCatPwModal(el.dataset.cat, el.dataset.lbl);
     case 'resetCatPw': return resetCatPw(el.dataset.cat);
     case 'copyDeviceId':
@@ -4059,6 +4701,7 @@ async function handleClick(e) {
     case 'userModal': return showUserModal();
     case 'printShift': return printShiftReport();
     case 'addWalletModal': return addWalletModal();
+    case 'addReceiptWallet': return addReceiptWallet(el.dataset.id);
     case 'editWalletModal': return editWalletModal(el.dataset.id);
     case 'delWallet': return delWallet(el.dataset.id);
     case 'setActiveWallet': return setActiveWallet(el.dataset.id);
@@ -4074,7 +4717,7 @@ async function handleClick(e) {
 async function tryUnlock() {
   const inp = $('lockPw'); if (!inp) return;
   if (Date.now() < state.lockoutUntil) { $('lockErr').textContent = 'استنى شوية وحاول تاني'; return; }
-  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); }
+  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); maybeStartWalletTour(); }
   else {
     state.failCount++;
     if (state.failCount >= 5) { state.lockoutUntil = Date.now() + 30000; state.failCount = 0; }
@@ -4124,11 +4767,13 @@ var AUTH_ERR = {
   'auth/email-already-in-use': 'البريد ده مسجل قبل كده — سجّل دخول بدل إنشاء حساب',
   'auth/weak-password': 'كلمة المرور ضعيفة (6 حروف أو أرقام على الأقل)',
   'auth/too-many-requests': 'محاولات كتير — استنى شوية وحاول تاني',
-  'auth/network-request-failed': 'مفيش اتصال بالإنترنت',
+  'auth/network-request-failed': 'الاتصال وقف. اتأكد من النت وجرّب تاني.',
   'auth/user-disabled': 'الحساب ده موقوف',
   'auth/requires-recent-login': 'سجّل خروج وادخل تاني وبعدين حاول'
 };
-function authMsg(e) { return AUTH_ERR[e && e.code] || ('حصل خطأ: ' + String((e && e.message) || e)); }
+function authMsg(e, fallback = 'الطلب ما تمّش. جرّب تاني.') {
+  return Object.prototype.hasOwnProperty.call(AUTH_ERR, e?.code) ? AUTH_ERR[e.code] : fallback;
+}
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function fbInit() {
@@ -4169,39 +4814,41 @@ async function firestoreGet(ref) {
     return await ref.get();
   }
 }
-async function firestoreCommit(batch) {
-  if (!fbDb) throw new Error('خدمة المزامنة غير مهيأة');
-  return await batch.commit();
+async function readCloudLedger(col, md, get) {
+  const n = md.n | 0;
+  if (!n) return '';
+  const snaps = await Promise.all(Array.from({ length: n }, (_, i) => get(col.doc(PROFILE + '_c' + i))));
+  return snaps.map(s => {
+    if (!s.exists || s.data().t !== md.t) throw new Error('البيانات بتتحدّث من جهاز تاني — هتتعاد المحاولة تلقائيًا');
+    return s.data().s;
+  }).join('');
 }
 async function cloudFetch() {
   const col = ledgerCol();
   const m = await firestoreGet(col.doc(PROFILE + '_meta'));
-  if (!m.exists) return null;
-  const md = m.data(), n = md.n | 0;
-  if (!n) return null;
-  /* لو ماحصلش تغيير من آخر قراءة نستخدم النسخة المحفوظة (قراءة واحدة بس بدل قراءة كل الأجزاء) */
+  if (!m.exists || !m.data().n) return null;
+  const md = m.data();
   if (cloudCache.t === md.t && cloudCache.str) return JSON.parse(cloudCache.str);
-  const snaps = await Promise.all(Array.from({ length: n }, function (_, i) { return firestoreGet(col.doc(PROFILE + '_c' + i)); }));
-  const parts = [];
-  for (const s of snaps) {
-    if (!s.exists || s.data().t !== md.t) throw new Error('البيانات بتتحدّث من جهاز تاني — هتتعاد المحاولة تلقائيًا');
-    parts.push(s.data().s);
-  }
-  const full = parts.join('');
-  cloudCache = { t: md.t, str: full };
-  return JSON.parse(full);
+  const str = await readCloudLedger(col, md, firestoreGet);
+  cloudCache = { t: md.t, str };
+  return JSON.parse(str);
 }
 async function cloudPush(obj) {
-  const col = ledgerCol(), str = JSON.stringify(obj), t = Date.now();
-  const chunks = splitChunks(str, CLOUD_CHUNK);
-  const old = await firestoreGet(col.doc(PROFILE + '_meta'));
-  const oldN = old.exists ? (old.data().n | 0) : 0;
-  const b = fbDb.batch();
-  chunks.forEach(function (s, i) { b.set(col.doc(PROFILE + '_c' + i), { s: s, t: t, i: i }); });
-  for (let i = chunks.length; i < oldN; i++) b.delete(col.doc(PROFILE + '_c' + i));
-  b.set(col.doc(PROFILE + '_meta'), { n: chunks.length, t: t, v: APP_VERSION, size: str.length });
-  await firestoreCommit(b);
-  cloudCache = { t: t, str: str };
+  const col = ledgerCol(), ref = col.doc(PROFILE + '_meta');
+  const result = await fbDb.runTransaction(async tx => {
+    const old = await tx.get(ref);
+    const md = old.exists ? old.data() : { n: 0, t: 0 };
+    const current = await readCloudLedger(col, md, doc => tx.get(doc));
+    const str = JSON.stringify(current ? mergeData(obj, JSON.parse(current)) : obj);
+    if (str === current) return { t: md.t, str };
+    const t = Math.max(Date.now(), md.t + 1);
+    const chunks = splitChunks(str, CLOUD_CHUNK);
+    chunks.forEach((s, i) => tx.set(col.doc(PROFILE + '_c' + i), { s, t, i }));
+    for (let i = chunks.length; i < md.n; i++) tx.delete(col.doc(PROFILE + '_c' + i));
+    tx.set(ref, { n: chunks.length, t, v: APP_VERSION, size: str.length });
+    return { t, str };
+  });
+  cloudCache = result;
 }
 async function cloudPushTenants(list) {
   try { if (!cloudUser || !fbDb) return; await ledgerCol().doc('_tenants').set({ list: JSON.stringify(list), t: Date.now() }); } catch (e) { console.warn(e); }
@@ -4263,17 +4910,295 @@ async function onSignedIn(u) {
     } catch (e) { console.warn('first-link fetch failed', e); syncSt.err = friendlySyncError(e); }
   }
 }
+// The tour is queued only when the Wallet account is actually created.
+const WALLET_TOUR_STEPS = [
+  ['connect', 'الاستقبال التلقائي على الموبايل', WALLET_RECEPTION_GUIDE.phone, WALLET_RECEPTION_GUIDE.activate],
+  ['connect', 'من الموبايل لدفتر الكمبيوتر', WALLET_RECEPTION_GUIDE.desktop + ' ' + WALLET_RECEPTION_GUIDE.review, 'مهم: ' + WALLET_RECEPTION_GUIDE.warning],
+  ['home', 'الرئيسية', 'هنا بتشوف ملخص الأرصدة وحركة اليوم في الدفتر المفتوح.'],
+  ['wallets', 'إدارة الخطوط', 'هنا بتضيف خطوط المحافظ وحسابات البنوك، وبتشوف العدد الكلي للخطوط المضافة، ورصيد كل خط وحدوده اليومية والشهرية. تقدر تصفّي الخطوط حسب الشركة أو البنك.', 'على الموبايل هتلاقي «إدارة الخطوط» تحت «المزيد».'],
+  ['ops', 'العمليات', 'هنا سجل العمليات اللي اتقيّدت في الدفتر. تقدر تبحث وتفلتر وتراجع التفاصيل.'],
+  ['cust', 'العملاء', 'هنا تتابع أرصدة العملاء والمديونيات وتراجع حركة كل عميل.'],
+  ['rep', 'التقارير', 'هنا تراجع ملخص النشاط لفترة تختارها وتشوف حركة الدفتر والعمولات.'],
+  ['set', 'الإعدادات: المحل والموظفين والعمولات', 'عدّل اسم المحل وأسماء الموظفين، واختار تسميات السحب والإيداع. هنا بتحدد نسب العمولات والحد الأدنى، وتضبط أقسام الحسابات وتنبيه نقص الكاش، وتختار إظهار الأرصدة للكاشير أو قفل البرنامج عند الفتح.', 'التغييرات مش بتتطبق غير لما تضغط «حفظ الإعدادات».', 'business'],
+  ['set', 'الإعدادات: الأرصدة', 'حدد رصيد الدرج والموبايل اللي هتبدأ بيه. لو محتاج تصحّح الرصيد بعد كده، اختار الخانة أو الخط والمبلغ والتاريخ من «تعديل الرصيد».', 'تعديل الرصيد بيتسجّل كعملية منفصلة؛ الرصيد الافتتاحي مخصص لنقطة البداية.', 'balances'],
+  ['set', 'الإعدادات: كلمات السر والأمان', 'اختار كلمة سر موحّدة أو كلمات سر منفصلة لحساب المدير، وفتح الإعدادات، وإلغاء العمليات وتعديل الأرصدة، والتبديل للكاشير. أي إجراء من غير كلمة سر مخصصة بيرجع لكلمة سر المدير العامة.', '', 'security'],
+  ['set', 'الإعدادات: النسخ الاحتياطي والتصدير', 'نزّل نسخة JSON أو استرجع نسخة محفوظة. في المتصفحات اللي بتدعم الحفظ التلقائي تقدر تختار مجلد للنسخ، وتقدر تنزّل ملفات الشهور من نفس القسم.', 'قبل استرجاع أي نسخة، راجع تاريخها وخُد نسخة من بياناتك الحالية.', 'backup'],
+  ['set', 'الإعدادات: سجل التغييرات', 'راجع آخر ٤٠ تغيير مهم، زي تعديل الرصيد، واعرف حصل إمتى.', '', 'audit']
+];
+const WALLET_TOUR_BRIEFS = [
+  'اربط موبايل التحويل عشان السحب والإيداع يوصلوا للوارد من غير كتابة.',
+  'نفس الحساب ونفس الدفتر: راجع على الكمبيوتر العمليات اللي وصلت من الموبايل.',
+  'شوف رصيدك وملخص حركة اليوم.',
+  'شوف عدد الخطوط ورصيد وحدود كل خط.',
+  'ابحث وفلتر العمليات اللي اتسجّلت.',
+  'تابع رصيد ومديونية كل عميل.',
+  'راجع ملخص نشاطك وعمولاتك حسب الشهر.',
+  'ظبط اسم المحل والموظفين والعمولات والتنبيهات.',
+  'حدد رصيد البداية أو سجّل تعديل على الرصيد.',
+  'اضبط كلمة سر المدير وحماية الإجراءات.',
+  'احفظ نسخة أو نزّل ملفات الشهور.',
+  'راجع وقت وتفاصيل آخر الإجراءات الحساسة.'
+];
+const WALLET_TOUR_ANCHORS = {
+  connect: '.connect-overview > h2', home: '.wallet-capital .label',
+  wallets: '.wallet-list-count', ops: '.filters #searchBox',
+  cust: '.wallet-customers > h2, .wallet-main > .empty > b',
+  rep: '.rep-print > .card:first-child .field'
+};
+let walletTourAnchor = '';
+function walletBubblePlacement(rect, bubble, area) {
+  const gap = 12;
+  const anchored = rect && rect.top >= area.top - 1 && rect.bottom <= area.bottom + 1;
+  const above = anchored ? rect.top - area.top - gap : -1;
+  const below = anchored ? area.bottom - rect.bottom - gap : -1;
+  const side = Math.max(above, below) < bubble.height ? 'edge' : below >= above ? 'below' : 'above';
+  const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+  const point = rect ? rect.right - Math.min((rect.right - rect.left) / 2, 84) : (area.left + area.right) / 2;
+  const left = clamp(point - bubble.width / 2, area.left, area.right - bubble.width);
+  return {
+    side, left, tail: clamp(point - left, 19, bubble.width - 19),
+    top: side === 'below' ? rect.bottom + gap : side === 'above' ? rect.top - gap - bubble.height
+      : Math.max(area.top, area.bottom - bubble.height)
+  };
+}
+function paintWalletTourTarget() {
+  const app = $('app');
+  const target = walletTourDialog?.open && walletTourAnchor ? app.querySelector(walletTourAnchor) : null;
+  const marker = 'wallet-tour-anchor';
+  const old = app.querySelector('.' + marker);
+  if (old && old !== target) old.classList?.remove(marker);
+  app.classList?.toggle('wallet-tour-active', Boolean(target));
+  target?.classList?.add(marker);
+  walletTourDialog?.queueBubbleLayout?.(false);
+  return target;
+}
+function layoutWalletTour(reveal = true) {
+  const dialog = walletTourDialog;
+  if (!dialog?.open || typeof window === 'undefined') return;
+  const target = walletTourAnchor && $('app').querySelector(walletTourAnchor);
+  const vp = window.visualViewport;
+  const top = vp?.offsetTop || 0;
+  const left = vp?.offsetLeft || 0;
+  const width = vp?.width || window.innerWidth;
+  const height = vp?.height || window.innerHeight;
+  const navTop = window.innerWidth < 1024 ? $('app').querySelector('.wallet-nav')?.getBoundingClientRect().top : null;
+  const area = {top: top + 10, bottom: Math.min(top + height - 10, navTop > top ? navTop - 8 : Infinity),
+    left: left + 10, right: left + width - 10};
+  const bubble = dialog.getBoundingClientRect();
+  let rect = target?.getBoundingClientRect?.() || null;
+  let placement = walletBubblePlacement(rect, bubble, area);
+  if (rect && reveal && placement.side === 'edge') {
+    // Move the minimum distance needed to make room on either side of the real target.
+    const maxY = Math.max(0, (document.scrollingElement?.scrollHeight || 0) - window.innerHeight);
+    const shifts = [
+      { by: Math.max(rect.bottom + 15 + bubble.height - area.bottom, rect.top - area.bottom),
+        limit: rect.top - area.top, min: 0 },
+      { by: Math.min(rect.top - 15 - bubble.height - area.top, rect.bottom - area.top),
+        limit: 0, min: rect.bottom - area.bottom }
+    ];
+    const possible = shifts.filter(({by,limit,min}) => by >= min && by <= limit &&
+      window.scrollY + by >= 0 && window.scrollY + by <= maxY);
+    possible.sort((a,b) => Math.abs(a.by) - Math.abs(b.by));
+    if (possible.length) window.scrollBy({top: possible[0].by, behavior: 'instant'});
+    else if (rect.top < area.top || rect.bottom > area.bottom) target.scrollIntoView({block:'center', behavior:'instant'});
+    rect = target.getBoundingClientRect();
+    placement = walletBubblePlacement(rect, bubble, area);
+  }
+  dialog.dataset.place = placement.side;
+  dialog.style.setProperty('--bubble-left', Math.round(placement.left) + 'px');
+  dialog.style.setProperty('--bubble-top', Math.round(placement.top) + 'px');
+  dialog.style.setProperty('--bubble-tail', Math.round(placement.tail) + 'px');
+}
+let walletRegistration = null;
+let walletTourUid = '';
+let walletTourDialog = null;
+function dismissWalletTour(dialog = walletTourDialog) {
+  if (!dialog || walletTourDialog !== dialog) return;
+  walletTourDialog = null;
+  walletTourAnchor = '';
+  dialog.disconnectBubble?.();
+  paintWalletTourTarget();
+  if (dialog.open) dialog.close();
+  dialog.remove();
+  renderConnectNotice();
+}
+function walletTourKey(uid) { return 'wl:intro-v1:' + uid; }
+async function registerWalletAccount(email, password) {
+  if (walletRegistration) throw new Error('wallet_signin_busy');
+  let settle;
+  walletRegistration = new Promise(resolve => { settle = resolve; });
+  try {
+    const cred = await fbAuth.createUserWithEmailAndPassword(email, password);
+    walletTourUid = cred.user.uid;
+    lsSet(walletTourKey(walletTourUid), 'pending');
+    return cred;
+  } finally {
+    settle();
+    walletRegistration = null;
+  }
+}
+async function registerWalletCredential(method, start) {
+  if (walletRegistration) throw new Error('wallet_signin_busy');
+  let settle;
+  walletRegistration = new Promise(resolve => { settle = resolve; });
+  try {
+    const result = await start();
+    if (result?.additionalUserInfo?.isNewUser === true && result?.user?.uid) {
+      walletTourUid = result.user.uid;
+      lsSet(walletTourKey(walletTourUid),'pending');
+      if (typeof window.gtag === 'function' && method === 'google') window.gtag('event','sign_up',{method});
+    }
+    return result;
+  } finally {
+    settle();
+    walletRegistration = null;
+  }
+}
+function maybeStartWalletTour() {
+  if (!captureApprovalReady || !cloudUser || state.locked || walletTourDialog ||
+      location.hash === '#inbox') return;
+  if (walletTourUid === cloudUser.uid || lsGet(walletTourKey(cloudUser.uid)) === 'pending') startWalletTour();
+}
+function startWalletTour() {
+  if (state.loading || state.locked || getCurrentUser().role === 'cashier' || walletTourDialog ||
+      typeof HTMLDialogElement === 'undefined' || typeof HTMLDialogElement.prototype.showModal !== 'function') return;
+  const uid = cloudUser?.uid;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'wallet-intro noprint';
+  dialog.setAttribute('dir', 'rtl');
+  dialog.setAttribute('aria-labelledby', 'wallet-intro-title');
+  dialog.setAttribute('aria-describedby', 'wallet-intro-brief');
+  dialog.innerHTML = '<header class="wallet-intro-head"><h2 id="wallet-intro-title" tabindex="-1"></h2><p class="wallet-intro-count"></p></header>' +
+    '<div id="wallet-intro-description"><div class="wallet-intro-summary"><p id="wallet-intro-brief"></p>' +
+    '<button type="button" class="wallet-intro-more" aria-expanded="false" aria-controls="wallet-intro-details">تفاصيل</button></div>' +
+    '<p class="wallet-intro-note" hidden></p><div class="wallet-intro-details" id="wallet-intro-details" hidden><p class="wallet-intro-full"></p>' +
+    '<p class="wallet-intro-tip" hidden></p></div></div>' +
+    '<div class="wallet-intro-actions"><button type="button" data-intro="skip">تخطي</button>' +
+    '<button type="button" data-intro="back">السابق</button>' +
+    '<button type="button" data-intro="next">التالي</button></div>';
+  document.body.append(dialog);
+  walletTourDialog = dialog;
+  if (typeof window !== 'undefined') {
+    let frame = 0, needsReveal = false;
+    const queue = (reveal = false) => {
+      if (walletTourDialog !== dialog || !dialog.open) return;
+      needsReveal ||= reveal;
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const reveal = needsReveal;
+        needsReveal = false;
+        if (walletTourDialog === dialog) layoutWalletTour(reveal);
+      });
+    };
+    const onResize = () => queue(true), onScroll = () => queue(false);
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : null;
+    observer?.observe(dialog);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, {passive:true});
+    window.visualViewport?.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('scroll', onScroll);
+    dialog.queueBubbleLayout = queue;
+    dialog.disconnectBubble = () => {
+      observer?.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll);
+      window.visualViewport?.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('scroll', onScroll);
+    };
+  }
+  let step = 0;
+  let settingsDenied = false;
+  const get = selector => dialog.querySelector(selector);
+  const next = get('[data-intro="next"]'), back = get('[data-intro="back"]');
+  const more = get('.wallet-intro-more'), details = get('.wallet-intro-details');
+  const setDetails = open => {
+    details.hidden = !open;
+    more.setAttribute('aria-expanded', String(open));
+    more.textContent = open ? 'إخفاء التفاصيل' : 'تفاصيل';
+  };
+  more.onclick = () => setDetails(details.hidden);
+  const focusTab = () => $('app').querySelector('.wallet-nav [aria-current="page"]')?.focus({preventScroll:true});
+  const finish = (status, openReception) => {
+    if (uid && (walletTourUid === uid || lsGet(walletTourKey(uid)) === 'pending')) {
+      lsSet(walletTourKey(uid), status);
+      if (walletTourUid === uid) walletTourUid = '';
+    }
+    dismissWalletTour(dialog);
+    if (openReception) void goTab('connect');
+    else focusTab();
+  };
+  const showStep = async () => {
+    const [tab, title, description, tip, settingsId] = WALLET_TOUR_STEPS[step];
+    if (tab === 'set') {
+      if (state.tab !== 'set' && !settingsDenied) {
+        // The password prompt must not sit behind the tour's modal dialog.
+        if (dialog.open) dialog.close();
+        paintWalletTourTarget();
+        try { settingsDenied = !(await goTab(tab, () => walletTourDialog === dialog, false)); }
+        catch (e) { settingsDenied = true; }
+        if (walletTourDialog !== dialog) return;
+      }
+      if (state.tab === 'set') {
+        const groups = $('app').querySelectorAll('.wallet-settings [data-settings-group]');
+        for (const group of groups) group.open = group.dataset.settingsGroup === settingsId;
+      }
+    } else {
+      settingsDenied = false;
+      void goTab(tab, undefined, false);
+    }
+    walletTourAnchor = tab === 'set'
+      ? (state.tab === 'set' ? '.wallet-settings [data-settings-group="' + settingsId + '"] > summary' : '')
+      : WALLET_TOUR_ANCHORS[tab];
+    setDetails(false);
+    get('#wallet-intro-description').scrollTop = 0;
+    const count = get('.wallet-intro-count');
+    count.textContent = (step + 1) + ' / ' + WALLET_TOUR_STEPS.length;
+    count.setAttribute('aria-label', 'خطوة ' + (step + 1) + ' من ' + WALLET_TOUR_STEPS.length);
+    get('h2').textContent = title;
+    get('#wallet-intro-brief').textContent = WALLET_TOUR_BRIEFS[step];
+    get('.wallet-intro-full').textContent = description;
+    const help = get('.wallet-intro-tip');
+    help.textContent = tip || '';
+    help.hidden = !help.textContent;
+    const note = get('.wallet-intro-note');
+    note.textContent = tab === 'set' && settingsDenied ? 'الإعدادات ما اتفتحتش. تقدر تكمل الشرح.' : '';
+    note.hidden = !note.textContent;
+    back.hidden = step === 0;
+    const last = step === WALLET_TOUR_STEPS.length - 1;
+    next.textContent = last ? 'إنهاء' : 'التالي';
+    next.setAttribute('aria-label', last ? 'إنهاء وفتح الاستقبال' : 'التالي');
+    if (!dialog.open) dialog.showModal();
+    renderConnectNotice();
+    paintWalletTourTarget();
+    layoutWalletTour();
+    get('h2').focus({preventScroll:true});
+  };
+  next.onclick = () => {
+    if (step === WALLET_TOUR_STEPS.length - 1) finish('complete', true);
+    else { step++; return showStep(); }
+  };
+  back.onclick = () => { if (step > 0) { step--; return showStep(); } };
+  get('[data-intro="skip"]').onclick = () => finish('skipped', false);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); finish('skipped', false); });
+  void showStep();
+}
 function authOverlay(inner) {
   let o = document.getElementById('authOv');
   if (!o) {
     o = document.createElement('div'); o.id = 'authOv'; o.dir = 'rtl';
-    o.style.cssText = 'position:fixed;inset:0;z-index:200000;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(135deg,#17261d 0,#2f4a39 100%);font-family:Tajawal,Segoe UI,Tahoma,sans-serif;overflow:auto';
+    o.style.cssText = 'position:fixed;inset:0;z-index:200000;display:flex;align-items:safe center;justify-content:center;padding:16px;background:linear-gradient(135deg,#17261d 0,#2f4a39 100%);font-family:Tajawal,Segoe UI,Tahoma,sans-serif;overflow:auto';
     document.body.appendChild(o);
   }
   o.innerHTML = '<div style="background:#F6F1E4;border-radius:22px;padding:24px;max-width:400px;width:100%;color:#202B22;box-shadow:0 24px 60px rgba(0,0,0,.35)">' + inner + '</div>';
   return o;
 }
 var AUTH_IN = 'width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #C4B689;font-size:15px;margin:4px 0 12px;font-family:inherit;background:#fff;color:#202B22';
+function walletGuestLink() {
+  return '<div style="margin-top:14px;text-align:center"><a href="demo.html" style="display:block;padding:9px;border:1px solid #46745D;border-radius:10px;color:#195638;font-weight:700">جرّب كضيف</a>' +
+    '<p style="margin:4px 0 0;font-size:12px;color:#516557;text-align:center">دفتر تجريبي من غير تسجيل أو حفظ بيانات.</p></div>';
+}
 var AUTH_BTN = 'width:100%;padding:13px;border:0;border-radius:12px;background:#2F6F4E;color:#fff;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit';
 function showAuthForm(mode, note) {
   const reg = mode === 'register';
@@ -4290,7 +5215,7 @@ function showAuthForm(mode, note) {
     '<button id="auGo" style="' + AUTH_BTN + '">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:8px;text-align:center">مجاني دون اشتراك، ويعمل من المتصفح على الهاتف والكمبيوتر.</div>' : '') +
     (reg ? '<div class="auth-hint" style="font-size:12px;color:#596153;margin-top:10px;text-align:center">بالتسجيل أنت توافق على <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a></div>'
-          : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>')
+          : '<div style="text-align:center;margin-top:12px"><a href="#" id="auForgot" style="font-size:13px;color:#2F6F4E">نسيت كلمة المرور؟</a></div>') + '<button type="button" id="auGoogle" style="' + AUTH_BTN + 'margin-top:8px;background:#fff;border:1px solid #78947f;color:#214531">المتابعة بـGoogle</button>' + walletGuestLink()
   );
   const q = function (s) { return o.querySelector(s); };
   q('#auTabIn').onclick = function () { showAuthForm('login'); };
@@ -4298,24 +5223,45 @@ function showAuthForm(mode, note) {
   const msg = function (t, ok) { const m = q('#auMsg'); m.style.color = ok ? '#2F6F4E' : '#8C3A2E'; m.textContent = t; };
   const go = async function () {
     const email = q('#auEmail').value.trim(), pw = q('#auPw').value, name = reg ? q('#auName').value.trim() : '';
+    if (q('#auGo').disabled) return;
     if (!email || !pw) return msg('اكتب البريد وكلمة المرور');
     if (reg && !name) return msg('اكتب اسمك');
-    q('#auGo').disabled = true; msg('جارِ التنفيذ…', true);
+    q('#auGo').disabled = true;
+    q('#auGoogle').disabled = true;
+    q('#auTabIn').disabled = q('#auTabReg').disabled = true;
+    msg('جارِ التنفيذ…', true);
     try {
       if (reg) {
-        const cred = await fbAuth.createUserWithEmailAndPassword(email, pw);
+        const cred = await registerWalletAccount(email, pw);
         // Record a conversion only after Firebase confirms that the account was created.
         if (typeof window.gtag === 'function') {
           window.gtag('event', 'sign_up', { method: 'email' });
         }
         try { await cred.user.updateProfile({ displayName: name }); } catch (e) {}
         try { await cred.user.sendEmailVerification(); } catch (e) {}
-        lsSet('wl:welcome', '1');
-      } else { await fbAuth.signInWithEmailAndPassword(email, pw); }
-    } catch (e) { q('#auGo').disabled = false; msg(authMsg(e)); }
+      } else { await registerWalletCredential('email', () => fbAuth.signInWithEmailAndPassword(email, pw)); }
+    } catch (e) { q('#auGo').disabled = q('#auGoogle').disabled = q('#auTabIn').disabled = q('#auTabReg').disabled = false; msg(authMsg(e)); }
   };
   q('#auGo').onclick = go;
-  o.querySelectorAll('input').forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); }); });
+  o.querySelectorAll('#auName,#auEmail,#auPw').forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); }); });
+  q('#auGoogle').onclick = async () => {
+    const controls = ['#auGoogle','#auGo','#auTabIn','#auTabReg'].map(q);
+    if (controls[0].disabled) return;
+    controls.forEach(el => el.disabled = true);
+    msg('كمّل في نافذة Google.', true);
+    try {
+      await registerWalletCredential('google', () => fbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider()));
+    } catch (e) {
+      const messages = {
+        'auth/popup-blocked':'اسمح بنوافذ تسجيل الدخول من المتصفح وجرّب تاني.',
+        'auth/account-exists-with-different-credential':'الحساب موجود بطريقة دخول تانية. استخدم طريقتك القديمة.',
+        'auth/unauthorized-domain':'الدخول بـGoogle مش متاح هنا. ادخل بالبريد وكلمة المرور.'
+      };
+      const error = Object.prototype.hasOwnProperty.call(messages,e?.code) ? messages[e.code] : 'دخول Google ما اكتملش. جرّب تاني.';
+      msg(error);
+      controls.forEach(el => el.disabled = false);
+    }
+  };
   const fg = q('#auForgot');
   if (fg) fg.onclick = async function (ev) {
     ev.preventDefault();
@@ -4331,7 +5277,7 @@ function authGate() {
     const finish = function () { if (done) return; done = true; const o = document.getElementById('authOv'); if (o) o.remove(); resolve(); };
     if (!fbInit()) {
       if (lsGet('wl:uid')) { setTimeout(function () { toast('شغال بدون إنترنت — المزامنة هتتفعل لما الإنترنت يرجع'); }, 800); return finish(); }
-      const o = authOverlay('<div style="text-align:center;font-size:34px">📡</div><h3 style="text-align:center">محتاج إنترنت لأول تسجيل دخول</h3><div style="font-size:13px;color:#596153;text-align:center;margin-bottom:14px">اتأكد من الاتصال وبعدين حاول تاني.</div><button id="auRetry" style="' + AUTH_BTN + '">إعادة المحاولة</button>');
+      const o = authOverlay('<div style="text-align:center;font-size:34px">📡</div><h3 style="text-align:center">محتاج إنترنت لأول تسجيل دخول</h3><div style="font-size:13px;color:#596153;text-align:center;margin-bottom:14px">اتأكد من الاتصال وبعدين حاول تاني.</div><button id="auRetry" style="' + AUTH_BTN + '">إعادة المحاولة</button>' + walletGuestLink());
       o.querySelector('#auRetry').onclick = function () { location.reload(); };
       return;
     }
@@ -4339,10 +5285,12 @@ function authGate() {
     fbAuth.onAuthStateChanged(async function (u) {
       if (u) {
         if (done) { cloudUser = u; return; }
+        if (walletRegistration) await walletRegistration;
         try { await onSignedIn(u); } catch (e) { console.error(e); }
         finish();
       } else {
         cloudUser = null;
+        renderConnectNotice();
         if (done) { location.reload(); return; }
         showAuthForm(location.hash === '#register' ? 'register' : 'login');
       }
@@ -4361,19 +5309,21 @@ function accountDialog() {
   if (!cloudUser) { toast('سجّل الدخول أولاً لاستخدام المزامنة السحابية'); return; }
   const u = fbAuth.currentUser || cloudUser;
   const ver = u.emailVerified;
+  const hasPassword = Boolean(u.email && u.providerData?.some(p => p.providerId === 'password'));
   const bs = 'width:100%;padding:12px;border:0;border-radius:12px;cursor:pointer;font-family:inherit;font-weight:700;margin-top:8px;';
   const ov = acctModalShell(
     '<h3 style="margin:0 0 4px">☁️ حسابي</h3>' +
     '<div style="font-size:14px;margin-bottom:2px">' + esc(u.displayName || '') + '</div>' +
-    '<div style="font-size:13px;color:#596153;direction:ltr;text-align:right">' + esc(u.email || '') + '</div>' +
-    '<div style="margin:10px 0;font-size:13px">' + (ver ? '✅ البريد متحقق منه' : '⚠️ البريد لسه ما اتحققش منه — افتح الرابط اللي بعتناه على بريدك') + '</div>' +
-    '<div id="acSync" style="font-size:13px;color:#596153;margin-bottom:6px">' + (syncSt.err ? ('⚠️ ' + esc(syncSt.err)) : (syncSt.ok ? ('آخر مزامنة: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG')) : 'جارِ المزامنة…')) + '</div>' +
+    '<div style="font-size:13px;color:#596153;direction:ltr;text-align:right">' + esc(u.email || u.phoneNumber || '') + '</div>' +
+    (u.email ? '<div style="margin:10px 0;font-size:13px">' + (ver ? '✅ البريد متحقق منه' : '⚠️ افتح الرابط اللي بعتناه لبريدك عشان تأكّده.') + '</div>' : '') +
+    '<div id="acSync" style="font-size:13px;color:#596153;margin-bottom:6px">' + (syncSt.err ? ('⚠️ ' + esc(syncSt.err)) : (syncSt.ok ? ('آخر مزامنة للدفتر: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG')) : 'لسه ما اتسجّلتش مزامنة للدفتر.')) + '</div>' +
     '<div id="acMsg" style="min-height:18px;font-size:13px;color:#8C3A2E"></div>' +
-    '<button id="acSyncNow" style="' + bs + 'background:#2F6F4E;color:#fff">🔄 مزامنة الآن</button>' +
-    (ver ? '' : '<button id="acResend" style="' + bs + 'background:#8C6E2F;color:#fff">إعادة إرسال رابط التحقق</button><button id="acRecheck" style="' + bs + 'background:#E3DCC7">تحققت من البريد — حدّث الحالة</button>') +
-    '<button id="acReset" style="' + bs + 'background:#E3DCC7">تغيير كلمة المرور (نبعتلك رابط)</button>' +
+    '<button id="acSyncNow" style="' + bs + 'background:#2F6F4E;color:#fff">🔄 مزامنة الدفتر الآن</button>' +
+    (!u.email || ver ? '' : '<button id="acResend" style="' + bs + 'background:#8C6E2F;color:#fff">إعادة إرسال رابط التحقق</button><button id="acRecheck" style="' + bs + 'background:#E3DCC7">تحقّق من حالة البريد</button>') +
+    (hasPassword ? '<button id="acReset" style="' + bs + 'background:#E3DCC7">إرسال رابط تغيير كلمة المرور</button>' : '') +
     '<button id="acOut" style="' + bs + 'background:#E3DCC7">تسجيل الخروج</button>' +
-    '<button id="acDel" style="' + bs + 'background:#F1E2DC;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</button>' +
+    (hasPassword ? '<button id="acDel" style="' + bs + 'background:#F1E2DC;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</button>'
+      : '<button id="acDeleteHelp" style="' + bs + 'background:#E3DCC7">مساعدة في حذف الحساب</button>') +
     '<button id="acX" style="' + bs + 'background:#E3DCC7">إغلاق</button>' +
     '<div style="font-size:12px;margin-top:10px;text-align:center"><a href="/privacy.html" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a> · <a href="/terms.html" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a></div>'
   );
@@ -4385,9 +5335,12 @@ function accountDialog() {
   if (rs) rs.onclick = async function () { try { await u.sendEmailVerification(); msg('بعتنا رابط التحقق على بريدك', true); } catch (e) { msg(authMsg(e)); } };
   const rc = q('#acRecheck');
   if (rc) rc.onclick = async function () { try { await u.reload(); cloudUser = fbAuth.currentUser; ov.remove(); render(); toast(cloudUser.emailVerified ? 'تم التحقق من البريد ✅' : 'لسه ما اتحققش'); } catch (e) { msg(authMsg(e)); } };
-  q('#acReset').onclick = async function () { try { await fbAuth.sendPasswordResetEmail(u.email); msg('بعتنا رابط تغيير كلمة المرور على بريدك', true); } catch (e) { msg(authMsg(e)); } };
+  const reset = q('#acReset');
+  if (reset) reset.onclick = async function () { try { await fbAuth.sendPasswordResetEmail(u.email); msg('بعتنا رابط تغيير كلمة المرور على بريدك', true); } catch (e) { msg(authMsg(e)); } };
   q('#acOut').onclick = function () { ov.remove(); logoutFlow(); };
-  q('#acDel').onclick = function () { ov.remove(); deleteAccountFlow(); };
+  const del = q('#acDel'), help = q('#acDeleteHelp');
+  if (del) del.onclick = function () { ov.remove(); deleteAccountFlow(); };
+  if (help) help.onclick = function () { ov.remove(); void goTab('support'); toast('تواصل مع الدعم لو عايز تحذف الحساب.'); };
 }
 async function logoutFlow() {
   if (!confirm('تسجيل الخروج هيمسح بيانات الدفتر من الجهاز ده (بياناتك محفوظة في حسابك). متأكد؟')) return;
@@ -4401,9 +5354,11 @@ async function logoutFlow() {
   location.reload();
 }
 function deleteAccountFlow() {
+  const candidate = fbAuth?.currentUser;
+  if (!candidate?.email || !candidate.providerData?.some(p => p.providerId === 'password')) return;
   const ov = acctModalShell(
     '<h3 style="margin:0 0 6px;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</h3>' +
-    '<div style="font-size:13px;margin-bottom:10px">هيتمسح حسابك وكل بياناتك من السحابة ومن الجهاز ده، ومش هينفع نرجّعها. هننزّل نسخة احتياطية الأول. اكتب كلمة المرور للتأكيد:</div>' +
+    '<div style="font-size:13px;margin-bottom:10px">الحذف هيمسح حسابك وبياناته من الجهاز والسحابة نهائيًا. هنحاول ننزّل نسخة احتياطية الأول. اكتب كلمة المرور للتأكيد:</div>' +
     '<input id="dlPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="current-password">' +
     '<div id="dlMsg" style="min-height:18px;font-size:13px;color:#8C3A2E;margin-bottom:8px"></div>' +
     '<div style="display:flex;gap:8px"><button id="dlGo" style="flex:2;padding:12px;border:0;border-radius:12px;background:#8C3A2E;color:#fff;font-weight:700;cursor:pointer;font-family:inherit">احذف نهائيًا</button><button id="dlX" style="flex:1;padding:12px;border:0;border-radius:12px;background:#E3DCC7;cursor:pointer;font-family:inherit">إلغاء</button></div>'
@@ -4416,7 +5371,9 @@ function deleteAccountFlow() {
     q('#dlGo').disabled = true; msg.style.color = '#596153'; msg.textContent = 'جارِ الحذف…';
     try {
       const u = fbAuth.currentUser;
+      if (u?.uid !== candidate.uid) return ov.remove();
       await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      if (fbAuth.currentUser?.uid !== candidate.uid) return ov.remove();
       try { downloadBlob('backup-before-delete-' + todayStr() + '.json', JSON.stringify(backupObject()), 'application/json'); } catch (e) {}
       const snap = await ledgerCol().get();
       let docs = snap.docs.slice();
@@ -4428,11 +5385,26 @@ function deleteAccountFlow() {
   };
 }
 
+let captureApprovalReady = false;
+function openWalletDeepLink() {
+  if (!captureApprovalReady || !cloudUser || location.hash !== '#inbox') return;
+  dismissWalletTour();
+  history.replaceState(null, '', location.pathname + location.search);
+  return goTab('bell');
+}
+
 function registerSW() { try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
+window.addEventListener('hashchange', openWalletDeepLink);
 Promise.resolve(window.firebaseSdkReady).catch(function () { return false; })
   .then(function () { return authGate(); })
   .then(function () { registerSW(); return load(); })
-  .then(function () { return connectBoot(); });
+  .then(function () {
+    captureApprovalReady = true;
+    // Open inbox links without waiting on its subscription.
+    void connectBoot();
+    maybeStartWalletTour();
+    return openWalletDeepLink();
+  });
 
 
 function transferBaseOptions() {
@@ -4536,67 +5508,162 @@ function sectionBoxes(T) {
     return '<div class="box"><div class="l"><span>' + esc(a.name) + '</span><span><i class="ed" data-act="renSection" data-id="' + a.id + '" title="تعديل الاسم">✏️</i><i class="ed" data-act="delSection" data-id="' + a.id + '" title="حذف">✕</i></span></div><div class="v num">' + fmt(T.acctB[a.id] || 0) + '</div></div>';
   }).join('') + '</div>';
 }
-function askModal(title, fields, ok, validator, onProviderChange) {
+function askModal(title, fields, ok, validator, onProviderChange, receiptGuard) {
   return new Promise(function (resolve) {
     const ov = document.createElement('div');
-    ov.dir = 'rtl'; ov.className = 'mdl-ov noprint';
-    ov.innerHTML = '<div class="mdl"><h3>' + esc(title) + '</h3>' + fields.map(function (f, i) {
+    const hasWalletType = fields.some(f => f.k === 'providerType');
+    const opener = document.activeElement;
+    const providerField = fields.findIndex(f => f.k === 'providerType');
+    const advanced = new Set(['opening', 'transactionLimit', 'dailyLimit', 'monthlyLimit']);
+    ov.dir = 'rtl'; ov.className = 'mdl-ov noprint' + (hasWalletType ? ' wallet-form-overlay' : '');
+    const fieldHtml = function(f, i) {
       const isSelect = f.type === 'select';
       const input = isSelect
         ? '<select id="mf' + i + '" data-wallet-field="' + esc(f.k) + '"' + (f.k === 'providerType' ? ' class="wallet-provider-select" aria-describedby="walletProviderError"' : '') + '>' + (f.options || '') + '</select>'
-        : '<input id="mf' + i + '" type="' + (f.type || 'text') + '" ' + (f.type === 'number' ? 'step="0.01" ' + (f.neg ? '' : 'inputmode="decimal" ') : '') + (f.inputmode ? 'inputmode="' + f.inputmode + '" ' : '') + (f.maxlength ? 'maxlength="' + f.maxlength + '" ' : '') + (f.pattern ? 'pattern="' + f.pattern + '" ' : '') + 'value="' + esc(String(f.value == null ? '' : f.value)) + '">';
+        : '<input id="mf' + i + '" type="' + (f.type || 'text') + '" data-wallet-field="' + esc(f.k) + '" ' +
+          (f.type === 'number' ? 'step="0.01" ' + (f.neg ? '' : 'inputmode="decimal" ') : '') +
+          (f.inputmode ? 'inputmode="' + f.inputmode + '" ' : '') + (f.maxlength ? 'maxlength="' + f.maxlength + '" ' : '') +
+          (f.pattern ? 'pattern="' + f.pattern + '" ' : '') + 'value="' + esc(String(f.value == null ? '' : f.value)) + '">';
       const hidden = f.hiddenUnless ? ' data-wallet-conditional="' + esc(f.hiddenUnless) + '" data-wallet-depends-on="' + esc(f.dependsOn || 'providerType') + '" style="display:none"' : '';
       return '<div class="mdl-field"' + hidden + (f.inputmode === 'numeric' ? ' data-wallet-phone-field="1"' : '') + '><label for="mf' + i + '">' + esc(f.label) + '</label>' + input + '</div>';
-    }).join('') + (fields.some(function(f) { return f.k === 'providerType'; }) ? '<div class="wallet-provider-error" id="walletProviderError" role="alert" aria-live="assertive">⚠️ اختار نوع الخط أو المحفظة قبل الحفظ.</div>' : '') + '<div class="mdl-b"><button class="mdl-ok">' + (ok || 'حفظ') + '</button><button class="mdl-x">إلغاء</button></div></div>';
+    };
+    const fieldsMarkup = fields.map(fieldHtml);
+    const actions = '<div class="mdl-b"><button type="button" class="mdl-ok">' + esc(ok || 'حفظ') + '</button><button type="button" class="mdl-x">إلغاء</button></div>';
+    if (hasWalletType) {
+      const rows = fieldsMarkup.filter((_, i) => !advanced.has(fields[i].k)).join('');
+      const extras = fieldsMarkup.filter((_, i) => advanced.has(fields[i].k)).join('');
+      ov.innerHTML = '<div class="mdl wallet-form" role="dialog" aria-modal="true" aria-labelledby="walletFormHeading">' +
+        '<header class="wallet-form-head"><h3 id="walletFormHeading">' + esc(title) + '</h3></header>' +
+        '<div class="wallet-form-body"><div class="wallet-form-brand" aria-live="polite" data-wallet-brand hidden></div>' +
+        rows + (extras ? '<details class="wallet-form-extra"><summary>الرصيد والحدود (اختياري)</summary>' + extras + '</details>' : '') +
+        '</div><footer class="wallet-form-actions"><div class="wallet-provider-error" id="walletProviderError" role="alert"></div>' +
+        actions + '</footer></div>';
+    } else {
+      ov.innerHTML = '<div class="mdl"><h3>' + esc(title) + '</h3>' + fieldsMarkup.join('') + actions + '</div>';
+    }
     document.body.appendChild(ov);
     const first = ov.querySelector('input,select');
-    setTimeout(function () { first.focus(); if (first.select) first.select(); }, 60);
-    const done = function (v) { ov.remove(); resolve(v); };
+    const submitButton = ov.querySelector('.mdl-ok');
+    const errorLine = ov.querySelector('#walletProviderError');
+    const viewport = hasWalletType ? window.visualViewport : null;
+    function matchViewport() {
+      if (!viewport || viewport.height <= 0) return;
+      ov.style.setProperty('--wallet-visible-height', Math.floor(viewport.height) + 'px');
+      ov.style.setProperty('--wallet-visible-top', Math.max(0, Math.floor(viewport.offsetTop)) + 'px');
+    }
+    if (hasWalletType) {
+      document.body.classList.add('wallet-sheet-open');
+      matchViewport();
+      viewport?.addEventListener('resize', matchViewport);
+      viewport?.addEventListener('scroll', matchViewport);
+      const extra = ov.querySelector('.wallet-form-extra');
+      const body = ov.querySelector('.wallet-form-body');
+      extra?.addEventListener('toggle', () => {
+        if (extra.open) body.scrollTop += Math.max(0, extra.getBoundingClientRect().top - body.getBoundingClientRect().top - 8);
+      });
+    }
+    const firstFocus = setTimeout(function () {
+      if (!first || !ov.isConnected) return;
+      first.focus({preventScroll: hasWalletType});
+      if (!hasWalletType && first.select) first.select();
+    }, 60);
+    let closed = false, submitting = false;
+    const done = function (v) {
+      if (closed) return;
+      closed = true;
+      if (activeReceiptWalletDialog?.current === receiptGuard) activeReceiptWalletDialog = null;
+      clearTimeout(firstFocus);
+      if (hasWalletType) {
+        viewport?.removeEventListener('resize', matchViewport);
+        viewport?.removeEventListener('scroll', matchViewport);
+        document.body.classList.remove('wallet-sheet-open');
+      }
+      ov.remove();
+      if (hasWalletType && opener?.isConnected) opener.focus({preventScroll:true});
+      resolve(v);
+    };
+    if (receiptGuard) activeReceiptWalletDialog = {current:receiptGuard,dismiss:() => done(null)};
     ov.querySelector('.mdl-x').onclick = function () { done(null); };
     ov.addEventListener('click', function (e) { if (e.target === ov) done(null); });
-    const hasWalletType = fields.some(function(f) { return f.k === 'providerType'; });
-    const providerField = fields.findIndex(function(f) { return f.k === 'providerType'; });
     const providerSelect = hasWalletType ? ov.querySelector('#mf' + providerField) : null;
-    function updateWalletConditionalFields() {
+    function showWalletError(message) {
+      if (!errorLine) return;
+      errorLine.textContent = message || '';
+      errorLine.style.display = message ? 'block' : 'none';
+    }
+    function updateWalletFields() {
       ov.querySelectorAll('[data-wallet-conditional]').forEach(function(el) {
         const dependency = el.getAttribute('data-wallet-depends-on') || 'providerType';
         const controller = ov.querySelector('[data-wallet-field="' + dependency + '"]');
-        const visible = !!controller && el.getAttribute('data-wallet-conditional') === controller.value;
+        const visible = !!controller && !controller.disabled && el.getAttribute('data-wallet-conditional') === controller.value;
         el.style.display = visible ? '' : 'none';
         const control = el.querySelector('input,select');
         if (control) { control.disabled = !visible; control.required = visible; }
       });
+      if (!providerSelect) return;
+      const get = key => ov.querySelector('[data-wallet-field="' + key + '"]')?.value || '';
+      const preview = ov.querySelector('[data-wallet-brand]');
+      preview.hidden = !providerSelect.value;
+      preview.innerHTML = providerSelect.value ? walletBrandBadge({
+        providerType: providerSelect.value, bank: get('bank') === 'بنك آخر' ? (get('bankOther') || 'بنك آخر') : get('bank'),
+        customProvider: get('customProvider')
+      }, true) : '';
     }
     if (providerSelect) {
-      providerSelect.addEventListener('change', updateWalletConditionalFields);
       providerSelect.addEventListener('change', function() {
-        const warning = ov.querySelector('#walletProviderError');
-        if (warning) warning.style.display = 'none';
+        showWalletError('');
         const label = ov.querySelector('[data-wallet-phone-field] label');
-        if (label) label.textContent = providerSelect.value === 'instapay' ? 'رقم الموبايل المرتبط بإنستاباي (11 رقم)' : 'رقم الموبايل (11 رقم)';
+        if (label && !fields.some(f => f.k === 'phone' && f.fixedLabel)) label.textContent = providerSelect.value === 'instapay' ? 'رقم الموبايل المرتبط بإنستاباي (11 رقم)' : 'رقم الموبايل (11 رقم)';
         if (onProviderChange) onProviderChange(providerSelect.value);
       });
-      updateWalletConditionalFields();
     }
     ov.querySelectorAll('[data-wallet-field]').forEach(function(control) {
-      control.addEventListener('change', updateWalletConditionalFields);
+      control.addEventListener('change', updateWalletFields);
+      if (control.dataset.walletField === 'bankOther' || control.dataset.walletField === 'customProvider') control.addEventListener('input', updateWalletFields);
     });
-    const submit = function () {
-      if (hasWalletType && providerSelect && !providerSelect.value) {
-        const warning = ov.querySelector('#walletProviderError');
-        if (warning) warning.style.display = 'block';
+    updateWalletFields();
+    const submit = async function () {
+      if (closed || submitting) return;
+      if (providerSelect && !providerSelect.value) {
+        showWalletError('اختار نوع الخط أو المحفظة قبل الحفظ.');
         providerSelect.focus();
         return;
       }
       const o = {};
-      fields.forEach(function (f, i) { o[f.k] = ov.querySelector('#mf' + i).value.trim(); });
-      if (validator && validator(o) === false) return;
-      done(o);
+      fields.forEach(function (f, i) {
+        const control = ov.querySelector('#mf' + i);
+        o[f.k] = control.disabled ? '' : control.value.trim();
+      });
+      submitting = true;
+      submitButton.disabled = true;
+      showWalletError('');
+      try {
+        const outcome = validator ? await validator(o) : true;
+        if (typeof outcome === 'string') return showWalletError(outcome);
+        if (outcome !== false) done(o);
+      } catch (e) {
+        if (hasWalletType) showWalletError('تعذّر التحقق من البيانات. راجع الحقول وحاول تاني.');
+      } finally {
+        submitting = false;
+        submitButton.disabled = false;
+      }
     };
-    ov.querySelector('.mdl-ok').onclick = submit;
-    ov.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+    submitButton.onclick = submit;
+    ov.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') { e.preventDefault(); done(null); }
+      if (e.key === 'Enter' && (!hasWalletType || e.target.tagName === 'INPUT')) {
+        e.preventDefault(); void submit();
+      }
+      if (!hasWalletType || e.key !== 'Tab') return;
+      const focusable = Array.from(ov.querySelectorAll('button, input, select, summary')).filter(el => !el.disabled && el.getClientRects().length);
+      const edge = e.shiftKey ? focusable[0] : focusable.at(-1);
+      if (document.activeElement === edge) {
+        e.preventDefault(); (e.shiftKey ? focusable.at(-1) : focusable[0])?.focus();
+      }
+    });
   });
 }
+
 async function editLabel(k) {
   const f = [{ k: 'name', label: 'الاسم', value: lbl(k) }];
   if (k === 'fawry') f.push({ k: 'rate', label: 'نسبة عمولة التحويل %', value: S().fawryRate, type: 'number' });
@@ -4655,32 +5722,6 @@ async function delSection(id) {
   state.settings.sections = S().sections.filter(x => x.id !== id);
   await persist('settings'); render();
 }
-function addProfileBtn() {
-  const b = document.createElement('button');
-  b.id = 'walletProfilesLauncher';
-  b.className = 'fab noprint'; b.textContent = '🏢'; b.title = 'تبديل الحساب (أفراد / شركات)'; b.style.background = '#8C6E2F';
-  b.onclick = function () {
-    let ps = []; try { ps = JSON.parse(localStorage.getItem('wl:profiles') || '[]'); } catch (e) {}
-    const list = [{ id: 'main', name: 'الحساب الأساسي' }].concat(ps);
-    const ov = document.createElement('div');
-    ov.dir = 'rtl'; ov.className = 'mdl-ov noprint';
-    ov.innerHTML = '<div class="mdl"><h3>🏢 الحسابات (أفراد / شركات)</h3>' + list.map(function (x) {
-      return '<button class="mdl-row' + (x.id === PROFILE ? ' on' : '') + '" data-p="' + x.id + '">' + esc(x.name) + (x.id === PROFILE ? ' ✓' : '') + '</button>';
-    }).join('') + '<label>إنشاء حساب جديد</label><input id="pn" placeholder="اسم الفرد أو الشركة"><div class="mdl-b"><button class="mdl-ok" id="pnok">إنشاء</button><button class="mdl-x">إغلاق</button></div></div>';
-    document.body.appendChild(ov);
-    ov.querySelector('.mdl-x').onclick = function () { ov.remove(); };
-    ov.querySelectorAll('[data-p]').forEach(function (btn) { btn.onclick = function () { localStorage.setItem('wl:cur', btn.dataset.p); location.reload(); }; });
-    ov.querySelector('#pnok').onclick = function () {
-      const n = ov.querySelector('#pn').value.trim(); if (!n) return;
-      const id = 'p' + Date.now().toString(36);
-      localStorage.setItem('wl:profiles', JSON.stringify(ps.concat([{ id: id, name: n }])));
-      localStorage.setItem('wl:cur', id); location.reload();
-    };
-  };
-  document.body.appendChild(b);
-}
-addProfileBtn();
-
 /* =========================================================
    المزامنة بين الأجهزة (مشفّرة AES-GCM على Firebase Realtime DB)
 ========================================================= */
@@ -4795,11 +5836,10 @@ function getSyncCfg() { if (cloudUser) return { cloud: true, uid: cloudUser.uid 
 const syncSt = { busy: false, again: false, ok: 0, err: '' };
 function friendlySyncError(e) {
   const raw = String(e && (e.message || e.code) || e || '');
-  if (isFirestoreNetworkError(e)) return navigator.onLine === false
-    ? 'تعذّر الاتصال بالإنترنت. تأكد من اتصال الإنترنت وجرب مرة أخرى.'
-    : 'تعذّر الاتصال بالإنترنت. تأكد من اتصال الإنترنت وجرب مرة أخرى.';
-  if (raw.toLowerCase().indexOf('permission') >= 0) return 'تعذر الوصول إلى بيانات المزامنة لهذا الحساب. سجّل الخروج ثم الدخول مرة أخرى، وإذا استمرت المشكلة تواصل مع الدعم.';
-  return raw;
+  if (isFirestoreNetworkError(e)) return 'الاتصال وقف. اتأكد من النت وجرّب مزامنة الدفتر تاني.';
+  if (raw.toLowerCase().indexOf('permission') >= 0) return 'الحساب مش مسموح له يزامن الدفتر. اتأكد إنك داخل بالحساب الصح.';
+  if (raw.startsWith('تعذر حفظ بيانات المزامنة محليًا')) return 'الدفتر ما اتحفظش على الجهاز. بياناتك الحالية زي ما هي.';
+  return 'مزامنة الدفتر ما تمّتش. جرّب تاني من «حسابي».';
 }
 async function syncFetch(cfg) {
   if (cfg.cloud) return cloudFetch();
@@ -4859,7 +5899,7 @@ function setSyncBtn() {
   if (!syncBtn) return;
   const cfg = getSyncCfg();
   syncBtn.style.background = !cfg ? '#596153' : syncSt.err ? '#8C3A2E' : syncSt.busy ? '#8C6E2F' : '#2F6F4E';
-  syncBtn.title = !cfg ? 'المزامنة (غير مفعّلة)' : syncSt.err ? 'خطأ في المزامنة: ' + syncSt.err : syncSt.ok ? 'آخر مزامنة: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG') : 'جارِ المزامنة';
+  syncBtn.title = !cfg ? 'المزامنة (غير مفعّلة)' : syncSt.err ? 'خطأ في المزامنة: ' + syncSt.err : syncSt.ok ? 'آخر مزامنة للدفتر: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG') : 'جارِ المزامنة';
 }
 function syncDialog() {
   const cfg = getSyncCfg() || { url: SYNC_URL, code: '' };
@@ -4951,7 +5991,7 @@ function botProviderId(text) {
   if (botHasAny(n, ['اتصالات', 'اي اند', 'e money', 'eand money', 'etisalat'])) return 'etisalat';
   if (botHasAny(n, ['اورنج', 'orange'])) return 'orange';
   if (botHasAny(n, ['انستاباي', 'انستا باي', 'instapay'])) return 'instapay';
-  if (botHasAny(n, ['وي باي', 'we pay', 'شبكه وي', 'خط وي', 'وي'])) return 'we';
+  if (botHasAny(n, ['وي باي', 'we pay']) || /(?:^|\s)(?:وي|we)(?:\s|$)/.test(n)) return 'we';
   return '';
 }
 function botWalletProvider(w) {
@@ -4970,19 +6010,20 @@ function botProviderLabel(id) {
 function botWalletCountAnswer(n, wallets) {
   const countWords = ['عدد الخطوط','عدد المحافظ','الخطوط المضافه','المحافظ المضافه','كام خط','كم خط','عدد الخط','عدد المحفظ','خط مضاف','محفظه مضافه'];
   if (!botHasAny(n, countWords)) return null;
+  const added = wallets.filter(w => walletAddedCount([w]) > 0);
   const provider = botProviderId(n);
   if (provider) {
-    const count = wallets.filter(w => botWalletProvider(w) === provider).length;
+    const count = added.filter(w => botWalletProvider(w) === provider).length;
     return '📱 عندك **' + count + '** ' + botProviderLabel(provider) + (count === 1 ? ' مسجل في الدفتر.' : ' مسجلين في الدفتر.');
   }
-  const counts = {};
+  const counts = Object.create(null);
   ['vodafone','etisalat','orange','we','instapay'].forEach(id => counts[id] = 0);
-  wallets.forEach(w => {
+  added.forEach(w => {
     const id = botWalletProvider(w);
     counts[id] = (counts[id] || 0) + 1;
   });
   const custom = Object.keys(counts).filter(id => id.indexOf('custom:') === 0 || id === 'other');
-  let lines = ['إجمالي الخطوط والمحافظ: **' + wallets.length + '**'];
+  let lines = ['إجمالي الخطوط والمحافظ: **' + added.length + '**'];
   ['vodafone','etisalat','orange','we','instapay'].forEach(id => lines.push(botProviderLabel(id) + ': **' + counts[id] + '**'));
   custom.forEach(id => lines.push(botProviderLabel(id) + ': **' + counts[id] + '**'));
   return '📱 **عدد الخطوط والمحافظ المضافة في الدفتر:**\n• ' + lines.join('\n• ');
@@ -5064,6 +6105,59 @@ function botCodeAnswer(n) {
         : {label:'e& money — الأكواد الرسمية',url:'https://www.etisalat.eg/portal/pages/services/eand_money_en.html'};
   return botReply(answer || 'مش لاقي كود موثّق للخدمة دي حاليًا. افتح التطبيق الرسمي أو اختر خدمة تانية.', [], [source]);
 }
+// Navigation only. The bot doesn't grant permissions, link devices or move money.
+const botNavActions = new Map([
+  ['wallets', ['افتح إدارة الخطوط', 'wallets']],
+  ['reception', ['افتح الاستقبال التلقائي', 'connect']],
+  ['inbox', ['افتح صندوق الوارد', 'bell']]
+]);
+function botCanNavigate(id) {
+  return botNavActions.has(id) && !state.loading && !state.locked &&
+    (id === 'wallets' || getCurrentUser().role !== 'cashier');
+}
+function botHelpReply(text, actionIds, choices) {
+  return { text, choices: choices || [], actions: actionIds.filter(botCanNavigate) };
+}
+function botAppHelp(n) {
+  if (botHasAny(n, ['فلتر الخطوط', 'فلتر المحافظ', 'تصفيه الخطوط', 'نوع الشركه', 'خطوط شركه', 'اظهر خطوط', 'اعرض خطوط'])) {
+    return botHelpReply('من **المزيد ← إدارة الخطوط**، اختار الشركة أو النوع من الفلتر فوق الجدول. اختار **الكل** عشان ترجع تشوف كل الخطوط. العداد بيوضح عدد الخطوط المضافة.', ['wallets']);
+  }
+  if (botHasAll(n, [['اضيف', 'اضافه', 'جديد'], ['خط', 'محفظ']])) {
+    return botHelpReply('من **المزيد ← إدارة الخطوط ← إضافة رقم محفظة**. اختار نوع الخط أو المحفظة، ولو إنستاباي اختار البنك. اكتب البيانات واضغط **إضافة**. الإضافة بتسجل الخط في الدفتر، مش بتفتح حساب عند الشركة أو البنك.', ['wallets']);
+  }
+  if (botHasAll(n, [['تعديل', 'احذف', 'حذف'], ['خط', 'محفظ']])) {
+    return botHelpReply('من **المزيد ← إدارة الخطوط**، دور على الخط واضغط **تعديل** أو **حذف** بجواره. التطبيق هيطلب الصلاحية لو مطلوبة. تعديل الخط في الدفتر مش بيغير حسابك عند الشركة أو البنك.', ['wallets']);
+  }
+  const receptionQuestion = botHasAny(n, ['الاستقبال التلقائي', 'حاله الاستقبال', 'صندوق الوارد', 'اذن الاشعارات', 'صلاحية الاشعارات', 'التقاط', 'اشعارات التحويلات', 'تفعيل الاشعارات', 'ربط الاستقبال', 'ربط التليفون', 'مش مربوط']);
+  if (receptionQuestion) {
+    if (getCurrentUser().role === 'cashier') return botHelpReply('إعداد الاستقبال التلقائي بيتم من حساب المدير. اطلب منه يراجع الربط وإذن قراءة الإشعارات على تليفون الاستقبال.', []);
+    const conn = state.connect;
+    const inbox = !conn.source ? 'حساب الاستقبال مش مربوط بالدفتر ده.' : ({
+      loading: 'صندوق الوارد بيحمّل دلوقتي.',
+      offline: 'صندوق الوارد مستني الاتصال. اتأكد من الإنترنت وحاول تفتحه تاني.',
+      denied: 'قراءة صندوق الوارد مرفوضة. راجع إن حساب الاستقبال المربوط هو المخصص للدفتر ده.',
+      unavailable: 'تعذّر تحميل صندوق الوارد. اتأكد من الاتصال وحاول تفتحه تاني.',
+      ready: 'صندوق الوارد متاح للدفتر ده.'
+    }[conn.feed] || 'حالة صندوق الوارد مش متاحة دلوقتي.');
+    const handset = inAppShell()
+      ? 'من شاشة **الاستقبال التلقائي** افتح **إعداد الاستقبال على الموبايل** عشان تراجع إذن القراءة وربط التليفون.'
+      : 'راجع إذن قراءة الإشعارات وربط الجهاز من تطبيق أندرويد على تليفون الاستقبال.';
+    return botHelpReply(inbox + '\n\n' + handset + ' حالة الصندوق لوحدها مش معناها إن تليفون الاستقبال مربوط أو مسموح له يقرأ الإشعارات.', ['reception'].concat(conn.source ? ['inbox'] : []));
+  }
+  if (botHasAny(n, ['مزامنه', 'مش بيتزامن', 'مش بتتزامن', 'البيانات مش ظاهره على الجهاز'])) {
+    const cfg = getSyncCfg();
+    const status = !cfg ? 'المزامنة مش مفعّلة على الجهاز ده.'
+      : syncSt.busy ? 'المزامنة شغالة دلوقتي.'
+      : syncSt.err ? 'آخر محاولة مزامنة ما نجحتش.'
+      : syncSt.ok ? 'آخر مزامنة ناجحة على الجهاز ده: **' + new Date(syncSt.ok).toLocaleString('ar-EG') + '**.'
+      : 'لسه مافيش مزامنة ناجحة مسجلة على الجهاز ده في الجلسة دي.';
+    const next = !cloudUser ? 'سجّل الدخول بنفس حساب محفظتي على الجهازين عشان تقدر تفتح شاشة الحساب.'
+      : 'افتح زر الحساب **🔄** واتأكد إنك فاتح نفس حساب محفظتي على الجهازين، وبعدها جرّب **مزامنة الدفتر الآن** مع اتصال بالإنترنت.';
+    return botHelpReply(status + '\n\n' + next + ' مزامنة الدفتر غير ربط الاستقبال التلقائي.', []);
+  }
+  return null;
+}
+
 function processBotQuery(rawQuery) {
   const q = String(rawQuery || '').trim();
   if (!q) return 'من فضلك اكتب سؤالك أو اختر أحد الأسئلة السريعة بالأعلى 🤖';
@@ -5071,6 +6165,8 @@ function processBotQuery(rawQuery) {
   const walletsForBot = (typeof getWallets === 'function') ? getWallets() : [];
   const lineCountAnswer = botWalletCountAnswer(n, walletsForBot);
   if (lineCountAnswer) return lineCountAnswer;
+  const help = botAppHelp(n);
+  if (help) return help;
   const codeAnswer = botCodeAnswer(n);
   if (codeAnswer) return codeAnswer;
 
@@ -5120,7 +6216,7 @@ function processBotQuery(rawQuery) {
   // 1. تحية واستفسار عن هوية البوت
   if (botHasAny(n, ['سلام', 'مرحبا', 'ازيك', 'صباح الخير', 'مساء الخير', 'اهلا', 'مين انت', 'انت مين', 'بتعمل ايه', 'تعمل ايه', 'عرفني بيك', 'مين حضرتك', 'وظيفتك', 'امكانياتك', 'بتعرف تعمل'])) {
     return 'أهلاً وسهلاً بك! 👋 أنا **مساعد الدفتر الذكي في برنامج محفظتي برو (mohafzaty-pro) 🤖**.\n\n' +
-      'أنا متصل مباشرة وبشكل لحظي بكل حسابات وأرصدة الدفتر الخاص بك. يمكنك سؤالي باللغة العامية أو الفصحى عن:\n' +
+      'بجاوب من بيانات الدفتر المفتوح على جهازك، ومن غير ما أبعت سؤالك لخدمة خارجية. اسألني عن:\n' +
       '• 💵 **موقف الكاش والدرج والخزينة**\n' +
       '• 🏦 **إجمالي رأس المال وأصول المحل**\n' +
       '• 📱 **أرصدة خطوط ومحافظ المحمول والحدود المتبقية**\n' +
@@ -5132,16 +6228,6 @@ function processBotQuery(rawQuery) {
   }
 
   // 2. إرشادات وشروحات استخدام البرنامج (How-To Knowledge Base)
-  // إضافة أو تعديل خط
-  if (botHasAll(n, [['اضيف', 'اضافه', 'تعديل', 'حذف', 'جديد'], ['خط', 'محفظ']])) {
-    return '📱 **طريقة إضافة أو تعديل خط محفظة جديد:**\n' +
-      '1. اضغط على تبويب **إدارة الخطوط** في الشريط العلوي.\n' +
-      '2. اضغط على زر **➕ إضافة رقم محفظة**.\n' +
-      '3. اكتب رقم الموبايل (مثال: 01012345678)، واسم المحفظة، والرصيد الافتتاحي، والحد اليومي والشهري.\n' +
-      '4. اضغط **إضافة** وسيعرض البرنامج الاستخدام المسجل والمتبقي، وينبهك عند الاقتراب من الحدود التي أدخلتها، وقد يمنع حفظ قيد يتجاوزها. هذا لا ينفذ معاملة لدى مقدم الخدمة ولا يقرأ عداده أو يغير حدوده.\n' +
-      '*(ملاحظة: إذا كان المستخدم كاشيراً، يطلب النظام كلمة سر المدير أو الخطوط لحماية الأرقام)*.';
-  }
-
   // التحويل بين الخطوط أو الخزينة
   if (botHasAny(n, ['تحويل', 'احول', 'تغذيه']) && botHasAny(n, ['درج', 'خط', 'بين الخط', 'محفظ', 'قسم'])) {
     return '🔁 **طريقة التحويل بين الخزينة والخطوط:**\n' +
@@ -5289,8 +6375,8 @@ function processBotQuery(rawQuery) {
     const iOwe = custs.reduce((s, c) => s + c.borrowed, 0);
 
     let msg = '👥 **موقف الديون والعملاء الحالي:**\n' +
-      '• **إجمالي ليك عند الناس (دائن):** **' + fmt(owedToMe) + ' ' + CUR + '**\n' +
-      '• **إجمالي عليك للناس (مدين):** **' + fmt(iOwe) + ' ' + CUR + '**\n\n' +
+      '• **فلوس ليك عند العملاء:** **' + fmt(owedToMe) + ' ' + CUR + '**\n' +
+      '• **فلوس عليك للعملاء:** **' + fmt(iOwe) + ' ' + CUR + '**\n\n' +
       '📋 **أبرز الحسابات المفتوحة:**\n';
 
     custs.slice(0, 5).forEach((c, i) => {
@@ -5313,7 +6399,7 @@ function processBotQuery(rawQuery) {
   if (matchedWallet) {
     const st = getWalletStats(matchedWallet.id);
     return '📱 **بيانات محفظة ' + esc(matchedWallet.label || matchedWallet.phone) + ' (' + esc(matchedWallet.phone) + '):**\n' +
-      '• **الرصيد الفعلي الحالي:** **' + fmt(st.balance) + ' ' + CUR + '**\n' +
+      '• **الرصيد حسب الدفتر:** **' + fmt(st.balance) + ' ' + CUR + '**\n' +
       '• **حركة سحب اليوم:** ' + fmt(st.withdrawnToday) + ' ' + CUR + ' (' + st.withdrawCount + ' عملية)\n' +
       '• **حركة إيداع اليوم:** ' + fmt(st.depositedToday) + ' ' + CUR + ' (' + st.depositCount + ' عملية)\n' +
       (matchedWallet.dailyLimit > 0 ? '• **الحد اليومي:** ' + fmt(matchedWallet.dailyLimit) + ' ' + CUR + ' (المستهلك: ' + st.pctDaily + '% · باقي اليوم: **' + fmt(st.remDaily) + ' ' + CUR + '**)\n' : '• **الحد اليومي:** غير مقيد\n') +
@@ -5347,12 +6433,17 @@ function processBotQuery(rawQuery) {
     'أو اختر سؤالاً جاهزاً من الأزرار السريعة بالأعلى!';
 }
 
-let botHistory = [
-  {
-    role: 'bot',
-    text: 'أهلاً بك! أنا **مساعد الدفتر الذكي في برنامج محفظتي برو (mohafzaty-pro) 🤖**.\nاسألني عن أي حاجة في حساباتك أو طريقة استخدام البرنامج وسأجيبك فوراً بالأرقام الحية.'
+const botWelcome = 'أهلاً! اسألني عن بيانات الدفتر المفتوح أو طريقة استخدام التطبيق. جرّب: فلتر الخطوط، حالة الاستقبال، أو المزامنة.';
+let botHistory = [];
+let botHistoryScope = '';
+function prepareBotHistory() {
+  const user = getCurrentUser();
+  const scope = JSON.stringify([cloudUser?.uid, PROFILE, user.id, user.role, canViewCapital()]);
+  if (scope !== botHistoryScope) {
+    botHistoryScope = scope;
+    botHistory = [{ role: 'bot', text: botWelcome }];
   }
-];
+}
 
 function formatBotText(txt) {
   let s = esc(txt);
@@ -5369,12 +6460,19 @@ function formatBotText(txt) {
 function openBotModal() {
   const existing = document.getElementById('botModalOverlay');
   if (existing) { existing.remove(); return; }
+  if (state.loading || state.locked) return;
+  prepareBotHistory();
 
   const ov = document.createElement('div');
   ov.className = 'bot-modal-ov noprint';
   ov.id = 'botModalOverlay';
+  ov.dir = 'rtl';
   
   const chips = [
+    '➕ أضيف خط إزاي؟',
+    '📱 فلتر الخطوط',
+    '🔔 حالة الاستقبال التلقائي',
+    '🔄 حالة المزامنة',
     '💵 كاش الدرج كام؟',
     '📱 أرصدة الخطوط والحدود',
     '📊 ملخص اليوم والوردية',
@@ -5389,9 +6487,9 @@ function openBotModal() {
     '📏 حدود استخدام فودافون'
   ];
 
-  ov.innerHTML = '<div class="bot-box">' +
+  ov.innerHTML = '<div class="bot-box" role="dialog" aria-modal="true" aria-labelledby="wallet-bot-title">' +
     '<div class="bot-head">' +
-    '<div class="bot-title"><span class="ico">🤖</span><div><h3>المساعد الذكي</h3><div class="sub">متصل لحظياً بحسابات الدفتر</div></div></div>' +
+    '<div class="bot-title"><span class="ico">' + navIcon('assistant') + '</span><div><h3 id="wallet-bot-title">المساعد الذكي</h3><div class="sub">اسأل عن الدفتر المفتوح</div></div></div>' +
     '<div class="bot-act">' +
     '<button type="button" class="bot-btn-mini" id="botClearBtn" title="مسح المحادثة">🗑️ مسح</button>' +
     '<button type="button" class="bot-btn-mini" id="botCloseBtn" title="إغلاق">✕</button>' +
@@ -5401,11 +6499,11 @@ function openBotModal() {
     chips.map(c => '<button type="button" class="bot-chip" data-q="' + esc(c) + '">' + esc(c) + '</button>').join('') +
     '</div>' +
 
-    '<div class="bot-msgs" id="botMsgs"></div>' +
+    '<div class="bot-msgs" id="botMsgs" role="log" aria-label="محادثة مساعد الدفتر"></div>' +
 
     '<div class="bot-input-area">' +
     '<input type="text" class="bot-input" id="botInput" placeholder="اكتب سؤالك هنا... (مثال: كاش الدرج كام؟)" autocomplete="off">' +
-    '<button type="button" class="bot-send" id="botSendBtn" title="إرسال">🚀</button>' +
+    '<button type="button" class="bot-send" id="botSendBtn" aria-label="إرسال">' + navIcon('send') + '</button>' +
     '</div></div>';
 
   document.body.appendChild(ov);
@@ -5421,8 +6519,19 @@ function openBotModal() {
       '<div class="bot-msg ' + m.role + '">' + formatBotText(m.text) +
       (m.sources && m.sources.length ? '<div class="bot-sources">' + m.sources.map(function(source) { return '<a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(source.label) + '</a>'; }).join(' · ') + '</div>' : '') +
       (m.choices && m.choices.length ? '<div class="bot-choice-list">' + m.choices.map(function(choice) { return '<button type="button" class="bot-choice" data-bot-choice="' + esc(choice.query) + '">' + esc(choice.label) + '</button>'; }).join('') + '</div>' : '') +
+      (m.actions && m.actions.some(botCanNavigate) ? '<div class="bot-choice-list">' + m.actions.filter(botCanNavigate).map(function(action) {
+        return '<button type="button" class="bot-choice" data-bot-nav="' + esc(action) + '">' + esc(botNavActions.get(action)[0]) + '</button>';
+      }).join('') + '</div>' : '') +
       '</div>'
     ).join('');
+    msgsDiv.querySelectorAll('[data-bot-nav]').forEach(function(button) {
+      button.onclick = function() {
+        const id = button.getAttribute('data-bot-nav');
+        if (!botCanNavigate(id)) return;
+        ov.remove();
+        goTab(botNavActions.get(id)[1]);
+      };
+    });
     msgsDiv.querySelectorAll('[data-bot-choice]').forEach(function(button) {
       button.onclick = function() { handleSend(button.getAttribute('data-bot-choice')); };
     });
@@ -5430,19 +6539,16 @@ function openBotModal() {
   }
 
   function handleSend(text) {
+    if (state.loading || state.locked) { ov.remove(); return; }
+    prepareBotHistory();
     const q = text || inputEl.value;
     if (!q || !q.trim()) return;
     botHistory.push({ role: 'user', text: q.trim() });
     inputEl.value = '';
+    const response = processBotQuery(q);
+    const ans = response && typeof response === 'object' ? response : { text: String(response || '') };
+    botHistory.push({ role: 'bot', text: ans.text || '', choices: ans.choices || [], sources: ans.sources || [], actions: ans.actions || [] });
     renderMessages();
-
-    // استجابة فورية ذكية
-    setTimeout(() => {
-      const response = processBotQuery(q);
-      const ans = response && typeof response === 'object' ? response : { text: String(response || '') };
-      botHistory.push({ role: 'bot', text: ans.text || '', choices: ans.choices || [], sources: ans.sources || [] });
-      renderMessages();
-    }, 120);
   }
 
   renderMessages();
@@ -5471,8 +6577,8 @@ function addBotFab() {
   const b = document.createElement('button');
   b.className = 'fab-bot noprint';
   b.id = 'fabBot';
-  b.title = 'اسأل مساعد الدفتر الذكي 🤖';
-  b.innerHTML = '🤖<span class="bot-badge">AI</span>';
+  b.title = 'اسأل مساعد الدفتر الذكي';
+  b.hidden = true;
   b.onclick = openBotModal;
   document.body.appendChild(b);
 }

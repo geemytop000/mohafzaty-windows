@@ -23,7 +23,11 @@ test('money sent posts as ايداع', () => {
 });
 test('no matching wallet holds with a reason, never guesses', () => {
   const p = L.plan(withSummary({ walletLast4: '9999' }), wallets, []);
-  assert.equal(p.action, 'hold'); assert.equal(p.reason, 'no_wallet_match'); assert.ok(p.message);
+  assert.equal(p.action, 'hold'); assert.equal(p.reason, 'no_wallet_match');
+  assert.equal(p.message, 'مفيش محفظة عندك مطابقة لرقم الاستلام. اختار المحفظة.');
+  const outgoing = L.plan(withSummary({ direction: 'out', walletLast4: '9999' }), wallets, []);
+  assert.deepEqual([outgoing.action, outgoing.reason], ['hold','no_wallet_match']);
+  assert.equal(outgoing.message, 'مفيش محفظة عندك مطابقة لرقم التحويل. اختار المحفظة.');
   assert.equal(p.draft.walletId, '');
 });
 test('two wallets with the same last 4 hold as ambiguous', () => {
@@ -124,4 +128,30 @@ test('manual lookalike is held rather than merged or posted', () => {
   assert.equal(L.classify([item()],wallets,[tx]).toPost.length,0);
   assert.equal(L.classify([item({status:'Matched'})],wallets,[tx]).count,0);
   assert.equal(L.possibleManualMatches(item(),wallets,[{...tx,amount:5}]).length,0);
+});
+
+test('the same message reference posts once across inbox IDs, scoped by provider and direction', () => {
+  const summary = {provider: 'vodafone', refHash: 'a'.repeat(32)};
+  const original = withSummary(summary);
+  const duplicate = withSummary(summary, {id: 'another-inbox-id'});
+  const first = L.plan(original, wallets, []);
+  assert.equal(first.draft.sourceImportId, L.plan(duplicate, wallets, []).draft.sourceImportId);
+  const txns = [{sourceImportId: first.draft.sourceImportId}];
+  assert.equal(L.plan(duplicate, wallets, txns).reason, 'already_posted');
+  assert.equal(L.classify([Object.assign({}, duplicate, {status: 'Conflict'})], wallets, txns).count, 0);
+  assert.equal(L.plan(withSummary({...summary, provider: 'orange'}), wallets, txns).action, 'post');
+  assert.equal(L.plan(withSummary({...summary, direction: 'out'}), wallets, txns).action, 'post');
+  assert.equal(L.plan(original, wallets, [{sourceImportId: 'connect:i1'}]).reason, 'already_posted');
+});
+
+test('adding a wallet from an inbox receipt does not automatically post previously reviewed receipts', () => {
+  const w = [{id:'new-line',phone:'01000002222', manualInboxBefore:200}];
+  const older = item({id:'older',createdAt:199});
+  const tracked = item({id:'tracked',createdAt:200});
+  const later = item({id:'later',createdAt:201});
+  const uncertain = item({id:'unknown-date'});
+  const result = L.classify([older,tracked,later,uncertain],w,[]);
+  assert.deepEqual(result.held.map(x=>x.plan.reason),['line_added_after_receipt','line_added_after_receipt','line_added_after_receipt']);
+  assert.deepEqual(result.toPost.map(x=>x.item.id),['later']);
+  assert.equal(L.plan(older,w,[]).action,'post','the explicit confirm path still works');
 });

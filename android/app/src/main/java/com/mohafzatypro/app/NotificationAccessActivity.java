@@ -46,8 +46,18 @@ public class NotificationAccessActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        ConnectClient.syncSoon(this);
         if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
         try { CaptureNotice.standing(this); } catch (Throwable ignored) { }
+    }
+
+    /** Open the existing official wallet task at the inbox. No extra account or pairing service. */
+    static Intent inboxIntent(android.content.Context context) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=official#inbox"));
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        intent.setClassName(context, "com.google.androidbrowserhelper.trusted.LauncherActivity");
+        return intent;
     }
 
     private final class Bridge {
@@ -58,7 +68,7 @@ public class NotificationAccessActivity extends Activity {
                 o.put("update", UpdateChecker.statusJson(NotificationAccessActivity.this));
                 o.put("simSupported", SmsLineHint.supported());
                 o.put("simPermission", SmsLineHint.allowed(NotificationAccessActivity.this));
-                o.put("notifyGranted", CaptureNotice.allowed(NotificationAccessActivity.this));
+                o.put("notifyGranted", CaptureNotice.arrivalAllowed(NotificationAccessActivity.this));
                 android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
                 if (power != null) o.put("batteryExempt", power.isIgnoringBatteryOptimizations(getPackageName()));
                 android.app.job.JobScheduler scheduler = getSystemService(android.app.job.JobScheduler.class);
@@ -112,12 +122,33 @@ public class NotificationAccessActivity extends Activity {
 
         @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
 
-        /** Asks Android 13+ for the permission the review notification needs. */
+        /** Ask for the Android grant once, then show its own notification settings. */
         @JavascriptInterface public void requestNotifications() {
             runOnUiThread(() -> {
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIFY_REQ);
+                String permission = "android.permission.POST_NOTIFICATIONS";
+                android.content.SharedPreferences asked = getSharedPreferences("connect-ui", MODE_PRIVATE);
+                if (android.os.Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        && (!asked.getBoolean("asked-notifications", false) || shouldShowRequestPermissionRationale(permission))) {
+                    asked.edit().putBoolean("asked-notifications", true).apply();
+                    requestPermissions(new String[]{permission}, NOTIFY_REQ);
+                    return;
                 }
+                Intent fallback = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", getPackageName(), null));
+                Intent settings = fallback;
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+                    boolean channelExists = nm != null && nm.getNotificationChannel(CaptureNotice.ARRIVAL_CHANNEL) != null;
+                    boolean channelSettings = channelExists && androidx.core.app.NotificationManagerCompat
+                            .from(NotificationAccessActivity.this).areNotificationsEnabled();
+                    settings = new Intent(channelSettings ? android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+                            : android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    if (channelSettings) settings.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CaptureNotice.ARRIVAL_CHANNEL);
+                }
+                try { startActivity(settings); }
+                catch (android.content.ActivityNotFoundException ignored) { startActivity(fallback); }
             });
         }
 
@@ -128,9 +159,7 @@ public class NotificationAccessActivity extends Activity {
         @JavascriptInterface public void openApp() {
             runOnUiThread(() -> {
                 try {
-                    Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(WEB_INBOX_URL));
-                    i.addCategory(Intent.CATEGORY_BROWSABLE);
-                    startActivity(i);
+                    startActivity(inboxIntent(NotificationAccessActivity.this));
                 } catch (Exception e) { toast(getString(R.string.connect_open_inbox_failed)); }
             });
         }

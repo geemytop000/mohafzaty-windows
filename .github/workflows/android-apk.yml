@@ -16,6 +16,8 @@ permissions:
 
 jobs:
   build:
+    # These commits already include a separately built APK verified against the official signer.
+    if: ${{ !startsWith(github.event.head_commit.message, 'Publish verified official Android') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source

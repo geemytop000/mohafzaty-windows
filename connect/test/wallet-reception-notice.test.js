@@ -1,0 +1,173 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs'), path=require('node:path');
+const html=fs.readFileSync(path.resolve(__dirname,'../../site/app/index.html'),'utf8');
+const src=html.slice(html.indexOf('const connectNoticeSeen'), html.indexOf('// Private receipt details'));
+const ingest=html.slice(html.indexOf('async function connectApply('), html.indexOf('function connectBellChip('));
+const record=(id, overrides={})=>({id,status:'Pending Review',expiresAt:Date.now()+60000,
+  summary:{kind:'receive',direction:'in',amountMinor:9500,counterpartyName:'PRIVATE'},...overrides});
+function setup(storage=new Map()) {
+  const events={}, views={}, tabs=[];
+  const document={
+    hidden:false,activeElement:null,addEventListener(type,fn){events[type]=fn;},
+    body:{appendChild(el){views[el.id]=el;}},
+    createElement(){
+      const children=new Map();
+      return {setAttribute(){},remove(){delete views[this.id];},
+        querySelector(sel){if(!children.has(sel)) children.set(sel,{});return children.get(sel);}};
+    }
+  };
+  const source={noticeOrg:'shop'};
+  const c=vm.createContext({
+    document,window:{addEventListener(type,fn){events[type]=fn;}},PROFILE:'main',cloudUser:{uid:'first'},
+    state:{connect:{source,items:[],noticeItems:[]},txns:[],tab:'home'},
+    ConnectLedger:{alreadyPosted: (txns,it)=>txns.includes(it.id)},
+    esc:value=>String(value).replace(/[<>&]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[ch])),
+    $:id=>views[id]||null, lsGet:key=>storage.get(key),lsSet:(key,value)=>storage.set(key,value),
+    getCurrentUser:()=>({role:'owner'}),walletTourDialog:null,captureApprovalBusy:false,
+    goTab:id=>tabs.push(id), render:()=>{},connectLoadPrivate:async()=>false,connectUpdateBadge:()=>{},
+    paintCaptureStatus:()=>{},connectBellCount:()=>({toPost:[]})
+  });
+  vm.runInContext(src+ingest,c);
+  c.state.connect.noticeScope=c.makeConnectNoticeScope('first','main','shop');
+  return {c,storage,events,views,tabs};
+}
+test('only genuine, unexpired, unreviewed transfers or receipts from the inbox are announced',()=>{
+  const {c}=setup();
+  const one=record('receipt');
+  const rows=[one,one,record('send',{summary:{kind:'send',direction:'out',amountMinor:2500}}),
+    record('same',{duplicateOf:'receipt'}),record('conflict',{status:'Conflict'}),record('done',{status:'Reviewed'}),
+    record('past',{expiresAt:1}),record('missing',{expiresAt:undefined}),
+    record('bad',{summary:{kind:'receive',direction:'out',amountMinor:45}}),record('posted'),record('seen')];
+  const ids=Array.from(c.unreadConnectNotices(rows,new Set(['seen']),it=>it.id==='posted'),it=>it.id);
+  assert.deepEqual(ids,['receipt','send']);
+});
+test('first authoritative snapshot and background arrival both show on open, but cached snapshots never do',async()=>{
+  const {c,views,events}=setup();
+  await c.connectApply([record('a')],{fromCache:true});
+  assert.equal(views.connBanner,undefined);
+  c.document.hidden=true;
+  await c.connectApply([record('a')],{fromCache:false});
+  assert.equal(views.connBanner,undefined);
+  c.document.hidden=false;
+  events.visibilitychange();
+  assert.match(views.connBanner.innerHTML,/وصل إشعار استلام/);
+  assert.doesNotMatch(views.connBanner.innerHTML,/PRIVATE|9500/);
+  const shown=views.connBanner;
+  await c.connectApply([record('a')],{fromCache:false});
+  assert.equal(views.connBanner,shown);
+  c.state.locked=true;
+  c.renderConnectNotice();
+  assert.equal(views.connBanner,undefined);
+  c.state.locked=false;
+  await c.connectApply([record('a',{status:'Matched'})],{fromCache:false});
+  assert.equal(views.connBanner,undefined);
+});
+test('acknowledgement survives reload, only applies to its account and ledger, and can open inbox',async()=>{
+  const first=setup();
+  await first.c.connectApply([record('a')],{fromCache:false});
+  first.views.connBanner.querySelector('[data-inbox-open]').onclick();
+  assert.deepEqual(first.tabs,['bell']);
+  assert.equal(first.views.connBanner,undefined);
+  const reopened=setup(first.storage);
+  await reopened.c.connectApply([record('a')],{fromCache:false});
+  assert.equal(reopened.views.connBanner,undefined);
+  reopened.c.cloudUser={uid:'second'};
+  reopened.c.renderConnectNotice();
+  assert.equal(reopened.views.connBanner,undefined);
+  reopened.c.state.connect.noticeScope=reopened.c.makeConnectNoticeScope('second','main','shop');
+  reopened.c.renderConnectNotice();
+  assert.match(reopened.views.connBanner.innerHTML,/وصل إشعار/);
+  reopened.c.PROFILE='ledger-two';
+  reopened.c.renderConnectNotice();
+  assert.equal(reopened.views.connBanner,undefined);
+});
+
+test('desktop summary uses the newest receipt, money and Cairo time, and renders only masked account data',()=>{
+  const {c}=setup();
+  const older = record('a',{createdAt:200,summary:{kind:'receive',direction:'in',amountMinor:100,provider:'orange_cash'}});
+  const newer = record('b',{createdAt:350,summary:{kind:'send',direction:'out',amountMinor:24050,provider:'vodafone_cash',
+    walletLast4:'2222',walletPhone:'01000002222',counterpartyName:'PRIVATE',reference:'sensitive-ref',
+    occurredAt:'2026-12-04T10:20:00+02:00'}});
+  const content=c.connectNoticeDetails([older,newer]);
+  assert.match(content,/تفاصيل آخر عملية وصلت/);
+  assert.match(content,/٢٤٠٫٥/);
+  assert.match(content,/تحويل صادر/);
+  assert.match(content,/فودافون كاش/);
+  assert.match(content,/آخر ٤ أرقام: 2222/);
+  assert.match(content,/وقت العملية/);
+  assert.doesNotMatch(content,/أورنج|01000002222|PRIVATE|sensitive-ref/);
+  const bad=record('x',{summary:{kind:'receive',direction:'in',amountMinor:100,provider:'<script>',walletLast4:'01000002222',occurredAt:'unknown'}});
+  assert.match(c.connectNoticeDetails([bad]),/وقت الوصول[\s\S]*?غير متاح/);
+  assert.doesNotMatch(c.connectNoticeDetails([bad]),/<script>|01000002222/);
+});
+
+test('a notice confirms only one strong, unmatched pending receipt with a canonical wallet',()=>{
+  const {c}=setup();
+  const item=record('clean',{version:1,summary:{kind:'receive',direction:'in',currency:'EGP',confidence:95,
+    confidenceBand:'high',ruleId:'vf-t1',refHash:'a'.repeat(32),amountMinor:9900,walletLast4:'2222'}});
+  const ledger={alreadyPosted:()=>false,possibleManualMatches:()=>[],preview:()=>({action:'post',draft:{walletId:'test'}})};
+  const get=(items,opts=ledger)=>c.quickConnectNoticeCandidate(items,[],[],[],opts);
+  assert.equal(get([item]).walletId,'test');
+  assert.equal(get([item, {...item,id:'two'}]),null);
+  assert.equal(get([{...item,status:'Reviewed'}]),null);
+  assert.equal(get([{...item,conflict:{}}]),null);
+  assert.equal(get([{...item,summary:{...item.summary,ruleId:'tolerant'}}]),null);
+  assert.equal(get([{...item,summary:{...item.summary,refHash:''}}]),null);
+  assert.equal(get([{...item,summary:{...item.summary,scamFlags:['risk']}}]),null);
+  assert.equal(get([item],{...ledger,possibleManualMatches:()=>[{}]}),null);
+  assert.equal(get([item],{...ledger,preview:()=>({action:'hold'})}),null);
+});
+
+test('quick confirmation awaits explicit verification and rejects changes during the prompt',async()=>{
+  const {c}=setup();
+  const item=record('clean',{version:1,summary:{kind:'receive',direction:'in',currency:'EGP',confidence:95,
+    confidenceBand:'high',ruleId:'vf-t1',refHash:'a'.repeat(32),amountMinor:9900,walletLast4:'2222'}});
+  c.getWallets=()=>[]; c.active=()=>[];
+  c.ConnectLedger.preview=()=>({action:'post',draft:{walletId:'wallet'}});
+  c.ConnectLedger.possibleManualMatches=()=>[];
+  c.state.connect.items=[item];c.state.connect.noticeItems=[item];c.state.connect.feed='ready';
+  const expected={source:c.state.connect.source,scope:c.state.connect.noticeScope,version:1,walletId:'wallet'};
+  let called=0;
+  c.bellConfirm=async(id,opts)=>{assert.equal(id,'clean');assert.equal(opts,expected);called++;};
+  c.toast=()=>{};
+  const button={disabled:false};
+  c.askConfirm=async copy=>{assert.match(copy,/الإشعار لوحده مش دليل/);return false;};
+  await c.confirmConnectFromNotice('clean',expected,button);
+  assert.equal(called,0);
+  c.askConfirm=async()=>{c.state.connect.items=[{...item,version:2}];return true;};
+  await c.confirmConnectFromNotice('clean',expected,button);
+  assert.equal(called,0);
+  c.state.connect.items=[item];
+  c.askConfirm=async()=>true;
+  await c.confirmConnectFromNotice('clean',expected,button);
+  assert.equal(called,1);
+});
+
+test('authorized private receipt fields keep the correct sender and recipient roles',()=>{
+  const {c}=setup();
+  const incoming=record('in',{hasPrivate:true,summary:{kind:'receive',direction:'in',amountMinor:100,
+    walletLast4:'2222'}});
+  const outgoing=record('out',{hasPrivate:true,summary:{kind:'send',direction:'out',amountMinor:100,
+    walletLast4:'2222'}});
+  c.state.connect.feed='ready';
+  c.state.connect.priv={in:{name:'اسم <الراسل>',phone:'01000001111',walletPhone:'01000002222',reference:'REF-111'},
+    out:{name:'اسم غير مطلوب',phone:'01000003333',walletPhone:'01000002222',reference:'REF-222'}};
+  const inbound=c.connectNoticeDetails([incoming]);
+  assert.match(inbound,/رقم محفظتك المستقبِلة[\s\S]*?01000002222/);
+  assert.match(inbound,/رقم المُرسِل[\s\S]*?01000001111/);
+  assert.match(inbound,/اسم الراسل[\s\S]*?اسم &lt;الراسل&gt;/);
+  assert.match(inbound,/رقم العملية[\s\S]*?REF-111/);
+  const outbound=c.connectNoticeDetails([outgoing]);
+  assert.match(outbound,/رقم محفظتك المُرسِلة[\s\S]*?01000002222/);
+  assert.match(outbound,/رقم المستلِم[\s\S]*?01000003333/);
+  assert.match(outbound,/REF-222/);
+  assert.doesNotMatch(outbound,/اسم الراسل|اسم غير مطلوب/);
+  assert.doesNotMatch(c.connectNoticeDetails([{...incoming,privateErasedAt:1700000000000}]),/01000001111|REF-111/);
+  c.cloudUser={uid:'another'};
+  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/01000001111|REF-111/);
+  c.cloudUser={uid:'first'}; c.state.locked=true;
+  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/01000001111|REF-111/);
+});

@@ -80,13 +80,12 @@ test('capture: the parse page and the setup page make no network request of thei
 
 test('capture: the setup screen states what is read, what is never kept, and the limits', () => {
   const html = fs.readFileSync(path.join(A, 'notification-access.html'), 'utf8');
-  assert.ok(html.includes('اللي مش بنحفظه ولا بنسجله'));
-  assert.ok(html.includes('نص الرسالة'));
-  assert.ok(html.includes('بتترفض قبل القراءة'));
-  assert.ok(html.includes('افتح إعدادات الوصول للإشعارات'));
-  assert.ok(html.includes('الرسائل اللي وصلت قبل التشغيل مش بتتقري'));
-  assert.ok(html.includes('MIUI'));
+  assert.match(html, /ما بيحفظش نص الرسالة الكامل ولا بيبعته للدفتر/);
+  assert.match(html, /أكواد التحقق وكلمات السر بتتستبعد قبل تحليل العملية/);
+  assert.match(html, /الرسائل القديمة قبل التفعيل مش بتتجاب/);
+  assert.match(html, /توقف إذن القراءة من إعدادات أندرويد/);
   const js = fs.readFileSync(path.join(A, 'notification-access.js'), 'utf8');
+  assert.match(js, /MIUI/);
   assert.ok(js.includes('AndroidBridge') && js.includes('openSettings') && js.includes('syncNow'));
   // The screen shows counters and timestamps only; it has no field for a message body.
   assert.equal(/messageText|rawText|body/.test(js), false);
@@ -142,10 +141,11 @@ test('sms: the sender allowlist is grounded, mirrored to the app, and the receiv
   assert.ok(senders.includes('trusted-senders.json'), 'allowlist must load the bundled file');
   // The screen explains the permission plainly and shows the active path.
   const html = fs.readFileSync(path.join(A, 'notification-access.html'), 'utf8');
-  assert.ok(html.includes('المرسل الرسمي للمحفظة أو البنك'));
-  assert.ok(html.includes('مش بنقرا رسائلك الشخصية'));
-  assert.ok(html.includes('فعّل إذن الرسائل القصيرة'));
-  assert.ok(html.includes('فودافون كاش، e& money، أورنج كاش، WE Pay، إنستاباي'));
+  assert.match(html, /إذن اختياري للرسائل من جهات مدعومة/);
+  assert.match(html, /بيتجاهل الرسائل الشخصية والمرسلين خارج القائمة/);
+  assert.match(html, /id="smsgrant"[^>]*>إذن الرسائل القصيرة/);
+  assert.match(html, /فودافون كاش، أورنج كاش، إي آند موني، وي باي وإنستاباي/);
   const js = fs.readFileSync(path.join(A, 'notification-access.js'), 'utf8');
-  assert.ok(js.includes('requestSmsPermissions') && js.includes('مسار الاستقبال') && js.includes('smsGranted'));
+  assert.ok(js.includes('requestSmsPermissions') && js.includes('الاستقبال من') && js.includes('smsGranted'));
+
 });

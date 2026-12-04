@@ -14,7 +14,7 @@ android {
     productFlavors {
         manual {
             dimension "notificationCapture"
-            manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/?notificationCapture=manual"]
+            manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/?notificationCapture=manual&walletAndroid=official"]
             resValue "string", "app_name", "محفظتي برو"
         }
     }

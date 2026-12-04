@@ -14,6 +14,9 @@
     <string name="update_new_title">فيه نسخة جديدة من محفظتي برو</string>
     <string name="update_ready_title">التحديث جاهز للتثبيت</string>
     <string name="update_ready_text">اضغط لتثبيت النسخة %1$s</string>
+    <string name="notice_arrival_channel">معاملات الاستقبال الجديدة</string>
+    <string name="notice_arrival_title">معاملة جديدة في الاستقبال التلقائي</string>
+    <string name="notice_arrival_text">افتح صندوق الوارد للمراجعة.</string>
     <string name="notice_channel">الاستقبال التلقائي</string>
     <string name="notice_channel_desc">إشعار هادي بيقول إن الاستقبال شغال، وإشعار لو المعاملات اتأخرت في المزامنة</string>
     <string name="notice_standing_title">الاستقبال شغال</string>

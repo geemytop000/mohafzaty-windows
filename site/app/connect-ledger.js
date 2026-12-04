@@ -5,7 +5,7 @@
    - A Reviewed item (by hand or auto-confirmed) posts at once, no extra button.
    - The line is matched by walletLast4 against the wallets' phone numbers. No match, or more than one
      match, holds the item as needs-review with a reason. It never guesses a line.
-   - One item posts once: the ledger record carries sourceImportId "connect:<itemId>". */
+   - One transaction posts once using the provider, direction and salted message reference. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ConnectLedger = factory();
@@ -16,12 +16,19 @@
   var REASONS = {
     unparsed: 'الرسالة مش مقروءة أوتوماتيك، اكتب المبلغ والنوع',
     direction_unknown: 'اتجاه الحركة مش معروف، اختار استلام أو تحويل',
-    no_wallet_last4: 'الرسالة مفيهاش آخر 4 أرقام الخط، اختار الخط',
-    no_wallet_match: 'مفيش خط عندك بنفس آخر 4 أرقام، اختار الخط',
-    ambiguous_wallet: 'أكتر من خط بنفس آخر 4 أرقام، اختار الخط',
+    no_wallet_last4: 'رقم المحفظة مش واضح في الإشعار. اختار المحفظة.',
+    no_wallet_match: 'مفيش محفظة عندك مطابقة لرقم العملية. اختار المحفظة.',
+    ambiguous_wallet: 'في أكتر من محفظة محتملة. اختار المحفظة الصح.',
     no_date: 'التاريخ مش واضح، اختاره',
     bad_amount: 'المبلغ مش صحيح، راجعه'
   };
+
+  function holdMessage(reason, direction) {
+    var side = direction === 'in' ? 'الاستلام' : direction === 'out' ? 'التحويل' : '';
+    if (side && reason === 'no_wallet_match') return 'مفيش محفظة عندك مطابقة لرقم ' + side + '. اختار المحفظة.';
+    if (side && reason === 'no_wallet_last4') return 'رقم محفظة ' + side + ' مش واضح في الإشعار. اختار المحفظة.';
+    return REASONS[reason] || reason;
+  }
 
   function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩۰-۹]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(d) % 10); }).replace(/\D/g, ''); }
 
@@ -41,16 +48,26 @@
     return { reason: hits.length ? 'ambiguous_wallet' : 'no_wallet_match' };
   }
 
-  function alreadyPosted(txns, itemId) {
-    var key = PREFIX + itemId;
-    return (txns || []).some(function (t) { return t && t.sourceImportId === key; });
+  function importKey(item) {
+    var s = item.summary || {};
+    if (/^[a-z0-9_-]{1,40}$/i.test(s.provider || '') && s.provider !== 'unknown' &&
+        /^(in|out)$/.test(s.direction) && /^[a-f0-9]{32}$/i.test(s.refHash || '')) {
+      return 'connect:ref-' + s.provider.toLowerCase() + '-' + s.direction + '-' + s.refHash.toLowerCase();
+    }
+    return PREFIX + item.id;
+  }
+
+  function alreadyPosted(txns, item) {
+    if (typeof item === 'string') item = { id: item };
+    var keys = new Set([PREFIX + item.id, importKey(item)]);
+    return (txns || []).some(function (t) { return t && keys.has(t.sourceImportId); });
   }
 
   // overrides (from the edit screen): { walletId, type, amount, date }. They replace the derived value.
   function plan(item, wallets, txns, overrides) {
     var o = overrides || {};
     if (!item || !item.id) return { action: 'skip', reason: 'no_item' };
-    if (alreadyPosted(txns, item.id)) return { action: 'skip', reason: 'already_posted' };
+    if (alreadyPosted(txns, item)) return { action: 'skip', reason: 'already_posted' };
     if (item.status === 'Matched') return { action: 'skip', reason: 'matched_existing' };
     if (item.status === 'Rejected') return { action: 'skip', reason: 'rejected' };
     if (item.autoReversedAt) return { action: 'skip', reason: 'auto_reversed' };
@@ -69,8 +86,8 @@
     else if (!type) reason = 'direction_unknown';
     else if (!(amount > 0) || !isFinite(amount)) reason = 'bad_amount';
     else if (!date && !reason) reason = 'no_date';
-    if (reason) return { action: 'hold', reason: reason, message: REASONS[reason] || reason, draft: { type: type || '', amount: amount > 0 ? amount : 0, date: date || '', walletId: walletId || '' } };
-    return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: PREFIX + item.id } };
+    if (reason) return { action: 'hold', reason: reason, message: holdMessage(reason, s.direction), draft: { type: type || '', amount: amount > 0 ? amount : 0, date: date || '', walletId: walletId || '' } };
+    return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: importKey(item) } };
   }
 
   var MANUAL_NOTE = 'تحويل اتسجل يدويًا من الجرس';
@@ -96,11 +113,20 @@
     var out = { pending: [], held: [], toPost: [], count: 0 };
     (items || []).forEach(function (it) {
       if (!it) return;
-      if (it.status === 'Pending Review' || it.status === 'Conflict') { if (!alreadyPosted(txns, it.id)) out.pending.push(it); return; }
+      if (it.status === 'Pending Review' || it.status === 'Conflict') { if (!alreadyPosted(txns, it)) out.pending.push(it); return; }
       var p = plan(it, wallets, txns);
       if (p.action === 'post' && possibleManualMatches(it, wallets, txns).length) {
         out.held.push({item: it, plan: Object.assign({}, p, {action:'hold', message:'في تحويل يدوي مشابه. راجع القيد قبل التسجيل.'})});
-      } else if (p.action === 'post') out.toPost.push({ item: it, plan: p });
+      } else if (p.action === 'post') {
+        var target = (wallets || []).find(w => w.id === p.draft.walletId);
+        var cutoff = target && target.manualInboxBefore;
+        // Adding the missing line must not silently release older receipts into the ledger.
+        // A person can still post any held receipt from its explicit inbox action.
+        if (Number.isFinite(cutoff) && (!Number.isFinite(it.createdAt) || it.createdAt <= cutoff)) {
+          out.held.push({item: it, plan: Object.assign({}, p, {action:'hold', reason:'line_added_after_receipt',
+            message:'المحفظة اتضافت بعد العملية. راجعها وأكّد تسجيلها.'})});
+        } else out.toPost.push({ item: it, plan: p });
+      }
       else if (p.action === 'hold') out.held.push({ item: it, plan: p });
     });
     out.count = out.pending.length + out.held.length;

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>جرّب محفظتي برو كضيف</title>
+<style>
+:root{color-scheme:light;--ink:#152920;--muted:#4c6356;--surface:#fffefa;--border:#d2dfd5;--accent:#086644;--bg:#f1f6ef}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,Tahoma,Arial,sans-serif}
+.wrap{max-width:57rem;margin-inline:auto;padding:clamp(1rem,4vw,2rem)}
+header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}
+.brand{font-weight:750}.chip{display:inline-block;color:var(--accent);background:#e6f3e8;border-radius:99px;padding:.2rem .65rem;font-size:.875rem;font-weight:700}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.55rem,5.5vw,2.35rem);line-height:1.3}h2{font-size:1.2rem}p{margin-block-start:.35rem}
+.hero{background:#09513d;color:#fff;border-radius:1.15rem;padding:clamp(1rem,4vw,1.75rem)}
+.hero p{color:#e5f3eb}.actions{display:flex;gap:.65rem;flex-wrap:wrap;margin-block-start:.9rem}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.55rem .9rem;border:1px solid var(--accent);border-radius:.65rem;background:var(--accent);color:#fff;font:inherit;font-weight:750;text-decoration:none;cursor:pointer}
+.btn.alt{background:#fff;color:#064e36;border-color:#fff}
+button.secondary{background:transparent;color:var(--accent)}
+button:disabled{cursor:default;background:#e1e8e2;color:#3d5b48;border-color:#b9c9bc}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid #ad6705;outline-offset:3px}
+section{margin-block-start:1.25rem}
+.lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin-block-start:.65rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:.9rem;padding:1rem;min-width:0;overflow-wrap:anywhere}
+.money{font-size:1.2rem;color:var(--accent);margin-block-start:.4rem}.muted{color:var(--muted)}
+.receipt{border-inline-start:4px solid #a96608;margin-block-start:.65rem}
+.receipt.done{border-inline-start-color:var(--accent)}
+dl{margin:.65rem 0;display:grid;gap:.35rem}dl div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3rem 1rem}dd{margin:0;font-weight:750}
+#result{margin-block-start:.75rem;color:#075737;font-weight:700}
+#result:empty{margin:0}
+footer{margin-block-start:1.2rem;color:var(--muted);font-size:.9rem}
+@media(max-width:31rem){.lines{grid-template-columns:1fr}.wrap{padding:.85rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><span class="brand">محفظتي برو</span><span class="chip">تجربة كضيف</span></header>
+<main>
+<div class="hero">
+<h1>جرّب الاستقبال التلقائي من غير تسجيل</h1>
+<p>ده دفتر محل تجريبي. افتح الوارد وأكّد عينة استلام، وشوف الرصيد بيتحدّث في الدفتر قدامك.</p>
+<div class="actions"><a class="btn alt" id="open-inbox" href="#demo-inbox">روح لصندوق الوارد</a><a class="btn" href="./">افتح حسابك</a></div>
+</div>
+<section aria-labelledby="wallets-title">
+<h2 id="wallets-title">محافظ محل التجربة</h2>
+<div class="lines">
+<article class="card"><h3>خط التجربة أ</h3><p class="muted">الرصيد حسب الدفتر</p><p class="money"><bdi id="main-balance">١٬٢٠٠٫٠٠</bdi> ج.م</p></article>
+<article class="card"><h3>خط التجربة ب</h3><p class="muted">الرصيد حسب الدفتر</p><p class="money"><bdi>٨٥٠٫٠٠</bdi> ج.م</p></article>
+</div>
+</section>
+<section aria-labelledby="demo-inbox">
+<h2 id="demo-inbox" tabindex="-1">صندوق الوارد <span class="chip" id="inbox-count">عملية للمراجعة</span></h2>
+<article class="card receipt" id="sample">
+<h3>استلام تجريبي</h3>
+<dl><div><dt>المبلغ</dt><dd><bdi>٢٥٠٫٠٠</bdi> ج.م</dd></div><div><dt>محفظة الاستلام</dt><dd>خط التجربة أ</dd></div><div><dt>المرسل</dt><dd>طرف تجريبي</dd></div><div><dt>الحالة</dt><dd id="receipt-state">مستنية التأكيد</dd></div></dl>
+<div class="actions"><button type="button" id="confirm">تأكيد في الدفتر التجريبي</button><button type="button" id="reset" class="secondary">ابدأ التجربة من جديد</button></div>
+<p id="result" role="status" aria-live="polite" aria-atomic="true"></p>
+</article>
+</section>
+</main>
+<footer>العينة مش تحويل فلوس حقيقي. مش محتاج حساب أو صلاحيات، ومفيش بيانات بتتحفظ. التجربة بتبدأ من جديد لو حدّثت الصفحة.</footer>
+</div>
+<script>
+'use strict';
+(() => {
+  let confirmed = false;
+  const byId = id => document.getElementById(id);
+  const format = new Intl.NumberFormat('ar-EG', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const startMinor = 120000, sampleMinor = 25000;
+  function paint() {
+    byId('main-balance').textContent = format.format((startMinor + (confirmed ? sampleMinor : 0)) / 100);
+    byId('receipt-state').textContent = confirmed ? 'اتسجّلت في دفتر التجربة' : 'مستنية التأكيد';
+    byId('inbox-count').textContent = confirmed ? 'مفيش عمليات للمراجعة' : 'عملية للمراجعة';
+    byId('sample').classList.toggle('done', confirmed);
+    byId('confirm').disabled = confirmed;
+    byId('confirm').textContent = confirmed ? 'العينة اتأكدت' : 'تأكيد في الدفتر التجريبي';
+  }
+  byId('open-inbox').addEventListener('click', () => byId('demo-inbox').focus({preventScroll:true}));
+  byId('confirm').addEventListener('click', () => {
+    if (confirmed) return;
+    confirmed = true;
+    paint();
+    byId('result').textContent = 'العينة اتسجّلت. رصيد خط التجربة أ زاد ٢٥٠ جنيه.';
+  });
+  byId('reset').addEventListener('click', () => {
+    confirmed = false;
+    paint();
+    byId('result').textContent = 'الدفتر التجريبي رجع لحالة البداية.';
+  });
+  paint();
+})();
+</script>
+</body>
+</html>

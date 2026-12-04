@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 44,
-  "versionName": "1.5.4",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.4.apk",
-  "sha256": "2c0c0503610f85f5b540cf6a3cac7a29405674a2ca6bd97967543e3776f0ff90",
-  "sizeBytes": 2526165,
-  "publishedAt": "2026-12-03T13:16:05Z",
+  "versionCode": 45,
+  "versionName": "1.5.5",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.5.apk",
+  "sha256": "e7635a2ac319f8766dd6433fc7cf4a85dde768ba9a1e938a211c65e67d65ca8e",
+  "sizeBytes": 2530084,
+  "publishedAt": "2026-12-04T03:19:53Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -43,6 +43,10 @@
     "44": {
       "ar": "تحسين فتح إعدادات الالتقاط ودخول حساب الاستقبال وإظهار رمز الربط.",
       "en": "Improve reception setup, sign-in and pairing QR."
+    },
+    "45": {
+      "ar": "شاشة استقبال مرتبة مع حالة الربط والمزامنة. تنبيه عام عند وصول عملية جديدة. دعم لوحة آخر اتصال على الكمبيوتر، من غير تضمين بيانات التحويل في التنبيه.",
+      "en": "Redesigned capture setup with pairing and sync status. Generic arrival notifications and scoped last-contact support for the desktop dashboard."
     }
   }
 }

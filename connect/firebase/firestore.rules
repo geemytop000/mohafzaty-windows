@@ -72,6 +72,17 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      // Last contact only: one status per shop, no transaction data.
+      match /captureHealth/latest {
+        allow get: if isReviewer(orgId) && connectOn(orgId);
+        allow list, delete: if false;
+        allow create, update: if isMember(orgId) && role(orgId) == 'device' && connectOn(orgId)
+          && request.resource.data.keys().hasOnly(['deviceUid', 'at'])
+          && request.resource.data.deviceUid == request.auth.uid
+          && request.resource.data.at == request.time
+          && (resource == null || request.time >= resource.data.at + duration.value(5, 'm'));
+      }
+
       // ---------- items ----------
       match /items/{itemId} {
         // Retention: an expired record is invisible to every client.

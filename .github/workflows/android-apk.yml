@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - release/prepare-official-1.5.5
     paths:
       - 'android/**'
       - 'site/.well-known/assetlinks.json'
@@ -16,6 +17,8 @@ permissions:
 
 jobs:
   build:
+    # The official website publication already contains the validated, signed artifact.
+    if: github.ref_name != 'main' || !startsWith(github.event.head_commit.message, 'Publish verified official Android')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -81,8 +84,8 @@ jobs:
       - name: Build signed APK and AAB
         working-directory: android
         env:
-          ANDROID_VERSION_CODE: ${{ github.run_number }}
-          ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
+          ANDROID_VERSION_CODE: ${{ github.ref_name == 'release/prepare-official-1.5.5' && '45' || github.run_number }}
+          ANDROID_VERSION_NAME: ${{ github.ref_name == 'release/prepare-official-1.5.5' && '1.5.5' || format('1.0.{0}', github.run_number) }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mohafzaty-release.jks
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -97,7 +100,17 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$GITHUB_WORKSPACE/mohafzaty-pro-android.apk"
           jarsigner -verify "$GITHUB_WORKSPACE/mohafzaty-pro-android.aab"
 
+      - name: Save signed candidate for pre-publication validation
+        if: github.ref_name == 'release/prepare-official-1.5.5'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-official-android-1.5.5
+          path: mohafzaty-pro-android.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Publish Android release
+        if: github.ref_name == 'main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-v1.0.${{ github.run_number }}

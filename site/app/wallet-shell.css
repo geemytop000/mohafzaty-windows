@@ -464,3 +464,57 @@ body.wallet-sheet-open { overflow: hidden; }
 }
 .wallet-reception-actions [data-inbox-open] { background: #086741; border-color: #086741; color: #fff; }
 @media (min-width: 1024px) { .wallet-reception-notice { bottom: 18px; right: 18px; } }
+
+/* One compact, consistent strip under the brand. The bell and the assistant keep their own emphasis. */
+#app .wallet-head { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 12px; }
+#app .wallet-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; align-items: stretch; }
+#app .wallet-shortcut {
+  box-sizing: border-box; display: flex; align-items: flex-start; flex-direction: column; justify-content: center;
+  min-width: 0; gap: 5px; padding: 8px; text-align: start; color: var(--wallet-text); background: var(--wallet-surface);
+  border: 1px solid var(--wallet-border); border-radius: 12px; font: inherit; cursor: pointer;
+}
+#app .wallet-shortcut:hover, #app .wallet-shortcut:focus-visible { border-color: var(--wallet-accent); }
+#app .wallet-shortcut-icon, .bot-title .ico {
+  position: relative; display: grid; place-items: center; flex: none; width: 29px; height: 29px;
+  border-radius: 9px; background: var(--wallet-bg); color: var(--wallet-accent);
+}
+#app .wallet-shortcut-icon svg, .bot-title .ico svg, .bot-send svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+#app .wallet-shortcut-copy { width: 100%; min-width: 0; display: grid; gap: 2px; }
+#app .wallet-shortcut-copy strong { font-size: .84rem; line-height: 1.24; overflow-wrap: anywhere; }
+#app .wallet-shortcut-copy small { color: var(--wallet-muted); font-size: .73rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app .wallet-shortcut--bell .wallet-shortcut-icon { background: #fff2cc; color: #704e07; }
+#app .wallet-bell-badge:not([hidden]) {
+  position: absolute; inset: -5px auto auto -5px; display: grid; place-items: center; min-width: 17px; height: 17px; box-sizing: border-box;
+  padding: 0 3px; border: 1px solid var(--wallet-surface); border-radius: 10px; background: #a12a22; color: #fff;
+  direction: ltr; font: 700 10px/1 system-ui, sans-serif;
+}
+#app .wallet-shortcut--assistant { background: var(--wallet-active); color: var(--wallet-text); }
+#app .wallet-shortcut--assistant .wallet-shortcut-icon { background: #086741; color: #fff; }
+.wallet-branches-modal { max-height: 86vh; overflow-y: auto; }
+@media (min-width: 680px) {
+  #app .wallet-controls { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  #app .wallet-shortcut { min-height: 57px; }
+}
+@media (min-width: 1200px) {
+  #app .wallet-shortcut { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding-inline: 10px; }
+}
+.bot-modal-ov .bot-box { background: var(--wallet-surface); border-color: var(--wallet-border); color: var(--wallet-text); }
+.bot-modal-ov .bot-head { background: #104934; gap: 8px; padding: 10px 12px; }
+.bot-modal-ov .bot-title { min-width: 0; gap: 8px; }
+.bot-modal-ov .bot-title .ico { width: 34px; height: 34px; background: #dfefe6; color: #07593a; }
+.bot-modal-ov .bot-title .sub { color: #d7eae0; }
+.bot-modal-ov .bot-act { flex: none; }
+.bot-modal-ov .bot-btn-mini, .bot-modal-ov .bot-send { min-height: 44px; }
+.bot-modal-ov .bot-chips, .bot-modal-ov .bot-input-area { background: var(--wallet-surface); border-color: var(--wallet-border); }
+.bot-modal-ov .bot-chip { background: var(--wallet-active); color: var(--wallet-text); border-color: var(--wallet-border); }
+.bot-modal-ov .bot-msgs { background: var(--wallet-bg); }
+.bot-modal-ov .bot-msg.bot, .bot-modal-ov .bot-input { background: var(--wallet-surface); color: var(--wallet-text); border-color: var(--wallet-border); }
+.bot-modal-ov .bot-input { min-width: 0; font-size: 16px; }
+.bot-modal-ov .bot-send { color: white; background: #086741; padding-inline: 13px; }
+.bot-modal-ov .bot-input-area { padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 480px) { .bot-modal-ov .bot-box { height: 85dvh; max-height: 85dvh; } }
+
+.fab-bot[hidden] { display: none !important; }

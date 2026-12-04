@@ -1,12 +1,16 @@
 'use strict';
 (function (root) {
 function connectBellChip({state, getCurrentUser, connectBellCount}) {
-  if (!state.connect.source) {
-    if (getCurrentUser().role === 'cashier') return '';
-    return '<button type="button" class="chip noprint" data-act="tab" data-tab="connect" aria-label="ربط الإشعارات للدفتر">🔔 ربط الإشعارات</button>';
-  }
-  const n = connectBellCount().count;
-  return '<button type="button" class="chip noprint" style="cursor:pointer;position:relative" data-act="bell" title="عمليات من الإشعارات محتاجة مراجعتك">🔔 <span id="bellBadge" style="display:' + (n ? 'inline-block' : 'none') + ';background:#B3261E;color:#fff;border-radius:10px;min-width:18px;padding:0 5px;font-size:11px;text-align:center;font-weight:700">' + (n > 99 ? '99+' : n) + '</span></button>';
+  const linked = Boolean(state.connect.source);
+  if (!linked && getCurrentUser().role === 'cashier') return '';
+  const n = linked ? connectBellCount().count : 0;
+  const route = linked ? 'data-act="bell"' : 'data-act="tab" data-tab="connect"';
+  const icon = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg>';
+  return '<button type="button" class="wallet-shortcut wallet-shortcut--bell" ' + route +
+    '><span class="wallet-shortcut-icon">' + icon +
+    (linked ? '<span id="bellBadge" class="wallet-bell-badge"' + (n ? '' : ' hidden') + '>' + (n > 99 ? '99+' : n) + '</span>' : '') +
+    '</span><span class="wallet-shortcut-copy"><strong>الإشعارات</strong><small>' +
+    (linked ? 'صندوق الوارد' : 'ربط الاستقبال') + '</small></span></button>';
 }
 
 function receiptDetails(item, receipt, esc, fmt, currency) {

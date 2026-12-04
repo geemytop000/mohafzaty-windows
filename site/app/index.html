@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=reception-notice-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=shortcuts-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -493,7 +493,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 </style>
 
 <script src="connect-ledger.js"></script>
-<script src="connect-bell-view.js"></script>
+<script src="connect-bell-view.js?v=shortcuts-20261204"></script>
 <script src="connect-qrcode.js"></script>
 <script>
 (function () {
@@ -2670,21 +2670,27 @@ function getShiftSummary(cashierName) {
 }
 
 
+function walletShortcut(action, icon, title, caption, options = {}) {
+  const appearance = options.pressed === undefined ? '' : ' aria-label="تبديل الوضع الليلي" aria-pressed="' + options.pressed + '"';
+  return '<button type="button" class="wallet-shortcut' + (options.accent ? ' wallet-shortcut--' + options.accent : '') +
+    '" data-act="' + action + '"' + appearance + '><span class="wallet-shortcut-icon">' + navIcon(icon) +
+    '</span><span class="wallet-shortcut-copy"><strong>' + esc(title) + '</strong><small>' + esc(caption) +
+    '</small></span></button>';
+}
+
 function headerHtml() {
-  const tenant = currentTenant();
-  const curUser = getCurrentUser();
-  const tenantChip = '<button type="button" class="chip-tenant noprint" data-act="tenantModal" title="تبديل الفرع أو المؤسسة">🏢 ' + esc(tenant.name) + ' ▾</button>';
-  const userChip = '<button type="button" class="chip-user noprint" data-act="userModal" title="تبديل المستخدم">👤 ' + esc(curUser.name) + ' (' + esc(roleLabel(curUser.role)) + ') ▾</button>';
-  
-
-  const acctChip = '<button type="button" class="chip noprint" style="cursor:pointer" data-act="acct" title="حسابي والمزامنة">☁️ حسابي</button>';
-  const darkToggleChip = '<button type="button" class="chip noprint" style="cursor:pointer;font-size:14px;padding:2px 8px;background:var(--paper);border-color:var(--border);color:var(--ink)" data-act="toggleDark" title="تغيير المظهر">☀️/🌙</button>';
-
+  const tenant = currentTenant(), curUser = getCurrentUser();
+  const dark = document.body.classList.contains('dark-mode');
+  const userTitle = {admin:'المدير', cashier:'الكاشير', accountant:'المحاسب'}[curUser.role] || 'المستخدم';
   return '<header class="head wallet-head"><div class="wallet-brand"><img src="icon-192.png" width="46" height="46" alt=""><div><h1>محفظتي برو</h1>' +
-    '<p>' + esc(S().shopName) + '</p></div></div><div class="wallet-controls">' +
-    connectBellChip() + tenantChip + userChip + acctChip + darkToggleChip +
-    '<button type="button" class="chip noprint" data-act="openProfiles">الحسابات</button>' +
-    '<button type="button" class="chip noprint" data-act="openAssistant">المساعد الذكي</button></div></header>';
+    '<p>' + esc(S().shopName) + '</p></div></div><div class="wallet-controls noprint" role="group" aria-label="اختصارات محفظتي برو">' +
+    connectBellChip() +
+    walletShortcut('tenantModal', 'branch', 'الفروع والمؤسسات', tenant.name) +
+    walletShortcut('userModal', 'cust', userTitle, curUser.name === userTitle ? 'تبديل المستخدم' : curUser.name) +
+    walletShortcut('acct', 'cloud', 'حسابي', 'المزامنة والملف') +
+    walletShortcut('toggleDark', dark ? 'moon' : 'sun', 'المظهر', dark ? 'الوضع الليلي' : 'الوضع الفاتح', {pressed:dark}) +
+    walletShortcut('openAssistant', 'assistant', 'المساعد الذكي', 'اسأل عن دفترك', {accent:'assistant'}) +
+    '</div></header>';
 }
 function currentLegacyReview() {
   if (getCurrentUser().role === 'cashier') return { items: [], unavailable: false };
@@ -2745,6 +2751,12 @@ function navIcon(name) {
     wallets: '<rect x="3" y="6" width="18" height="15" rx="2"/><path d="M3 9h18M16 14h2"/><path d="M7 6V4a1 1 0 0 1 1-1h10"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8z"/>',
     support: '<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2zM20 13h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z"/><path d="M16 20c-.8 1-2 1.5-4 1.5"/>',
+    branch: '<rect x="3" y="14" width="5" height="6" rx="1"/><rect x="16" y="14" width="5" height="6" rx="1"/><rect x="8" y="3" width="8" height="5" rx="1"/><path d="M12 8v3m-6 3v-3h12v3"/>',
+    cloud: '<path d="M7 18h11a4 4 0 0 0 .3-8A6 6 0 0 0 7 9a4.5 4.5 0 0 0 0 9Z"/><path d="m10 14 2 2 3-3"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
+    moon: '<path d="M20 15.5A8.8 8.8 0 0 1 8.5 4 8.7 8.7 0 1 0 20 15.5Z"/>',
+    assistant: '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="m12 7 1 2.4 2.5 1.1-2.5 1.1L12 14l-1-2.4-2.5-1.1L11 9.4z"/>',
+    send: '<path d="M3 11.5 21 3l-5 18-4-8-9-1.5Z"/><path d="M12 13 21 3"/>',
     more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
   };
   return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (paths[name] || paths.more) + '</svg>';
@@ -3299,13 +3311,29 @@ function lockHtml() {
    Render + events
 ========================================================= */
 
+function legacyTenantChoices(tenants) {
+  const known = new Set(tenants.map(t => t.id));
+  try {
+    const old = JSON.parse(lsGet('wl:profiles') || '[]');
+    return (Array.isArray(old) ? old : []).filter(item => {
+      if (!item || !/^p[a-z0-9]+$/.test(item.id) || typeof item.name !== 'string' || known.has(item.id)) return false;
+      known.add(item.id);
+      return true;
+    });
+  } catch (e) { return []; }
+}
 function showTenantModal() {
   const tenants = getTenants();
+  const legacy = legacyTenantChoices(tenants);
+  const row = t => '<button type="button" class="mdl-row' + (t.id === PROFILE ? ' on' : '') +
+    '" data-t="' + esc(t.id) + '">' + esc(t.name) + (t.id === PROFILE ? ' (الدفتر الحالي ✓)' : '') + '</button>';
   const ov = document.createElement('div');
   ov.dir = 'rtl'; ov.className = 'mdl-ov noprint';
-  ov.innerHTML = '<div class="mdl"><h3>🏢 إدارة الفروع والمؤسسات (Multi-Tenancy)</h3>' +
-    '<div class="hint">كل فرع أو شركة لها قاعدة بيانات ودفتر مستقل تماماً ومعزول ومشفّر.</div>' +
-    tenants.map(t => '<button class="mdl-row' + (t.id === PROFILE ? ' on' : '') + '" data-t="' + t.id + '">' + esc(t.name) + (t.id === PROFILE ? ' (الفرع الحالي ✓)' : '') + '</button>').join('') +
+  ov.innerHTML = '<div class="mdl wallet-branches-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-branches-title">' +
+    '<h3 id="wallet-branches-title">إدارة الفروع والمؤسسات</h3>' +
+    '<div class="hint">اختار الفرع أو المؤسسة اللي عايز تفتح دفترها.</div>' +
+    tenants.map(row).join('') +
+    (legacy.length ? '<h4>دفاتر سابقة على الجهاز</h4>' + legacy.map(row).join('') : '') +
     '<hr class="rule"><label>إضافة فرع أو حساب منشأة جديد</label>' +
     '<input id="newTenantName" placeholder="اسم الفرع الجديد (مثال: فرع المعادي)">' +
     '<div class="mdl-b"><button class="mdl-ok" id="btnNewTenant">➕ إضافة الفرع</button><button class="mdl-x">إغلاق</button></div></div>';
@@ -3422,7 +3450,7 @@ function connectBellCount() {
 function connectUpdateBadge() {
   const b = $('bellBadge'); if (!b) return;
   const n = connectBellCount().count;
-  b.textContent = n > 99 ? '99+' : String(n); b.style.display = n ? 'inline-block' : 'none';
+  b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n;
 }
 // Acknowledgement is per authorized account, ledger, shop and browser. The inbox stays the source of truth.
 const connectNoticeSeen = new Map();
@@ -4136,7 +4164,6 @@ async function handleClick(e) {
       render();
       $('app').querySelector('[data-act="mobileMore"]').focus();
       return;
-    case 'openProfiles': return $('walletProfilesLauncher').click();
     case 'openAssistant': return $('fabBot').click();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
@@ -4183,10 +4210,13 @@ async function handleClick(e) {
       await persist('settings');
       toast(state.settings.customPasswordsEnabled ? 'تم تفعيل نظام كلمات السر المختلفة لكل قسم ✓' : 'تم تفعيل نظام كلمة السر الموحدة ✓');
       return render();
-    case 'toggleDark':
+    case 'toggleDark': {
       const isDark = document.body.classList.toggle('dark-mode');
       try { localStorage.setItem('wl:dark', isDark ? '1' : '0'); } catch(e){}
+      render();
+      $('app').querySelector('[data-act="toggleDark"]')?.focus({preventScroll:true});
       return;
+    }
     case 'editCatPwModal': return editCatPwModal(el.dataset.cat, el.dataset.lbl);
     case 'resetCatPw': return resetCatPw(el.dataset.cat);
     case 'copyDeviceId':
@@ -5217,32 +5247,6 @@ async function delSection(id) {
   state.settings.sections = S().sections.filter(x => x.id !== id);
   await persist('settings'); render();
 }
-function addProfileBtn() {
-  const b = document.createElement('button');
-  b.id = 'walletProfilesLauncher';
-  b.className = 'fab noprint'; b.textContent = '🏢'; b.title = 'تبديل الحساب (أفراد / شركات)'; b.style.background = '#8C6E2F';
-  b.onclick = function () {
-    let ps = []; try { ps = JSON.parse(localStorage.getItem('wl:profiles') || '[]'); } catch (e) {}
-    const list = [{ id: 'main', name: 'الحساب الأساسي' }].concat(ps);
-    const ov = document.createElement('div');
-    ov.dir = 'rtl'; ov.className = 'mdl-ov noprint';
-    ov.innerHTML = '<div class="mdl"><h3>🏢 الحسابات (أفراد / شركات)</h3>' + list.map(function (x) {
-      return '<button class="mdl-row' + (x.id === PROFILE ? ' on' : '') + '" data-p="' + x.id + '">' + esc(x.name) + (x.id === PROFILE ? ' ✓' : '') + '</button>';
-    }).join('') + '<label>إنشاء حساب جديد</label><input id="pn" placeholder="اسم الفرد أو الشركة"><div class="mdl-b"><button class="mdl-ok" id="pnok">إنشاء</button><button class="mdl-x">إغلاق</button></div></div>';
-    document.body.appendChild(ov);
-    ov.querySelector('.mdl-x').onclick = function () { ov.remove(); };
-    ov.querySelectorAll('[data-p]').forEach(function (btn) { btn.onclick = function () { localStorage.setItem('wl:cur', btn.dataset.p); location.reload(); }; });
-    ov.querySelector('#pnok').onclick = function () {
-      const n = ov.querySelector('#pn').value.trim(); if (!n) return;
-      const id = 'p' + Date.now().toString(36);
-      localStorage.setItem('wl:profiles', JSON.stringify(ps.concat([{ id: id, name: n }])));
-      localStorage.setItem('wl:cur', id); location.reload();
-    };
-  };
-  document.body.appendChild(b);
-}
-addProfileBtn();
-
 /* =========================================================
    المزامنة بين الأجهزة (مشفّرة AES-GCM على Firebase Realtime DB)
 ========================================================= */
@@ -5988,6 +5992,7 @@ function openBotModal() {
   const ov = document.createElement('div');
   ov.className = 'bot-modal-ov noprint';
   ov.id = 'botModalOverlay';
+  ov.dir = 'rtl';
   
   const chips = [
     '➕ أضيف خط إزاي؟',
@@ -6008,9 +6013,9 @@ function openBotModal() {
     '📏 حدود استخدام فودافون'
   ];
 
-  ov.innerHTML = '<div class="bot-box">' +
+  ov.innerHTML = '<div class="bot-box" role="dialog" aria-modal="true" aria-labelledby="wallet-bot-title">' +
     '<div class="bot-head">' +
-    '<div class="bot-title"><span class="ico">🤖</span><div><h3>المساعد الذكي</h3><div class="sub">إجابات من الدفتر المفتوح</div></div></div>' +
+    '<div class="bot-title"><span class="ico">' + navIcon('assistant') + '</span><div><h3 id="wallet-bot-title">المساعد الذكي</h3><div class="sub">اسأل عن الدفتر المفتوح</div></div></div>' +
     '<div class="bot-act">' +
     '<button type="button" class="bot-btn-mini" id="botClearBtn" title="مسح المحادثة">🗑️ مسح</button>' +
     '<button type="button" class="bot-btn-mini" id="botCloseBtn" title="إغلاق">✕</button>' +
@@ -6024,7 +6029,7 @@ function openBotModal() {
 
     '<div class="bot-input-area">' +
     '<input type="text" class="bot-input" id="botInput" placeholder="اكتب سؤالك هنا... (مثال: كاش الدرج كام؟)" autocomplete="off">' +
-    '<button type="button" class="bot-send" id="botSendBtn" title="إرسال">🚀</button>' +
+    '<button type="button" class="bot-send" id="botSendBtn" aria-label="إرسال">' + navIcon('send') + '</button>' +
     '</div></div>';
 
   document.body.appendChild(ov);
@@ -6098,8 +6103,8 @@ function addBotFab() {
   const b = document.createElement('button');
   b.className = 'fab-bot noprint';
   b.id = 'fabBot';
-  b.title = 'اسأل مساعد الدفتر الذكي 🤖';
-  b.innerHTML = '🤖<span class="bot-badge">AI</span>';
+  b.title = 'اسأل مساعد الدفتر الذكي';
+  b.hidden = true;
   b.onclick = openBotModal;
   document.body.appendChild(b);
 }

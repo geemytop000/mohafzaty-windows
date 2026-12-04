@@ -16,12 +16,19 @@
   var REASONS = {
     unparsed: 'الرسالة مش مقروءة أوتوماتيك، اكتب المبلغ والنوع',
     direction_unknown: 'اتجاه الحركة مش معروف، اختار استلام أو تحويل',
-    no_wallet_last4: 'الرسالة مفيهاش آخر 4 أرقام الخط، اختار الخط',
-    no_wallet_match: 'مفيش خط عندك بنفس آخر 4 أرقام، اختار الخط',
-    ambiguous_wallet: 'أكتر من خط بنفس آخر 4 أرقام، اختار الخط',
+    no_wallet_last4: 'رقم المحفظة مش واضح في الإشعار. اختار المحفظة.',
+    no_wallet_match: 'مفيش محفظة عندك مطابقة لرقم العملية. اختار المحفظة.',
+    ambiguous_wallet: 'في أكتر من محفظة محتملة. اختار المحفظة الصح.',
     no_date: 'التاريخ مش واضح، اختاره',
     bad_amount: 'المبلغ مش صحيح، راجعه'
   };
+
+  function holdMessage(reason, direction) {
+    var side = direction === 'in' ? 'الاستلام' : direction === 'out' ? 'التحويل' : '';
+    if (side && reason === 'no_wallet_match') return 'مفيش محفظة عندك مطابقة لرقم ' + side + '. اختار المحفظة.';
+    if (side && reason === 'no_wallet_last4') return 'رقم محفظة ' + side + ' مش واضح في الإشعار. اختار المحفظة.';
+    return REASONS[reason] || reason;
+  }
 
   function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩۰-۹]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(d) % 10); }).replace(/\D/g, ''); }
 
@@ -79,7 +86,7 @@
     else if (!type) reason = 'direction_unknown';
     else if (!(amount > 0) || !isFinite(amount)) reason = 'bad_amount';
     else if (!date && !reason) reason = 'no_date';
-    if (reason) return { action: 'hold', reason: reason, message: REASONS[reason] || reason, draft: { type: type || '', amount: amount > 0 ? amount : 0, date: date || '', walletId: walletId || '' } };
+    if (reason) return { action: 'hold', reason: reason, message: holdMessage(reason, s.direction), draft: { type: type || '', amount: amount > 0 ? amount : 0, date: date || '', walletId: walletId || '' } };
     return { action: 'post', draft: { type: type, amount: amount, date: date, walletId: walletId, sourceImportId: importKey(item) } };
   }
 

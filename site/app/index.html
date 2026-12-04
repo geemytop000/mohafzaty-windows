@@ -492,7 +492,7 @@ body.dark-mode #app .mobile-tabs-more .mobile-more-item.on{background:#1A3320;co
 
 </style>
 
-<script src="connect-ledger.js"></script>
+<script src="connect-ledger.js?v=wallet-copy-20261204"></script>
 <script src="connect-bell-view.js?v=capture-health-20261204"></script>
 <script src="connect-qrcode.js"></script>
 <script>
@@ -1294,10 +1294,11 @@ function modalShell(html) {
 }
 
 // تأكيد داخل التطبيق (بديل confirm الأصلي اللي بيتمنع في بعض البيئات)
-function askConfirm(msg) {
+function askConfirm(msg, {detail = '', confirmLabel = 'تأكيد'} = {}) {
   return new Promise(function(resolve) {
     const ov = modalShell('<div style="font-weight:700;font-size:16px;line-height:1.7;margin-bottom:14px;text-align:center">' + esc(msg) + '</div>' +
-      '<button class="btn-save" data-ac="yes">تأكيد</button><button class="modal-close" data-ac="no" style="margin-top:0">إلغاء</button>');
+      (detail ? '<p class="hint" style="margin:0 0 14px;text-align:center">' + esc(detail) + '</p>' : '') +
+      '<button class="btn-save" data-ac="yes">' + esc(confirmLabel) + '</button><button class="modal-close" data-ac="no" style="margin-top:0">إلغاء</button>');
     ov.style.zIndex = document.querySelector('.wallet-form-overlay') ? '100010' : '3000';
     ov.addEventListener('click', function(e) {
       const b = e.target.closest ? e.target.closest('[data-ac]') : null;
@@ -5230,7 +5231,10 @@ async function approvePhoneCapture() {
   const endpoint = document.querySelector('meta[name="wallet-inbox-endpoint"]')?.content;
   try {
     if (!endpoint) return toast('تفعيل الالتقاط بحساب المحفظة غير متاح حاليًا.');
-    if (!(await askConfirm('تسمح للتليفون اللي بدأت منه الطلب بإرسال عمليات الإشعارات للدفتر المفتوح؟ وافق بس لو كنت لسه ضغطت تفعيل الالتقاط على التليفون.'))) return;
+    if (!(await askConfirm('تربط موبايل الاستقبال بالدفتر ده؟', {
+      detail: 'الموبايل هيبعت عملياته للدفتر. لو ما طلبتش الربط، اختار إلغاء.',
+      confirmLabel: 'ربط الموبايل'
+    }))) return;
     const url = new URL(endpoint);
     if (url.protocol !== 'https:' || fbAuth.currentUser?.uid !== user.uid || cloudUser?.uid !== user.uid) return;
     url.pathname = '/api/wallet-capture/' + encodeURIComponent(PROFILE) + '/' + match[1];
@@ -5239,7 +5243,7 @@ async function approvePhoneCapture() {
       headers: { Authorization: 'Bearer ' + await user.getIdToken() }
     });
     if (!response.ok) throw new Error('capture_not_approved');
-    toast('تم السماح بالالتقاط. ارجع لشاشة إعداد الالتقاط على التليفون.');
+    toast('وافقت على الربط. ارجع لشاشة الاستقبال على الموبايل.');
   } catch (e) {
     toast('تعذّر تفعيل الالتقاط. ارجع للتليفون وابدأ طلب ربط جديد.');
   } finally {

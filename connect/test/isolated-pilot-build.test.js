@@ -164,7 +164,7 @@ test('approval routes on an already-open wallet without waiting for inbox connec
     window:{firebaseSdkReady:Promise.resolve(true),addEventListener:(name,fn)=>{callbacks[name]=fn;}},
     history:{replaceState:()=>{location.hash='';}},
     document:{querySelector:()=>({content:'https://pilot.example.test'})},
-    toast:()=>{},askConfirm:body=>{shown.push(body);return confirmResult;},
+    toast:()=>{},askConfirm:(body,options)=>{shown.push([body, options]);return confirmResult;},
     authGate:async()=>{},load:async()=>{},connectBoot:()=>new Promise(()=>{}),goTab:()=>{},
     maybeStartWalletTour:()=>{},renderConnectNotice:()=>{},dismissWalletTour:()=>{closedTours++;},
     fetch:async (url,options)=>{requests.push([url.pathname,options]);return {ok:true};}
@@ -175,6 +175,9 @@ test('approval routes on an already-open wallet without waiting for inbox connec
   const first=callbacks.hashchange();
   assert.equal(closedTours,1,'Android approval takes precedence over an open tour');
   assert.equal(shown.length,1);
+  assert.equal(shown[0][0], 'تربط موبايل الاستقبال بالدفتر ده؟');
+  assert.match(shown[0][1].detail, /لو ما طلبتش الربط، اختار إلغاء/);
+  assert.equal(shown[0][1].confirmLabel,'ربط الموبايل');
   assert.equal(location.hash,'');
   assert.equal(requests.length,0,'no request until the owner confirms');
   await callbacks.hashchange();

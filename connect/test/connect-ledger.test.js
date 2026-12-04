@@ -23,7 +23,11 @@ test('money sent posts as ايداع', () => {
 });
 test('no matching wallet holds with a reason, never guesses', () => {
   const p = L.plan(withSummary({ walletLast4: '9999' }), wallets, []);
-  assert.equal(p.action, 'hold'); assert.equal(p.reason, 'no_wallet_match'); assert.ok(p.message);
+  assert.equal(p.action, 'hold'); assert.equal(p.reason, 'no_wallet_match');
+  assert.equal(p.message, 'مفيش محفظة عندك مطابقة لرقم الاستلام. اختار المحفظة.');
+  const outgoing = L.plan(withSummary({ direction: 'out', walletLast4: '9999' }), wallets, []);
+  assert.deepEqual([outgoing.action, outgoing.reason], ['hold','no_wallet_match']);
+  assert.equal(outgoing.message, 'مفيش محفظة عندك مطابقة لرقم التحويل. اختار المحفظة.');
   assert.equal(p.draft.walletId, '');
 });
 test('two wallets with the same last 4 hold as ambiguous', () => {

@@ -567,5 +567,63 @@ body.dark-mode .capture-health #capture-health-details > .capture-health-unknown
 /* On explicit navigation, bring the destination into view and briefly mark it. */
 #wallet-section-start, #wallet-inbox-start { scroll-margin-block-start: 14px; }
 #wallet-inbox-start { margin: 0 0 .4rem; border-radius: 8px; }
-.wallet-section-revealed { outline: 2px solid var(--wallet-accent); outline-offset: 3px; border-radius: 10px; }
+/* These are programmatically focused scroll destinations, not interactive controls. */
+#wallet-section-start:focus, #wallet-inbox-start:focus { outline: none; }
+.wallet-section-revealed { position: relative; }
+.wallet-section-revealed::before {
+  content: ""; position: absolute; inset-block-start: -6px; inset-inline-start: 1rem;
+  inline-size: 2.5rem; block-size: 3px; border-radius: 8px;
+  background: var(--wallet-accent); pointer-events: none;
+}
 #app .wallet-shortcut--bell[aria-current="page"] { background:var(--wallet-active); border-color:var(--wallet-accent); }
+
+/* Keep pairing distinct from confirmation alerts and from transaction state. */
+.wallet-pairing-head { display:flex; align-items:flex-start; gap:.75rem; }
+.wallet-pairing-head > div { min-inline-size:0; }
+.wallet-pairing-head .hint { margin:.25rem 0 0; color:var(--wallet-muted); }
+.wallet-pairing-icon {
+  display:grid; place-items:center; inline-size:2.6rem; block-size:2.6rem; flex:none;
+  border-radius:.85rem; background:var(--wallet-active); color:var(--wallet-accent);
+}
+.wallet-pairing-icon svg { inline-size:1.3rem; block-size:1.3rem; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+#app .wallet-pairing-panel h3, .wallet-direct-approval .modal-card h3 {
+  margin:0; padding:0; border:0; color:var(--wallet-text); font-size:1rem;
+}
+#app .wallet-pairing-body { display:grid; gap:1rem; align-items:center; margin-block-start:.85rem; }
+#app .wallet-pairing-steps { padding-inline-start:1.25rem; margin:0 0 .75rem; line-height:1.75; }
+#app .wallet-pairing-panel .wallet-pairing-qr {
+  margin:0; width:min(100%, 13.5rem); justify-self:center; padding:.45rem;
+  background:#fff; border:1px solid var(--wallet-border); border-radius:14px;
+}
+#app .wallet-pairing-panel button { padding-inline:1rem; }
+.wallet-pairing-expiry { margin:.5rem 0 0; color:var(--wallet-muted); font-size:.83rem; }
+.wallet-pairing-error { color:var(--wallet-text); border-inline-start:3px solid var(--wallet-accent); padding-inline-start:.6rem; }
+@media (min-width:560px) {
+  #app .wallet-pairing-body.is-visible { grid-template-columns:minmax(0,13.5rem) minmax(0,1fr); }
+}
+.wallet-direct-approval { padding:14px; }
+.wallet-direct-approval .modal-card, body.dark-mode .wallet-direct-approval .modal-card {
+  inline-size:min(100%, 25rem); padding:1rem; border-radius:18px;
+  background:var(--wallet-surface)!important; color:var(--wallet-text)!important;
+  border-color:var(--wallet-border)!important; box-shadow:0 16px 40px #091f2033;
+}
+.wallet-direct-ledger {
+  display:flex; align-items:baseline; justify-content:space-between; gap:10px;
+  margin-block:.85rem; padding:.6rem .75rem; border:1px solid var(--wallet-border); border-radius:.65rem;
+}
+.wallet-direct-ledger span, .wallet-direct-status { color:var(--wallet-muted); font-size:.85rem; }
+.wallet-direct-ledger bdi { font-weight:700; overflow-wrap:anywhere; }
+.wallet-direct-status { min-block-size:1.5em; line-height:1.55; }
+.wallet-direct-status[data-tone="ready"] { color:var(--wallet-accent); }
+.wallet-direct-status[data-tone="problem"] { color:var(--wallet-text); font-weight:700; }
+.wallet-direct-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+.wallet-direct-actions [data-direct-link], .wallet-direct-actions [data-direct-cancel] {
+  display:flex; align-items:center; justify-content:center; flex:1 1 7.5rem;
+  width:auto; min-block-size:44px; margin:0; text-align:center; text-decoration:none;
+}
+.wallet-direct-actions [data-direct-link][hidden] { display:none!important; }
+.wallet-direct-actions [data-direct-cancel] {
+  border:1px solid var(--wallet-border); color:var(--wallet-text)!important;
+  background:var(--wallet-surface)!important; background-image:none!important;
+}
+.wallet-direct-actions :is(a,button):focus-visible { outline:2px solid var(--wallet-accent); outline-offset:2px; }

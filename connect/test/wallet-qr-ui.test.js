@@ -21,14 +21,14 @@ function directPage(overrides = {}) {
   const handlers={}, timers=[];
   const location={hash:'#wallet-direct='+challenge,search:'',pathname:'/app/'};
   const link={hidden:true,removeAttribute(){delete this.href;},addEventListener(name,fn){click=fn;}};
-  const status={}, cancel={focus(){}}, card={setAttribute(){}};
-  const ov={style:{},isConnected:true,querySelector(selector){return ({
+  const status={dataset:{}}, cancel={focus(){}}, card={setAttribute(){}};
+  const ov={style:{},classList:{add(){}},isConnected:true,querySelector(selector){return ({
     '[data-direct-status]':status,'[data-direct-link]':link,'[data-direct-cancel]':cancel,'.modal-card':card
   })[selector];},addEventListener(name,fn){handlers[name]=fn;},remove(){this.isConnected=false;cancelled=true;}};
   let opened=0;
   const ctx=vm.createContext({location,cloudUser:{uid},PROFILE:profile,history:{replaceState(){location.hash='';}},
     currentWalletQrOwner:(active,ledger)=>valid && active===uid && ledger===profile,
-    dismissWalletTour(){},goTab:async()=>{},walletQrOrgId:()=>uid+'~'+profile,
+    dismissWalletTour(){},goTab:async()=>{},esc:String,currentTenant:()=>({name:'الدفتر الرئيسي'}),walletQrOrgId:()=>uid+'~'+profile,
     state:{connect:{source:{walletQr:true,noticeOrg:uid+'~'+profile}}},
     modalShell(markup){assert.match(markup,/>ربط الموبايل<\/a>/);opened++;return ov;},
     prepareWalletPairing:()=>new Promise(resolve=>{resolvePair=resolve;}),
@@ -97,4 +97,35 @@ test('native callback is constrained to the official App Link and the sealed loc
   assert.match(pending,/SecretBox.seal/);
   assert.match(manifest,/android:host="mohafzatypro.com" android:path="\/capture-link\/"/);
   assert.doesNotMatch(java,/@JavascriptInterface public boolean saveDevice|@JavascriptInterface public boolean pair\(/);
+});
+
+test('pairing panel keeps QR scoped to the current ledger and does not print the raw code',()=>{
+  const source={walletQr:true,noticeOrg:'owner~main'};
+  const ctx=vm.createContext({cloudUser:{uid:'owner'},getCurrentUser:()=>({role:'admin'}),
+    state:{connect:{source}},devicePairing:{walletUid:'owner',source,qr:'<svg id="sentinel"/>',code:'raw-code'},
+    walletQrMode:()=>true,esc:String});
+  vm.runInContext(html.slice(html.indexOf('function viewDevicePairing'),html.indexOf('var CAPTURE_SETUP_LINK')),ctx);
+  const matched=ctx.viewDevicePairing();
+  assert.match(matched,/مسح كود الربط/);
+  assert.match(matched,/id="sentinel"/);
+  assert.match(matched,/صالح ٨ دقائق ولمرة واحدة/);
+  assert.doesNotMatch(matched,/raw-code/);
+  ctx.state.connect.source={noticeOrg:'owner~second'};
+  assert.doesNotMatch(ctx.viewDevicePairing(),/id="sentinel"/);
+  assert.match(ctx.viewDevicePairing(),/اعرض رمز الربط/);
+});
+
+test('navigation still brings the section into view without the browser default viewport-sized focus ring',()=>{
+  const sheet=get('site/app/wallet-shell.css');
+  assert.match(sheet,/#wallet-section-start:focus, #wallet-inbox-start:focus \{ outline: none; \}/);
+  assert.match(sheet,/\.wallet-section-revealed::before/);
+  assert.match(sheet,/:is\(button,a,input,select,textarea\):focus-visible/);
+  const fn=html.slice(html.indexOf('function revealWalletSection'),html.indexOf('async function goTab'));
+  const seen=[];
+  const target={focus:o=>seen.push(o.preventScroll),scrollIntoView:o=>seen.push(o.block),classList:{add:()=>seen.push('marker'),remove:()=>seen.push('removed')}};
+  const ctx=vm.createContext({window:{requestAnimationFrame:f=>f(),matchMedia:()=>({matches:true}),setTimeout:f=>f()},
+    state:{tab:'connect'},walletTourDialog:null,$:()=>target});
+  vm.runInContext(fn,ctx);
+  ctx.revealWalletSection('connect');
+  assert.deepEqual(seen,[true,'marker','start','removed']);
 });

@@ -14,7 +14,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=official-155">
+<link rel="stylesheet" href="wallet-shell.css?v=pairing-polish-1">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -4428,6 +4428,18 @@ function viewDevicePairing() {
   if (!cloudUser || getCurrentUser().role === 'cashier') return '';
   const same = devicePairing.walletUid === cloudUser.uid && devicePairing.source === state.connect.source;
   const showQr = same && devicePairing.qr;
+  if (walletQrMode()) return '<section class="card wallet-pairing-panel" aria-labelledby="wallet-pairing-title">' +
+    '<div class="wallet-pairing-head"><span class="wallet-pairing-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0v3h3m3-3v6h-3"/></svg></span>' +
+    '<div><h3 id="wallet-pairing-title">ربط موبايل بالـQR</h3><p class="hint">اعرض الكود هنا وامسحه من الموبايل اللي عليه التحويلات.</p></div></div>' +
+    '<div class="wallet-pairing-body' + (showQr?' is-visible':'') + '">' +
+    (showQr ? '<div class="wallet-pairing-qr" role="img" aria-label="رمز QR لربط موبايل الاستقبال">' + devicePairing.qr + '</div>' : '') +
+    '<div><ol class="wallet-pairing-steps"><li>افتح <strong>إعداد الاستقبال</strong> على أندرويد.</li>' +
+    '<li>اختار <strong>مسح كود الربط</strong> ووجّه الكاميرا للكود.</li></ol>' +
+    '<button type="button" class="btn-save green" data-act="issueDevicePairing"' + (devicePairing.busy?' disabled':'') + '>' +
+    (devicePairing.busy?'جارِ تجهيز الكود…':showQr?'اعرض كود جديد':'اعرض رمز الربط') + '</button>' +
+    (showQr ? '<p class="wallet-pairing-expiry" role="status">صالح ٨ دقائق ولمرة واحدة.</p>' : '') +
+    (devicePairing.error ? '<p class="wallet-pairing-error" role="alert">' + esc(devicePairing.error) + '</p>' : '') +
+    '</div></div></section>';
   return '<section class="card"><h3>ربط هاتف الاستقبال</h3>' +
     '<p class="hint">' + (walletQrMode() ? 'استخدم إصدار أندرويد 1.5.6 أو أحدث. افتح إعداد الاستقبال واضغط «مسح كود الربط».' : 'افتح إعداد الاستقبال على الموبايل واضغط «مسح كود الربط».') + '</p>' +
     '<button type="button" class="btn-save green" data-act="issueDevicePairing"' +
@@ -4749,7 +4761,7 @@ function revealWalletSection(tab) {
     target.focus({preventScroll:true});
     target.classList.add('wallet-section-revealed');
     target.scrollIntoView({behavior: reduce ? 'instant' : 'smooth', block:'start'});
-    window.setTimeout(() => target.classList.remove('wallet-section-revealed'), 1500);
+    window.setTimeout(() => target.classList.remove('wallet-section-revealed'), 950);
   });
 }
 async function goTab(t, stillWanted = () => true, reveal = true) {
@@ -5569,11 +5581,15 @@ function walletDirectIntent(payload, challenge) {
 }
 function showWalletDirectApproval(uid, profile, challenge) {
   return new Promise(resolve => {
-    const ov = modalShell('<h3 id="wallet-direct-title">تربط موبايل الاستقبال بالدفتر المفتوح؟</h3>' +
-      '<p class="hint">اضغط «ربط الموبايل» بس لو بدأت الطلب من إعداد الاستقبال على نفس الموبايل.</p>' +
-      '<p class="hint" data-direct-status role="status">جارِ تجهيز الربط…</p>' +
-      '<a class="btn-save green" data-direct-link rel="noreferrer" hidden>ربط الموبايل</a>' +
-      '<button class="modal-close" data-direct-cancel type="button">إلغاء</button>');
+    const ledgerName = esc(currentTenant().name || 'الدفتر المفتوح');
+    const ov = modalShell('<div class="wallet-pairing-head"><span class="wallet-pairing-icon" aria-hidden="true"><svg viewBox="0 0 24 24">' +
+      '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4m-3-7 1 1 2-2"/></svg></span>' +
+      '<div><h3 id="wallet-direct-title">ربط موبايل الاستقبال</h3><p class="hint">وافق من نفس الموبايل اللي بدأت منه الطلب.</p></div></div>' +
+      '<div class="wallet-direct-ledger"><span>الدفتر</span><bdi>' + ledgerName + '</bdi></div>' +
+      '<p class="wallet-direct-status" data-direct-status data-tone="waiting" role="status">جارِ تجهيز الربط…</p>' +
+      '<div class="wallet-direct-actions"><a class="btn-save green" data-direct-link rel="noreferrer" hidden>ربط الموبايل</a>' +
+      '<button class="modal-close" data-direct-cancel type="button">إلغاء</button></div>');
+    ov.classList.add('wallet-direct-approval');
     ov.style.zIndex = '3000';
     const card = ov.querySelector('.modal-card');
     card.setAttribute('role','dialog'); card.setAttribute('aria-modal','true');
@@ -5589,6 +5605,7 @@ function showWalletDirectApproval(uid, profile, challenge) {
     };
     const expired = () => {
       staged = null; link.hidden = true; link.removeAttribute('href');
+      status.dataset.tone = 'problem';
       status.textContent = 'انتهت صلاحية الطلب. ابدأ ربط جديد من الموبايل أو استخدم الـQR.';
       cancel.focus();
     };
@@ -5624,7 +5641,8 @@ function showWalletDirectApproval(uid, profile, challenge) {
         if (!href) throw new Error('invalid_link');
         if (performance.now() >= pair.deadline) return expired();
         staged = {href,deadline:pair.deadline};
-        status.textContent = 'ضغطة واحدة هتأكد الربط وتفتح التطبيق.';
+        status.dataset.tone = 'ready';
+        status.textContent = 'جاهز للربط. الزر هيفتح التطبيق مباشرة.';
         // A non-secret href makes the control keyboard operable. The actual
         // one-use code stays in the closure, not the page or a fallback URL.
         link.href = '#';
@@ -5632,6 +5650,7 @@ function showWalletDirectApproval(uid, profile, challenge) {
         timer = setTimeout(expired,Math.max(0,pair.deadline - performance.now()));
       } catch (_) {
         if (!active()) return close();
+        status.dataset.tone = 'problem';
         status.textContent = 'تعذّر تجهيز الربط. ابدأ طلب جديد أو استخدم الـQR.';
       }
     })();

@@ -56,6 +56,8 @@ public final class CaptureState {
     public static void markConnected(Context c) { listenerConnected = true; set(c, "connectedAt", System.currentTimeMillis()); set(c, "connected", 1); }
     public static void markDisconnected(Context c) { listenerConnected = false; set(c, "disconnectedAt", System.currentTimeMillis()); set(c, "connected", 0); }
 
+    static boolean walletQr(Context c) { return p(c).getBoolean("wallet_qr_project", false); }
+
     public static String orgId(Context c) {
         String v = p(c).getString(ORG, null);
         return v == null || v.isEmpty() ? null : v;
@@ -96,8 +98,12 @@ public final class CaptureState {
      * key, never shown and never leaves the phone except to Google's sign-in.
      */
     public static synchronized void setDevice(Context c, String orgId, String email, String password) throws Exception {
+        setDevice(c, orgId, email, password, false);
+    }
+
+    static synchronized void setDevice(Context c, String orgId, String email, String password, boolean walletQr) throws Exception {
         String existing = orgId(c);
-        if (orgId != null && existing != null && !existing.equals(orgId)) {
+        if (orgId != null && existing != null && (!existing.equals(orgId) || walletQr(c) != walletQr)) {
             throw new IllegalStateException("wrong_shop");
         }
         SharedPreferences.Editor ed = p(c).edit();
@@ -106,7 +112,8 @@ public final class CaptureState {
         if (password == null || password.isEmpty()) ed.remove(DEVICE_PASS); else ed.putString(DEVICE_PASS, SecretBox.seal(c, password));
         if (orgId == null || email == null || password == null) ed.remove(BINDING);
         else ed.putString(BINDING, java.util.UUID.randomUUID().toString());
-        ed.apply();
+        if (orgId == null) ed.remove("wallet_qr_project"); else ed.putBoolean("wallet_qr_project", walletQr);
+        if (!ed.commit()) throw new IllegalStateException("device_save_failed");
     }
 
     /** Whether this app may receive wallet SMS. Read from the system, never assumed. */

@@ -42,6 +42,12 @@ public class NotificationAccessActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         setContentView(web);
         web.loadUrl("file:///android_asset/connect/notification-access.html");
+        finishWalletDirect(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        finishWalletDirect(intent);
     }
 
     @Override protected void onResume() {
@@ -77,6 +83,7 @@ public class NotificationAccessActivity extends Activity {
                 }
                 o.put("sync", ConnectClient.syncStatus(NotificationAccessActivity.this));
                 o.put("pairBusy", pairBusy);
+                o.put("walletDirect", BuildConfig.WALLET_QR_DIRECT);
                 o.put("pairError", pairError);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
@@ -168,22 +175,21 @@ public class NotificationAccessActivity extends Activity {
          * Pairs this phone with a shop. orgId and code come from the QR the shop screen shows. The phone makes its
          * own login, redeems the one-time code, and stores the login sealed. Blocks, so the page calls it async.
          */
-        @JavascriptInterface public boolean pair(String orgId, String code) {
-            return ConnectClient.pair(NotificationAccessActivity.this, orgId, code);
-        }
-
-        @JavascriptInterface public boolean matchesBoundShop(String target) {
-            String bound = CaptureState.orgId(NotificationAccessActivity.this);
-            return bound == null || bound.equals(target);
-        }
-
-        /** Manual route: a device account made by the seed script (email and password). */
-        @JavascriptInterface public boolean saveDevice(String orgId, String email, String password) {
-            try {
-                if (orgId == null || email == null || password == null || orgId.isEmpty() || email.isEmpty() || password.isEmpty()) return false;
-                CaptureState.setDevice(NotificationAccessActivity.this, orgId.trim(), email.trim(), password);
-                return true;
-            } catch (Exception ex) { return false; }
+        @JavascriptInterface public void beginWalletDirectPairing() {
+            runOnUiThread(() -> {
+                if (!BuildConfig.WALLET_QR_DIRECT || pairBusy || CaptureState.orgId(NotificationAccessActivity.this) != null) return;
+                try {
+                    String challenge = WalletDirectPairing.begin(NotificationAccessActivity.this);
+                    Intent next = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                            BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=official#wallet-direct=" + challenge));
+                    next.setClassName(NotificationAccessActivity.this, "com.google.androidbrowserhelper.trusted.LauncherActivity");
+                    startActivity(next);
+                } catch (Exception ignored) {
+                    WalletDirectPairing.clear(NotificationAccessActivity.this);
+                    pairError = "network";
+                    reload();
+                }
+            });
         }
 
         /** Opens the camera scanner. The scanned text goes to the pairing code only, never to the page. */
@@ -218,6 +224,7 @@ public class NotificationAccessActivity extends Activity {
         }
 
         @JavascriptInterface public void unpair() {
+            WalletDirectPairing.clear(NotificationAccessActivity.this);
             pairError = "";
             CaptureState.setPairState(NotificationAccessActivity.this, "none");
             try { CaptureState.setDevice(NotificationAccessActivity.this, null, null, null); } catch (Exception ignored) { }
@@ -231,13 +238,43 @@ public class NotificationAccessActivity extends Activity {
     private volatile boolean pairBusy = false;
     private volatile String pairError = "";
 
+    private void finishWalletDirect(Intent intent) {
+        if (!BuildConfig.WALLET_QR_DIRECT || intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        android.net.Uri link = intent.getData();
+        if (link == null || !"https".equals(link.getScheme()) || !"mohafzatypro.com".equals(link.getHost())
+                || !"/capture-link/".equals(link.getPath()) || link.getEncodedQuery() != null || pairBusy) return;
+        String fragment = link.getFragment();
+        if (fragment == null || !fragment.matches("[A-Za-z0-9_-]{30,700}") || CaptureState.orgId(this) != null) return;
+        try {
+            byte[] bytes = android.util.Base64.decode(fragment, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP);
+            String payload = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+            JSONObject env = new JSONObject(payload);
+            final String[] contents = parseQr(payload);
+            if (contents == null || env.optInt("v") != 2 || !contents[2].equals(FirebaseConfig.projectId(this,true))) return;
+            final String proof = WalletDirectPairing.take(this, env.optString("challenge"));
+            if (proof == null) { pairError = "bad_code"; reload(); return; }
+            pairBusy = true; pairError = "";
+            reload();
+            new Thread(() -> {
+                String reason = ConnectClient.pairWithReason(this,contents[0],contents[1],contents[2],proof);
+                pairError = "ok".equals(reason) ? "" : reason;
+                pairBusy = false;
+                if ("ok".equals(reason)) ConnectClient.syncSoon(this);
+                runOnUiThread(this::reload);
+            },"wallet-direct").start();
+        } catch (Exception ignored) { pairError = "bad_code"; reload(); }
+    }
+
     /** QR text: {"v":1,"org":...,"code":...,"project":...}. Anything else is refused as a bad code. */
     private static String[] parseQr(String text) {
         try {
             JSONObject q = new JSONObject(text == null ? "" : text.trim());
-            if (q.optInt("v") != 1) return null;
+            int version = q.optInt("v");
+            if (version != 1 && version != 2) return null;
             String org = q.optString("org", q.optString("o")), code = q.optString("code", q.optString("c")), project = q.optString("project", q.optString("p"));
             if (org.isEmpty() || code.isEmpty()) return null;
+            if (version == 2 && (project.isEmpty() || !org.contains("~") || !code.matches("[a-f0-9]{64}"))) return null;
+            if (version == 1 && (org.contains("~") || !code.matches("[A-Fa-f0-9]{32}"))) return null;
             return new String[]{org, code.toLowerCase(), project.isEmpty() ? null : project};
         } catch (Exception e) { return null; }
     }

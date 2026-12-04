@@ -35,7 +35,6 @@
     el('notification-reader').hidden = !!s.pilotSynthetic;
     el('extra-permissions').hidden = !!s.pilotSynthetic;
     el('capture-privacy').hidden = !!s.pilotSynthetic;
-    el('pairmanual').hidden = !!s.pilotSynthetic;
     el('updcard').hidden = !!s.pilotSynthetic;
     var sampleCard = el('pilot-sample-section');
     if (sampleCard) sampleCard.hidden = !s.pilotSynthetic || !linked(s);
@@ -58,7 +57,6 @@
     renderPair(s);
     updateCard.render(s.update);
     renderHero(s);
-    el('cfgstate').textContent = linked(s) ? 'الموبايل مربوط.' : '';
   }
   function linked(s) { return s.pairState === 'paired' || (!s.pairState && !!s.configured); }
   function renderHero(s) {
@@ -73,8 +71,8 @@
     } else if (!paired) {
       heading = s.pairState === 'revoked' ? 'ربط الموبايل اتلغى' : 'الموبايل مش مربوط';
       hint = 'اربط الموبايل عشان المعاملات تظهر في صندوق الوارد.';
-      action = 'pairscan';
-      caption = s.walletCaptureEnabled ? 'ربط الموبايل' : 'مسح كود الربط';
+      action = s.walletDirect ? 'pairdirect' : 'pairscan';
+      caption = s.walletDirect ? 'ربط من حساب الدفتر' : 'مسح كود الربط';
     } else if (s.pilotSynthetic) {
       heading = 'الموبايل مربوط للتجربة';
       hint = 'النسخة دي بتستخدم عينات بس، ومش بتقرأ إشعارات حقيقية.';
@@ -174,6 +172,8 @@
     var cls = s.pairBusy ? 'warn' : state === 'paired' ? 'ok' : state === 'revoked' ? 'bad' : '';
     el('pairstate').innerHTML = row('الحالة', st, cls) + (s.pairedAt && state !== 'none' ? row('وقت الربط', when(s.pairedAt)) : '');
     var walletCapture = !!s.walletCaptureEnabled;
+    el('pairdirect').hidden = !s.walletDirect || state === 'paired' || !!s.pairBusy;
+    el('pairdirect').disabled = !bridge || !!s.pairBusy;
     if (walletCapture) el('pairtext').textContent = 'الربط بيتم من حساب محفظتي برو، من غير كود.';
     el('pairscan').dataset.walletCapture = walletCapture ? 'yes' : '';
     el('pairscan').textContent = walletCapture ? 'ربط الموبايل' : 'مسح كود الربط';
@@ -201,6 +201,7 @@
   el('simgrant').onclick = function () { if (bridge && bridge.requestSimNumber) bridge.requestSimNumber(); };
   el('batterysettings').onclick = function () { if (bridge) bridge.openBatterySettings(); };
   el('smsgrant').onclick = function () { if (bridge) bridge.requestSmsPermissions(); };
+  el('pairdirect').onclick = function () { if (bridge && bridge.beginWalletDirectPairing) bridge.beginWalletDirectPairing(); };
   el('pairscan').onclick = function () {
     if (!bridge) return;
     if (this.dataset.walletCapture) bridge.authorizeWalletCapture();
@@ -263,33 +264,7 @@
     setTimeout(load, 1500); setTimeout(load, 6000);
     setTimeout(function () { el('selftest').disabled = false; load(); }, 13000);
   };
-  el('save').onclick = function () {
-    if (!bridge) { el('cfgstate').textContent = 'المعاينة بدون جهاز: الربط بيتحفظ على التليفون فقط.'; return; }
-    var org = el('org').value.trim();
-    if (!bridge.matchesBoundShop(org)) {
-      el('devpass').value = '';
-      el('code').value = '';
-      el('cfgstate').textContent = PAIR_ERR.wrong_shop;
-      return;
-    }
-    var de = el('devemail').value.trim(), dp = el('devpass').value;
-    if (de && dp) {
-      var ok2 = bridge.saveDevice(org, de, dp);
-      el('devpass').value = '';
-      el('cfgstate').textContent = ok2 ? 'تم حفظ حساب الجهاز.' : 'تعذر الحفظ.';
-      setTimeout(load, 400);
-      return;
-    }
-    var code = el('code').value.trim().toLowerCase();
-    el('code').value = '';
-    el('cfgstate').textContent = 'بيتم الربط...';
-    setTimeout(function () {
-      var ok = bridge.pair(org, code);
-      el('cfgstate').textContent = ok ? 'تم ربط التليفون بالمتجر.' : 'تعذر الربط: الكود اتستخدم أو انتهى، أو الرقم غلط. اطلب كود جديد.';
-      load();
-    }, 50);
-    setTimeout(load, 400);
-  };
+
   load();
   if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); } catch (e) {} setTimeout(load, 2500); }
   // Opening the screen again checks for a new build too (at most every 10 minutes), so the update card is already there.

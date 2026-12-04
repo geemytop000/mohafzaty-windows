@@ -69,6 +69,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="mohafzatypro-capture" android:host="setup" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="mohafzatypro.com" android:path="/capture-link/" />
+            </intent-filter>
         </activity>
         <activity
             android:name=".InstallGuideActivity"

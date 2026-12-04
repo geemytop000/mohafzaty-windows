@@ -18,6 +18,7 @@
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
+<meta name="wallet-qr-only" content="on">
 <!-- Google tag (gtag.js): track the production app only, not preview deployments. -->
 <script>
   if (["mohafzatypro.com", "www.mohafzatypro.com"].includes(window.location.hostname)) {
@@ -3504,9 +3505,10 @@ function connectAttach(source) {
 }
 function connectDetach() {
   captureStatusCheck = null;
+  qrDevicesView = null;
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
   clearTimeout(devicePairing.timer);
-  Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
+  Object.assign(devicePairing, { qr: '', code: '', directHref: '', orgId: '', busy: false, error: '' });
   Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], drafts:{}, noticeScope:''});
   render();
 }
@@ -4050,10 +4052,11 @@ function createWalletAutoPostManagement(app, db, org, ident) {
     }
   };
 }
-function connectFirestoreSource(app, ident) {
-  const db = app.firestore(), org = db.collection('orgs').doc(ident.orgId);
+function connectFirestoreSource(app, ident, walletQr = false) {
+  const db = app.firestore(), org = db.collection(walletQr ? 'qrWalletOrgs' : 'orgs').doc(ident.orgId);
   return {
     noticeOrg: ident.orgId,
+    walletQr,
     autoPostManagement: createWalletAutoPostManagement(app, db, org, ident),
     async getCaptureHealth() {
       const allowed = () => app.auth().currentUser?.uid === ident.uid;
@@ -4192,6 +4195,38 @@ async function connectUnlink() {
   } catch (e) {}
   state.connect.account = ''; connectDetach();
 }
+// Release gate: the QR-only UI is enabled only after the matching Wallet-project rules and APK.
+function walletQrMode() {
+  return document.querySelector('meta[name="wallet-qr-only"]')?.content === 'on';
+}
+function walletQrOrgId(uid, profile) {
+  return /^[A-Za-z0-9_-]{1,128}$/.test(uid || '') && /^[A-Za-z0-9_-]{1,64}$/.test(profile || '')
+    ? uid + '~' + profile : '';
+}
+function currentWalletQrOwner(uid, profile) {
+  return walletQrMode() && uid && profile === PROFILE && cloudUser?.uid === uid &&
+    fbAuth?.currentUser?.uid === uid && !state.locked && getCurrentUser().role === 'admin';
+}
+async function walletQrSource(uid, profile, create) {
+  const orgId = walletQrOrgId(uid,profile);
+  if (!orgId || !currentWalletQrOwner(uid,profile)) return null;
+  const app = firebase.app(), store = app.firestore();
+  const ref = store.collection('qrWalletOrgs').doc(orgId);
+  if (create) {
+    await store.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      if (!currentWalletQrOwner(uid,profile)) throw new Error('account_changed');
+      if (!snap.exists) tx.set(ref,{ownerUid:uid,ledgerId:profile,flags:{connect:true},retentionDays:30});
+    });
+  }
+  if (!currentWalletQrOwner(uid,profile)) return null;
+  const snapshot = await ref.get({source:'server'});
+  if (!currentWalletQrOwner(uid,profile) || !snapshot.exists) return null;
+  const d = snapshot.data();
+  if (d.ownerUid !== uid || d.ledgerId !== profile || d.flags?.connect !== true) throw new Error('invalid_owner');
+  return connectFirestoreSource(app,{uid,orgId,role:'owner'},true);
+}
+
 // Restore only a binding for the current signed-in wallet and the same Connect account.
 async function connectBoot() {
   inAppShell();
@@ -4202,6 +4237,11 @@ async function connectBoot() {
   const legacy = walletUid === legacyConnectWallet && lsGet('wl:connect') === '1';
   f.busy = true; f.err = ''; render();
   try {
+    if (walletQrMode()) {
+      const source = await walletQrSource(walletUid,PROFILE,false);
+      if (source && currentWalletQrOwner(walletUid,PROFILE) && !state.connect.source) connectAttach(source);
+      return;
+    }
     if (!boundUid && !legacy) return;
     const app = connectApp(); if (!app) return;
     const auth = app.auth();
@@ -4224,12 +4264,67 @@ async function connectBoot() {
     state.connect.account = ident.email || app.auth().currentUser?.phoneNumber || '';
     connectAttach(connectFirestoreSource(app, ident));
   } catch (e) {
-    f.err = 'الربط ما رجعش. اتأكد من النت واضغط «استعادة الربط».';
+    f.err = walletQrMode() ? 'تعذّر فتح الاستقبال. اتأكد من الإنترنت وحاول تاني.' : 'الربط ما رجعش. اتأكد من النت واضغط «استعادة الربط».';
   } finally { f.busy = false; render(); }
 }
 window.addEventListener('online', connectBoot);
-const devicePairing = { qr: '', code: '', orgId: '', walletUid: null, source: null, busy: false, error: '', timer: null };
+const devicePairing = { qr: '', code: '', directHref: '', orgId: '', walletUid: null, source: null, busy: false, error: '', timer: null };
+async function issueWalletQr(deviceChallenge = '') {
+  const uid = cloudUser?.uid, profile = PROFILE;
+  if (devicePairing.busy || !currentWalletQrOwner(uid,profile) ||
+      (deviceChallenge && !/^[a-f0-9]{64}$/.test(deviceChallenge))) return;
+  const orgId = walletQrOrgId(uid,profile);
+  if (!orgId) return toast('تعذّر تحديد الدفتر المفتوح.');
+  const active = () => currentWalletQrOwner(uid,profile);
+  Object.assign(devicePairing,{busy:true,error:'',qr:'',code:'',directHref:'',orgId:'',walletUid:uid,source:null});
+  clearTimeout(devicePairing.timer);
+  render();
+  let linked = state.connect.source?.walletQr && state.connect.source.noticeOrg === orgId ? state.connect.source : null;
+  try {
+    if (!linked) {
+      linked = await walletQrSource(uid,profile,true);
+      if (!linked || !active()) return;
+      connectAttach(linked);
+    }
+    const current = () => active() && state.connect.source === linked;
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+    const hash = await sha256(code);
+    const payload = {v:2,org:orgId,code,project:FB_CONFIG.projectId};
+    const qr = deviceChallenge ? null : qrcode(0,'M');
+    if (qr) { qr.addData(JSON.stringify(payload)); qr.make(); }
+    let serverTime = Date.now();
+    try {
+      const r = await fetch(location.pathname,{method:'HEAD',cache:'no-store'});
+      const t = Date.parse(r.headers.get('date') || '');
+      if (r.ok && Number.isFinite(t)) serverTime = t;
+    } catch (_) {}
+    if (!current() || !/^[a-f0-9]{64}$/.test(hash)) return;
+    const ttl = (deviceChallenge ? 2 : 8) * 60 * 1000;
+    await fbDb.collection('qrWalletOrgs').doc(orgId).collection('pairings').doc(hash).set({
+      createdBy:uid,createdAt:firebase.firestore.FieldValue.serverTimestamp(),
+      expiresAt:firebase.firestore.Timestamp.fromMillis(serverTime+ttl),usedBy:null,
+      ...(deviceChallenge ? {deviceChallenge} : {})
+    });
+    if (!current()) return;
+    const token = deviceChallenge ? btoa(JSON.stringify({...payload,challenge:deviceChallenge}))
+      .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'') : '';
+    Object.assign(devicePairing,{walletUid:uid,source:linked,orgId,qr:qr?.createSvgTag({cellSize:5,margin:20,scalable:true}) || '',
+      directHref:token ? 'https://mohafzatypro.com/capture-link/#' + token : ''});
+    devicePairing.timer = setTimeout(()=>{
+      if (!current()) return;
+      devicePairing.qr = '';
+      devicePairing.directHref = '';
+      devicePairing.error = 'انتهت صلاحية الرمز. اعرض رمز جديد.';
+      render();
+    },ttl);
+  } catch (_) {
+    if (active()) devicePairing.error = 'تعذّر إنشاء رمز الربط. اتأكد من الإنترنت وحاول تاني.';
+  } finally {
+    if (devicePairing.walletUid === uid) { devicePairing.busy=false; render(); }
+  }
+}
 async function issueDevicePairing() {
+  if (walletQrMode()) return issueWalletQr();
   if (devicePairing.busy || !state.connect.source || !cloudUser) return;
   const source = state.connect.source;
   const walletUid = cloudUser.uid;
@@ -4265,7 +4360,7 @@ async function issueDevicePairing() {
     if (cloudUser?.uid !== walletUid || state.connect.source !== source || app.auth().currentUser?.uid !== ident.uid) return;
     Object.assign(devicePairing, { qr: qr.createSvgTag({ cellSize: 5, margin: 20, scalable: true }), code, orgId: ident.orgId, walletUid, source });
     devicePairing.timer = setTimeout(() => {
-      Object.assign(devicePairing, { qr: '', code: '', orgId: '', error: 'انتهت صلاحية الرمز. اعرض رمزًا جديدًا.' });
+      Object.assign(devicePairing, { qr: '', code: '', directHref: '', orgId: '', error: 'انتهت صلاحية الرمز. اعرض رمزًا جديدًا.' });
       render();
     }, ttl);
   } catch (e) {
@@ -4278,17 +4373,71 @@ async function issueDevicePairing() {
     if (state.connect.source === source) { devicePairing.busy = false; render(); }
   }
 }
+let qrDevicesView = null;
+async function refreshWalletQrDevices() {
+  const source = state.connect.source, uid = cloudUser?.uid, profile = PROFILE;
+  if (!source?.walletQr || !currentWalletQrOwner(uid,profile) || qrDevicesView?.busy) return;
+  const active = () => currentWalletQrOwner(uid,profile) && state.connect.source === source;
+  qrDevicesView = {source,busy:true,rows:[],error:''};
+  render();
+  try {
+    const docs = await fbDb.collection('qrWalletOrgs').doc(source.noticeOrg).collection('members')
+      .orderBy('joinedAt','desc').limit(30).get({source:'server'});
+    if (!active()) return;
+    qrDevicesView.rows = docs.docs.filter(d=>d.data().role==='device' && /^[A-Za-z0-9_-]{1,128}$/.test(d.id))
+      .map(d=>({id:d.id,label:typeof d.data().label==='string'?d.data().label.slice(0,40):'Android',revoked:d.data().revoked===true}));
+  } catch (_) {
+    if (active()) qrDevicesView.error = 'تعذّر تحميل الموبايلات المربوطة.';
+  } finally {
+    if (active() && qrDevicesView) { qrDevicesView.busy=false; render(); }
+  }
+}
+let walletQrRevokeBusy = false;
+async function revokeWalletQrDevice(id) {
+  const source = state.connect.source, uid = cloudUser?.uid, profile = PROFILE;
+  const active = () => source?.walletQr && qrDevicesView?.source === source &&
+    state.connect.source === source && currentWalletQrOwner(uid,profile);
+  if (!active() || walletQrRevokeBusy) return;
+  const entry = qrDevicesView.rows.find(d=>d.id===id && !d.revoked);
+  if (!entry || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return;
+  walletQrRevokeBusy = true;
+  try {
+    if (!(await askConfirm('تفصل الموبايل ده؟ العمليات المسجّلة هتفضل في الدفتر.')) || !active()) return;
+    await fbDb.collection('qrWalletOrgs').doc(source.noticeOrg).collection('members').doc(id).update({revoked:true});
+    if (active()) { entry.revoked=true; captureStatusCheck=null; render(); }
+  } catch (_) { if (active()) toast('تعذّر فصل الموبايل. جرّب تاني.'); }
+  finally { walletQrRevokeBusy = false; }
+}
+function viewWalletQrDevices() {
+  const source = state.connect.source;
+  if (!source?.walletQr || !currentWalletQrOwner(cloudUser?.uid,PROFILE)) return '';
+  const deviceList = qrDevicesView?.source === source ? qrDevicesView : null;
+  const rows = (deviceList?.rows || []).map(d=>'<li><span>'+esc(d.label)+'</span> ' +
+    (d.revoked ? '<span>اتوقف</span>' : '<button class="mini" type="button" data-act="walletQrRevoke" data-id="'+
+     esc(d.id)+'">فصل الموبايل</button>')+'</li>').join('');
+  return '<section class="card"><h3>الموبايلات المربوطة</h3>' +
+    '<button type="button" class="btn-save" data-act="walletQrDevices"' + (deviceList?.busy?' disabled':'') +
+    '>' + (deviceList?.busy?'جارِ التحميل…':deviceList?'حدّث القائمة':'اعرض الموبايلات') + '</button>' +
+    (deviceList?.error ? '<p role="status">'+esc(deviceList.error)+'</p>' :
+      deviceList && !deviceList.busy ? rows ? '<ul>'+rows+'</ul>' : '<p>مفيش موبايلات مربوطة.</p>' : '') +
+    '</section>';
+}
 function viewDevicePairing() {
   if (!cloudUser || getCurrentUser().role === 'cashier') return '';
-  const showQr = devicePairing.qr && devicePairing.walletUid === cloudUser.uid && devicePairing.source === state.connect.source;
+  const same = devicePairing.walletUid === cloudUser.uid && devicePairing.source === state.connect.source;
+  const showQr = same && devicePairing.qr;
+  const direct = same && walletQrMode() && devicePairing.directHref;
   return '<section class="card"><h3>ربط هاتف الاستقبال</h3>' +
-    '<p class="hint">افتح إعداد الالتقاط على الهاتف واضغط «اسكن كود الربط».</p>' +
+    '<p class="hint">' + (walletQrMode() ? 'استخدم إصدار أندرويد 1.5.6 أو أحدث. افتح إعداد الاستقبال واضغط «مسح كود الربط».' : 'افتح إعداد الاستقبال على الموبايل واضغط «مسح كود الربط».') + '</p>' +
     '<button type="button" class="btn-save green" data-act="issueDevicePairing"' +
     (devicePairing.busy ? ' disabled' : '') + '>' + (devicePairing.busy ? 'جارِ إصدار الرمز…' : 'اعرض رمز الربط') + '</button>' +
+    (direct ? '<p role="status">تمت الموافقة. افتح التطبيق عشان يكمل الربط.</p>' +
+      '<a class="btn-save green" rel="noreferrer" href="' + esc(direct) + '">افتح التطبيق وكمل الربط</a>' : '') +
     (devicePairing.error ? '<p role="alert">' + esc(devicePairing.error) + '</p>' : '') +
     (showQr ? '<div class="wallet-pairing-qr" role="img" aria-label="رمز QR لربط هاتف الاستقبال">' + devicePairing.qr + '</div>' +
-      '<p>صالح لمدة ٨ دقائق ولاستخدام واحد.</p><p>معرّف المحل <b dir="ltr">' + esc(devicePairing.orgId) +
-      '</b></p><p>رمز الربط اليدوي <b dir="ltr">' + esc(devicePairing.code) + '</b></p>' : '') + '</section>';
+      '<p>صالح لمدة ٨ دقائق ولاستخدام واحد.</p>' +
+      (walletQrMode() ? '' : '<p>معرّف المحل <b dir="ltr">' + esc(devicePairing.orgId) +
+      '</b></p><p>رمز الربط اليدوي <b dir="ltr">' + esc(devicePairing.code) + '</b></p>') : '') + '</section>';
 }
 var CAPTURE_SETUP_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;component=com.mohafzatypro.app/.NotificationAccessActivity;end';
 var CAPTURE_PREVIEW_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app.preview;component=com.mohafzatypro.app.preview/com.mohafzatypro.app.NotificationAccessActivity;end';
@@ -4316,8 +4465,8 @@ function viewCaptureSetupCard() {
 
 const WALLET_RECEPTION_GUIDE = Object.freeze({
   phone: 'الاستقبال التلقائي بيجيب عمليات السحب والإيداع المدعومة من موبايل أندرويد لصندوق الوارد.',
-  activate: 'على موبايل التحويلات: افتح «الاستقبال التلقائي ← إعداد الاستقبال على الموبايل». امسح رمز الربط من الكمبيوتر، واسمح بقراءة الإشعارات.',
-  desktop: 'على الكمبيوتر: افتح نفس الدفتر، وادخل بحساب الاستقبال بتاع المحل، وبعدين افتح «صندوق الوارد».',
+  activate: 'على موبايل التحويلات: افتح «إعداد الاستقبال» واضغط «ربط من حساب الدفتر». ولو بدأت من الكمبيوتر، اعرض الـQR وامسحه بالموبايل. بعدها فعّل إذن قراءة الإشعارات.',
+  desktop: 'على الكمبيوتر: افتح نفس حساب محفظتي برو ونفس الدفتر، وبعدين افتح «صندوق الوارد». مش محتاج حساب استقبال تاني.',
   review: 'راجع العملية واضغط «تأكيد وتسجيل في الدفتر» لو البيانات صح.',
   warning: 'الاستقبال لازم يتفعّل على نفس الموبايل اللي بتوصله إشعارات التحويلات.',
 });
@@ -4328,7 +4477,7 @@ function viewWalletAutoPost() {
     '<p>يسجّل بعض عمليات الاستلام في الدفتر من غير تأكيد منك. مقفول افتراضيًا، ومش بيحوّل فلوس.</p>' +
     '<p class="wallet-auto-post-warning"><strong>المراجعة اليدوية أأمن.</strong> ' + WALLET_AUTO_POST_WARNING + '</p>' +
     (owner ? '<button type="button" class="btn-save" data-act="autoPostSettings">إعداد التسجيل من غير مراجعة</button>'
-      : '<p class="hint">تغيير الإعداد متاح من حساب مالك الاستقبال بس.</p>') +
+      : '<p class="hint">تغيير الإعداد متاح من حساب مالك الدفتر بس.</p>') +
     '</section>';
 }
 async function showWalletAutoPost() {
@@ -4406,7 +4555,7 @@ function viewCaptureStatusCard() {
   if (!captureStatusContext()) {
     if (!cloudUser || state.locked || getCurrentUser().role === 'cashier' || state.connect.source) return '';
     return '<section class="card connect-overview"><h3>حالة موبايل الاستقبال</h3>' +
-      '<p class="hint">اربط حساب الاستقبال عشان يظهر اسم الموبايل ووقت آخر اتصال.</p></section>';
+      '<p class="hint">' + (walletQrMode() ? 'امسح كود QR من الموبايل عشان يظهر هنا وقت آخر اتصال.' : 'اربط حساب الاستقبال عشان يظهر اسم الموبايل ووقت آخر اتصال.') + '</p></section>';
   }
   return '<section class="card connect-overview capture-health" aria-labelledby="capture-health-title">' +
     '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3><p id="capture-health-details" role="status">جارِ التحقق من حالة الموبايل…</p>' +
@@ -4462,7 +4611,7 @@ function viewConnectLink() {
     unavailable: 'تعذّر تحميل صندوق الوارد',
     ready: 'صندوق الوارد متاح'
   };
-  const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : 'اربط حساب الاستقبال عشان تفتح الوارد';
+  const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : walletQrMode() ? 'اربط موبايلك بالـQR عشان تبدأ' : 'اربط حساب الاستقبال عشان تفتح الوارد';
   const head = '<section class="card connect-overview"><h2>الاستقبال التلقائي</h2>' +
     '<div class="connect-getting-started"><p>' + WALLET_RECEPTION_GUIDE.phone + '</p>' +
     '<details><summary>إزاي تبدأ؟</summary><ol><li>' + WALLET_RECEPTION_GUIDE.activate + '</li><li>' +
@@ -4474,6 +4623,9 @@ function viewConnectLink() {
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
   const devices = viewCaptureSetupCard(), autoPost = viewWalletAutoPost(), health = viewCaptureStatusCard();
+  if (walletQrMode()) return devices + health + head + autoPost + viewDevicePairing() + viewWalletQrDevices() +
+    '<section class="card"><h3>ربط من نفس الدفتر</h3><p class="hint">من غير إيميل أو باسورد إضافي. اعرض الكود على الكمبيوتر وامسحه بالأندرويد، وبعدها فعّل إذن قراءة الإشعارات.</p>' +
+    (f.err ? '<p role="status">' + esc(f.err) + '</p>' : '') + '</section>';
   if (linked) return devices + health + head + autoPost + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد بس.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
@@ -4630,6 +4782,8 @@ async function handleClick(e) {
     case 'connectSendSms': return connectLink('phone');
     case 'connectConfirmSms': return connectLink('confirmPhone');
     case 'issueDevicePairing': return issueDevicePairing();
+    case 'walletQrDevices': return refreshWalletQrDevices();
+    case 'walletQrRevoke': return revokeWalletQrDevice(el.dataset.id);
     case 'connectUnlink': return connectUnlink();
     case 'bellMatch': return bellMatch(el.dataset.id);
     case 'bellManual': return addManualTransfer();
@@ -5284,7 +5438,16 @@ function authGate() {
     authOverlay('<div style="text-align:center;padding:20px">جارِ التحقق من حسابك…</div>');
     fbAuth.onAuthStateChanged(async function (u) {
       if (u) {
-        if (done) { cloudUser = u; return; }
+        if (done) {
+          if (walletQrMode() && cloudUser?.uid !== u.uid) {
+            cloudUser = null;
+            connectDetach();
+            location.reload();
+            return;
+          }
+          cloudUser = u;
+          return;
+        }
         if (walletRegistration) await walletRegistration;
         try { await onSignedIn(u); } catch (e) { console.error(e); }
         finish();
@@ -5385,12 +5548,27 @@ function deleteAccountFlow() {
   };
 }
 
-let captureApprovalReady = false;
-function openWalletDeepLink() {
-  if (!captureApprovalReady || !cloudUser || location.hash !== '#inbox') return;
+let captureApprovalReady = false, directWalletApproval = false;
+async function openWalletDeepLink() {
+  if (!captureApprovalReady || !cloudUser) return;
+  if (location.hash === '#inbox') {
+    dismissWalletTour();
+    history.replaceState(null, '', location.pathname + location.search);
+    return goTab('bell');
+  }
+  const request = /^#wallet-direct=([a-f0-9]{64})$/.exec(location.hash);
+  const uid = cloudUser.uid, profile = PROFILE;
+  if (!request || directWalletApproval || !currentWalletQrOwner(uid,profile)) return;
+  directWalletApproval = true;
   dismissWalletTour();
   history.replaceState(null, '', location.pathname + location.search);
-  return goTab('bell');
+  try {
+    if (!(await askConfirm('تربط موبايل الاستقبال بالدفتر المفتوح؟',{
+      detail:'وافق بس لو ضغطت «ربط من حساب الدفتر» على نفس الموبايل.',confirmLabel:'ربط الموبايل'
+    })) || !currentWalletQrOwner(uid,profile)) return;
+    await goTab('connect');
+    if (currentWalletQrOwner(uid,profile)) await issueWalletQr(request[1]);
+  } finally { directWalletApproval = false; }
 }
 
 function registerSW() { try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }

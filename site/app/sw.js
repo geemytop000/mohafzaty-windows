@@ -1,5 +1,5 @@
 /* محفظتي برو — تخزين مؤقت لفتح البرنامج بدون إنترنت */
-const V = 'wl-v2.4.32-pairing-polish';
+const V = 'wl-v2.4.33-contact-report';
 const SHELL = ['./', 'index.html', 'wallet-provider-brands.js?v=mobile-20261204', 'connect-ledger.js?v=official-155', 'connect-bell-view.js?v=official-155', 'connect-qrcode.js', 'wallet-reconcile.js?v=official-155', 'wallet-shell.css?v=pairing-polish-1', 'manifest.webmanifest', 'demo.html', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon.svg', '../favicon.ico'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return Promise.all(SHELL.map(function (u) { return c.add(u).catch(function () {}); })); }).then(function () { return self.skipWaiting(); }));

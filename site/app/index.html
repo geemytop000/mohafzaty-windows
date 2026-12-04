@@ -4570,7 +4570,7 @@ function viewCaptureStatusCard() {
   }
   return '<section class="card connect-overview capture-health" aria-labelledby="capture-health-title">' +
     '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3><p id="capture-health-details" role="status">جارِ التحقق من حالة الموبايل…</p>' +
-    '<p class="hint">الربط وإذن قراءة الإشعارات حاجتين منفصلتين عن آخر مزامنة.</p>' +
+    '<p class="hint">وقت آخر اتصال من الموبايل بيتسجّل حتى لو مفيش معاملات للإرسال. تفعيل قراءة الإشعارات حالة منفصلة.</p>' +
     '<button type="button" class="btn-save" id="capture-health-refresh" data-act="refreshCaptureStatus">حدّث الحالة</button></section>';
 }
 function paintCaptureStatus() {
@@ -4582,7 +4582,7 @@ function paintCaptureStatus() {
   const fresh = at > 0 && now - at <= CAPTURE_CONTACT_STALE_MS;
   const linkedPhone = qrDevicesView?.source === scope.source && qrDevicesView.rows.some(device => !device.revoked);
   const phone = at > 0 ? (fresh ? 'الموبايل اتصل مؤخرًا' : 'مفيش اتصال حديث من الموبايل')
-    : ready ? (linkedPhone ? 'الموبايل مربوط، بس لسه مفيش مزامنة مسجّلة.' : 'لسه مفيش مزامنة مسجّلة.') +
+    : ready ? (linkedPhone ? 'الموبايل مربوط. لسه مفيش وقت اتصال مسجّل.' : 'لسه مفيش وقت اتصال مسجّل.') +
       ' لو الموبايل مربوط، افتح «إعداد الاستقبال» واضغط «مزامنة الآن»، وبعدها حدّث الحالة هنا.'
       : check?.error && sameCaptureStatusScope(check.scope, scope) ? 'تعذّر التحقق حاليًا.' : 'جارِ التحقق…';
   const last = latestCaptureOperation(state.connect.feed === 'ready' ? state.connect.items : [], now);

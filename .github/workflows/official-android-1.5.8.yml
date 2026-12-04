@@ -1,0 +1,111 @@
+name: Prepare official Android 1.5.8
+
+on:
+  push:
+    branches: [release/official-1.5.8]
+    paths: [.github/workflows/official-android-1.5.8.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check stored signing material before building
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OFFICIAL_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.OFFICIAL_ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.OFFICIAL_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          store="$(mktemp "$RUNNER_TEMP/official-preflight.XXXXXX")"
+          trap 'rm -f "$store"' EXIT
+          case "$ANDROID_STORE_PASSWORD" in
+            OFFICIAL_ANDROID_STORE_PASSWORD|OFFICIAL_ANDROID_KEY_PASSWORD|ANDROID_STORE_PASSWORD|ANDROID_KEY_PASSWORD|"Mohafzaty release keystore password")
+              echo "::error::The store password field contains a label or a secret name instead of its value."
+              exit 1
+              ;;
+          esac
+          if ! printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store" || [[ ! -s "$store" ]]; then
+            echo "::error::The original keystore field is not non-empty valid Base64."
+            exit 1
+          fi
+          if ! openssl asn1parse -inform DER -in "$store" >/dev/null 2>&1; then
+            echo "::error::The decoded keystore is not the original documented PKCS12 container."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$store" -storepass:env ANDROID_STORE_PASSWORD >/dev/null 2>&1; then
+            echo "::error::The official keystore could not be opened with OFFICIAL_ANDROID_STORE_PASSWORD."
+            exit 1
+          fi
+          if ! sha="$(keytool -exportcert -keystore "$store" -storepass:env ANDROID_STORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | sha256sum)"; then
+            echo "::error::OFFICIAL_ANDROID_KEY_ALIAS was not found in the keystore."
+            exit 1
+          fi
+          if [[ "${sha%% *}" != "10e6501aa0a56d2b67c2c15d6cb8d4efff8c6ef0e72a1b6a0239121e7d8e9993" ]]; then
+            echo "::error::The keystore certificate does not match official Android."
+            exit 1
+          fi
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Prepare launcher icon
+        run: |
+          mkdir -p android/app/src/main/res/mipmap-nodpi
+          base64 --decode android/assets/mohafzatypro-icon-192.png.base64 > android/app/src/main/res/mipmap-nodpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-nodpi/ic_launcher.png
+      - name: Build with the official signing key
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OFFICIAL_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.OFFICIAL_ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.OFFICIAL_ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.OFFICIAL_ANDROID_KEY_ALIAS }}
+          WALLET_QR_DIRECT: 'true'
+          ANDROID_VERSION_CODE: '48'
+          ANDROID_VERSION_NAME: '1.5.8'
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$ANDROID_STORE_PASSWORD" || -z "$ANDROID_KEY_PASSWORD" || -z "$ANDROID_KEY_ALIAS" ]]; then
+            echo "::error::One or more official Android signing secrets are missing."
+            exit 1
+          fi
+          umask 077
+          export ANDROID_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/official-android.XXXXXX")"
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          unset KEYSTORE_BASE64
+          gradle --no-daemon assembleManualRelease
+      - name: Verify official certificate and packaged release identity
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/manual/release/app-manual-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/apk-cert.txt"
+          grep -Fxi 'Signer #1 certificate SHA-256 digest: 10e6501aa0a56d2b67c2c15d6cb8d4efff8c6ef0e72a1b6a0239121e7d8e9993' "$RUNNER_TEMP/apk-cert.txt"
+          test "$(grep -c 'certificate SHA-256 digest:' "$RUNNER_TEMP/apk-cert.txt")" = 1
+          "$tools/aapt" dump badging "$apk" | sed -n '1p' | grep -F "package: name='com.mohafzatypro.app' versionCode='48' versionName='1.5.8'"
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/apk-manifest.txt"
+          grep -F '/capture-link/' "$RUNNER_TEMP/apk-manifest.txt"
+          grep -F 'WalletNotificationListener' "$RUNNER_TEMP/apk-manifest.txt"
+          unzip -p "$apk" assets/connect/wallet-qr-firebase.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["projectId"] == "mohafzaty-41a32"'
+          cp "$apk" "$RUNNER_TEMP/mohafzaty-pro-1.5.8.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-android-1.5.8-verified
+          path: ${{ runner.temp }}/mohafzaty-pro-1.5.8.apk
+          if-no-files-found: error
+          retention-days: 7

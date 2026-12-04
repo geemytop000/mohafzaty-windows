@@ -132,6 +132,7 @@
       row('تنبيهات محفظتي برو', !bridge ? 'معاينة فقط' : s.notifyGranted ? 'مسموح بها' : 'متوقفة', s.notifyGranted ? 'ok' : 'warn') +
       row('الربط بالدفتر', linked(s) ? 'مربوط' : 'غير مربوط', linked(s) ? 'ok' : 'warn') +
       row(s.pilotSynthetic ? 'آخر عينة' : 'آخر استقبال', when(s.lastCaptureAt)) +
+      row('آخر اتصال أكّده السيرفر', when((s.sync || {}).contactAt), (s.sync || {}).contactAt ? 'ok' : '') +
       row('آخر إرسال ناجح', when((s.sync || {}).lastSuccessAt)) +
       row('معاملات في الانتظار', String(s.pending || 0), s.pending ? 'warn' : '');
     el('grant').textContent = s.granted ? 'إعدادات القراءة' : 'تفعيل القراءة';
@@ -221,7 +222,7 @@
   };
   var REASONS = {
     network: 'مفيش اتصال بالنت أو السيرفر مردّش',
-    signin: 'تسجيل دخول التليفون فشل. افصل الربط واربط تاني',
+    signin: 'تعذّر تسجيل دخول الموبايل. اتأكد من الإنترنت وجرب المزامنة من غير ما تفصل الربط',
     denied: 'السيرفر رفض حفظ بعض المعاملات. المعاملات المعلقة ما زالت على التليفون.',
     membership_unavailable: 'تعذّر التحقق من صلاحية التليفون لهذا المحل. خلي مالك المحل يراجع حالة الربط.',
     scope_unverified: 'في معاملات محفوظة من ربط سابق أو غير معروف. اتوقّف إرسالها عشان ما تروحش لمحل تاني.',
@@ -248,6 +249,14 @@
     var t = new Date(sy.at);
     var txt = 'آخر محاولة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + (sy.sent || 0) + ' · فاضل ' + (sy.left || 0);
     if (sy.reason) txt += '. ' + (REASONS[sy.reason] || 'المزامنة ما اكتملتش. جرّب تاني.');
+    if (sy.contactReason) {
+      var contactHint = {
+        signin: 'تعذّر التحقق من ربط الموبايل لتسجيل الاتصال.',
+        denied: 'السيرفر ما سجّلش وقت الاتصال دلوقتي. ممكن يكون اتحدّث قريب؛ جرّب بعد شوية.',
+        network: 'ما وصلش تأكيد الاتصال من السيرفر. راجع الإنترنت.'
+      };
+      txt += ' · حالة الاتصال: ' + (contactHint[sy.contactReason] || 'وقت الاتصال ما اتسجّلش في المحاولة دي.');
+    }
     setText(line, txt);
   }
   function pollSync(n) {

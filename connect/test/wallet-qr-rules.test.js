@@ -158,6 +158,16 @@ test('real Auth emulator credentials can redeem the code through the Android RES
     assert.equal(result.status,200,await result.text());
     assert.equal((await getDoc(p(db,orgId,'/members/'+mobile.uid))).data().role,'device');
     assert.equal((await send(pair(true))).status,403);
+    // A real device token can report contact with the exact Android REST shape, even with no queued receipts.
+    const health = {update:{name:names+'/captureHealth/latest',fields:{deviceUid:str(mobile.uid)}},
+      updateTransforms:[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}]};
+    const contact=await send([health]);
+    assert.equal(contact.status,200,await contact.text());
+    const healthDoc=(await getDoc(p(db,orgId,'/captureHealth/latest'))).data();
+    assert.equal(healthDoc.deviceUid,mobile.uid);
+    assert.ok(healthDoc.at.toMillis() > Date.now()-120000);
+    assert.equal((await send([health])).status,403); // server throttle
+
 
     // Android ships the bundled parser; a supported transfer can have explicit JSON null hashes.
     const vm=require('node:vm');

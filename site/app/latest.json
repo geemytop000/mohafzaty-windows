@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 49,
-  "versionName": "1.5.9",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.9.apk",
-  "sha256": "1836d941c494cd7bd95293866dcd8145163c96f0d6e06f1dbce9a70afdcccd87",
-  "sizeBytes": 2534844,
-  "publishedAt": "2026-12-04T13:12:11Z",
+  "versionCode": 50,
+  "versionName": "1.5.10",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.10.apk",
+  "sha256": "61510ff643212669f04d50e7f2131862599eecc7835b91ba3d8b10598f490cc9",
+  "sizeBytes": 2535185,
+  "publishedAt": "2026-12-04T13:25:49Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -63,6 +63,10 @@
     "49": {
       "ar": "التطبيق بيتأكد إن ملف التحديث الجاهز يخص النسخة المعروضة، ومش بيحاول يثبّت ملف قديم. فحص البصمة والتوقيع لسه شغّال.",
       "en": "Only offer installation for the currently available, verified APK. SHA-256 and Android signing checks remain in place."
+    },
+    "50": {
+      "ar": "لكل موبايل مربوط سجل اتصال مستقل، وإرسال المعاملات يفضل على نفس الدفتر.",
+      "en": "Each linked phone now reports its own last contact. Receipt routing and existing links are unchanged."
     }
   }
 }

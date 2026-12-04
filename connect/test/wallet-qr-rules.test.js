@@ -102,6 +102,30 @@ test('paired device submits one synthetic receipt; only its ledger owner reviews
 });
 
 
+test('different phones report independent contact; only the scoped owner can read it',async()=>{
+  await env.clearFirestore();
+  const owner=user(uid), a=phone('phone-a'), b=phone('phone-b'), outsider=user('outsider');
+  const ca='1'.repeat(64), cb='2'.repeat(64);
+  await assertSucceeds(create(owner,uid));
+  await assertSucceeds(create(owner,uid,'branch'));
+  await assertSucceeds(mint(owner,org,ca)); await assertSucceeds(mint(owner,org,cb));
+  await assertSucceeds(redeem(a,org,'phone-a',ca)); await assertSucceeds(redeem(b,org,'phone-b',cb));
+  const signal=id=>({deviceUid:id,at:serverTimestamp()});
+  await assertSucceeds(setDoc(p(a,org,'/captureHealth/latest'),signal('phone-a')));
+  await assertFails(setDoc(p(b,org,'/captureHealth/latest'),signal('phone-b'))); // old shared limit
+  await assertSucceeds(setDoc(p(a,org,'/deviceHealth/phone-a'),signal('phone-a')));
+  await assertSucceeds(setDoc(p(b,org,'/deviceHealth/phone-b'),signal('phone-b')));
+  await assertFails(setDoc(p(b,org,'/deviceHealth/phone-b'),signal('phone-b'))); // now per phone
+  await assertFails(setDoc(p(a,org,'/deviceHealth/phone-b'),signal('phone-a')));
+  await assertFails(setDoc(p(a,anotherLedger,'/deviceHealth/phone-a'),signal('phone-a')));
+  await assertFails(getDocs(collection(outsider,'qrWalletOrgs/'+org+'/deviceHealth')));
+  await assertFails(getDocs(collection(a,'qrWalletOrgs/'+org+'/deviceHealth')));
+  const rows=await assertSucceeds(getDocs(collection(owner,'qrWalletOrgs/'+org+'/deviceHealth')));
+  assert.equal(rows.size,2);
+  await assertSucceeds(updateDoc(p(owner,org,'/members/phone-a'),{revoked:true}));
+  await assertFails(setDoc(p(a,org,'/deviceHealth/phone-a'),signal('phone-a')));
+});
+
 test('direct approval requires an independent secret from the Android device that began it',async()=>{
   await env.clearFirestore();
   const owner=user(uid), db=phone('phone'), code='d'.repeat(64), local='e'.repeat(64), other='f'.repeat(64);
@@ -167,6 +191,11 @@ test('real Auth emulator credentials can redeem the code through the Android RES
     assert.equal(healthDoc.deviceUid,mobile.uid);
     assert.ok(healthDoc.at.toMillis() > Date.now()-120000);
     assert.equal((await send([health])).status,403); // server throttle
+    const ownHealth={...health,update:{...health.update,name:names+'/deviceHealth/'+mobile.uid}};
+    const ownContact=await send([ownHealth]);
+    assert.equal(ownContact.status,200,await ownContact.text());
+    assert.equal((await getDoc(p(db,orgId,'/deviceHealth/'+mobile.uid))).data().deviceUid,mobile.uid);
+    assert.equal((await send([ownHealth])).status,403); // same device alone is throttled
 
 
     // Android ships the bundled parser; a supported transfer can have explicit JSON null hashes.

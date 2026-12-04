@@ -4058,17 +4058,48 @@ function connectFirestoreSource(app, ident, walletQr = false) {
     noticeOrg: ident.orgId,
     walletQr,
     autoPostManagement: createWalletAutoPostManagement(app, db, org, ident),
-    async getCaptureHealth() {
+    async getCaptureHealth(receiptContacts = []) {
       const allowed = () => app.auth().currentUser?.uid === ident.uid;
       if (!allowed()) throw new Error('capture_account_changed');
-      const snap = await org.collection('captureHealth').doc('latest').get({source:'server'});
+      const validUid = uid => typeof uid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(uid);
+      const stamp = value => typeof value?.toMillis === 'function' ? value.toMillis() : 0;
+      const signals = [];
+      let readError = null, validRead = false;
+      const addSignal = (value,id) => {
+        if (!value || !validUid(value.deviceUid) || (id && value.deviceUid !== id)) return;
+        signals.push({uid:value.deviceUid,at:stamp(value.at),kind:'signal'});
+      };
+      if (walletQr) {
+        try {
+          const snapshot = await org.collection('deviceHealth').orderBy('at','desc').limit(6).get({source:'server'});
+          validRead = true;
+          snapshot.docs.forEach(row=>addSignal(row.data(),row.id));
+        } catch (e) { readError = e; } // a deployment can still use the previous rules
+        if (!allowed()) throw new Error('capture_account_changed');
+      }
+      try {
+        const legacy = await org.collection('captureHealth').doc('latest').get({source:'server'});
+        validRead = true;
+        addSignal(legacy.data());
+      } catch (e) { readError = e; }
       if (!allowed()) throw new Error('capture_account_changed');
-      const value = snap.data(), serverNow = Date.now();
-      if (!value || !/^[A-Za-z0-9_-]{1,128}$/.test(value.deviceUid || '') || !value.at?.toMillis) return {serverNow};
-      const member = (await org.collection('members').doc(value.deviceUid).get({source:'server'})).data();
-      if (!allowed()) throw new Error('capture_account_changed');
-      if (!member || member.revoked === true || member.role !== 'device') return {serverNow};
-      return {serverNow:Date.now(),lastContact:value.at.toMillis(),label:typeof member.label === 'string' ? member.label.slice(0,40) : 'Android'};
+      const now = Date.now(), checked = new Map();
+      const candidates = [...signals, ...(walletQr ? receiptContacts.slice(0,3) : [])]
+        .filter(item=>validUid(item.uid) && Number.isFinite(item.at) && item.at > 0 && item.at <= now+120000)
+        .sort((a,b)=>b.at-a.at);
+      for (const item of candidates) {
+        if (!checked.has(item.uid)) {
+          const member = (await org.collection('members').doc(item.uid).get({source:'server'})).data();
+          if (!allowed()) throw new Error('capture_account_changed');
+          checked.set(item.uid,member);
+        }
+        const member = checked.get(item.uid);
+        if (!member || member.revoked === true || member.role !== 'device') continue;
+        return {serverNow:Math.max(Date.now(),item.at),lastContact:item.at,contactSource:item.kind,
+          label:typeof member.label === 'string' ? member.label.slice(0,40) : 'Android'};
+      }
+      if (!validRead && readError) throw readError;
+      return {serverNow:Date.now()};
     },
     subscribe(cb, onError) {
       return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
@@ -4555,6 +4586,16 @@ function latestCaptureOperation(items, now) {
     return Math.max(latest, item.createdAt);
   }, 0);
 }
+function captureReceiptContacts(items, now) {
+  const byDevice = new Map();
+  for (const entry of items) {
+    if (typeof entry.deviceUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(entry.deviceUid)) continue;
+    if (!latestCaptureOperation([entry], now)) continue;
+    const at = Math.max(entry.createdAt, byDevice.get(entry.deviceUid) || 0);
+    byDevice.set(entry.deviceUid, at);
+  }
+  return Array.from(byDevice, ([uid,at])=>({uid,at,kind:'receipt'})).sort((a,b)=>b.at-a.at).slice(0,3);
+}
 function formatCaptureAge(at, now) {
   const minutes = Math.max(0, Math.floor((now - at) / 60000));
   if (!minutes) return 'الآن';
@@ -4581,7 +4622,9 @@ function paintCaptureStatus() {
   const at = ready ? check.data.lastContact : 0;
   const fresh = at > 0 && now - at <= CAPTURE_CONTACT_STALE_MS;
   const linkedPhone = qrDevicesView?.source === scope.source && qrDevicesView.rows.some(device => !device.revoked);
-  const phone = at > 0 ? (fresh ? 'الموبايل اتصل مؤخرًا' : 'مفيش اتصال حديث من الموبايل')
+  const viaReceipt = at > 0 && check.data.contactSource === 'receipt';
+  const phone = at > 0 ? (viaReceipt ? (fresh ? 'الموبايل أرسل عملية مؤخرًا' : 'آخر إرسال مؤكّد مش حديث')
+    : (fresh ? 'الموبايل اتصل مؤخرًا' : 'مفيش اتصال حديث من الموبايل'))
     : ready ? (linkedPhone ? 'الموبايل مربوط. لسه مفيش وقت اتصال مسجّل.' : 'لسه مفيش وقت اتصال مسجّل.') +
       ' لو الموبايل مربوط، افتح «إعداد الاستقبال» واضغط «مزامنة الآن»، وبعدها حدّث الحالة هنا.'
       : check?.error && sameCaptureStatusScope(check.scope, scope) ? 'تعذّر التحقق حاليًا.' : 'جارِ التحقق…';
@@ -4589,7 +4632,8 @@ function paintCaptureStatus() {
   const date = value => esc(new Intl.DateTimeFormat('ar-EG', {dateStyle:'medium', timeStyle:'short', timeZone:'Africa/Cairo'}).format(value)) + ' (' + esc(formatCaptureAge(value, now)) + ')';
   el.innerHTML = '<span class="capture-health-' + (fresh ? 'recent' : 'unknown') + '">' + phone + '</span>' +
     '<span><strong>آخر موبايل اتصل:</strong> ' + (at ? '<bdi>' + esc(check.data.label || 'Android') + '</bdi>' : 'غير معروف لسه') + '</span>' +
-    '<span><strong>آخر اتصال:</strong> ' + (at ? date(at) : 'غير متاح') + '</span>' +
+    '<span><strong>' + (viaReceipt ? 'آخر اتصال مؤكّد بإرسال عملية:' : 'آخر اتصال:') + '</strong> ' +
+      (at ? date(at) : 'غير متاح') + '</span>' +
     '<span><strong>آخر عملية وصلت للوارد:</strong> ' + (state.connect.feed !== 'ready' ? 'الوارد مش متاح للتحقق'
       : last ? date(last) : 'مفيش عملية ظاهرة في الوارد') + '</span>';
 }
@@ -4604,7 +4648,8 @@ async function refreshCaptureStatus(force = false) {
   const check = captureStatusCheck = {scope, pending: true, started: performance.now(), data: sameScope ? previous.data : null, received: previous?.received};
   if (button) button.disabled = true;
   try {
-    const data = await scope.source.getCaptureHealth();
+    const contacts = state.connect.feed === 'ready' ? captureReceiptContacts(state.connect.items,Date.now()) : [];
+    const data = await scope.source.getCaptureHealth(contacts);
     if (!sameCaptureStatusScope(scope, captureStatusContext()) || check !== captureStatusCheck) return;
     if (!Number.isFinite(data.serverNow) || ('lastContact' in data && (!Number.isFinite(data.lastContact) || data.lastContact > data.serverNow))) throw new Error('capture_status_invalid');
     check.data = data;

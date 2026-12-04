@@ -319,6 +319,8 @@ public final class ConnectClient {
             signedBinding = null;
             idToken = null;
             CaptureState.markPaired(c);
+            // Both QR and direct pairing must send a first contact, even with an empty queue.
+            syncSoon(c);
             return "ok";
         } catch (Exception e) {
             return "network";
@@ -430,6 +432,13 @@ public final class ConnectClient {
         } catch (Exception e) { return false; }
     }
 
+    // Android optString() turns JSONObject.NULL into the literal "null".
+    // Missing hashes must not create phantom reference or known-number lookups.
+    private static String optionalHash(JSONObject summary, String field) {
+        Object value = summary.opt(field);
+        return value instanceof String ? (String) value : "";
+    }
+
     private static JSONObject send(Context c, String orgId, JSONObject entry, boolean allowAuto, long retentionBaseMs) throws Exception {
         String key = docId(entry.optString("key"));
         JSONObject summary = entry.optJSONObject("summary"), priv = entry.optJSONObject("private");
@@ -437,8 +446,7 @@ public final class ConnectClient {
         for (String f : new String[]{"rawText", "text", "body", "message"}) if (summary.has(f)) return new JSONObject().put("status", 400).put("itemStatus", "");
         long now = System.currentTimeMillis();
         String base = orgPrefix(c) + orgId;
-        JSONObject expiresAt = null;
-        String ref = summary.optString("refHash", "");
+        String ref = optionalHash(summary, "refHash");
         String refKey = ref.isEmpty() ? null : ref + "_" + summary.optString("kind");
         JSONObject refDoc = refKey == null ? null : read(c, base + "/refs/" + refKey);
 
@@ -463,7 +471,7 @@ public final class ConnectClient {
             JSONObject settings = read(c, base + "/settings/autosave");
             usage = read(c, base + "/usage/" + day);
             if (usage != null) { dayCount = usage.optLong("count"); dayAmount = usage.optLong("amountMinor"); }
-            String hash = summary.optString("counterpartyHash", "");
+            String hash = optionalHash(summary, "counterpartyHash");
             boolean known = !hash.isEmpty() && read(c, base + "/knownNumbers/" + hash) != null;
             gate = gate(settings, summary, known, dayCount, dayAmount, amount);
             if ("allowed".equals(gate)) {
@@ -658,9 +666,9 @@ public final class ConnectClient {
                         break;
                     } catch (Exception ignored) { reason = "network"; break; }
                 }
-                purgeExpired(app);
                 refreshPairState(app);
                 reportCaptureContact(app);
+                purgeExpired(app);
             } catch (Throwable t) {
                 reason = reason.isEmpty() ? "network" : reason;
             } finally {

@@ -9,6 +9,7 @@ const { RAILWAY_PILOT_ORIGIN } = require('../server/wallet-session-web');
 const PACKAGE = 'com.mohafzatypro.app.pilot.preview';
 const APK_V2_PACKAGE = 'com.mohafzatypro.app.pilot.v2.preview';
 const APK_V3_PACKAGE = 'com.mohafzatypro.app.pilot.v3.preview';
+const APK_V4_PACKAGE = 'com.mohafzatypro.app.pilot.v4.preview';
 const SCHEME = 'mohafzatypro-pilot-capture';
 const PROD = new Set(['mohafzaty-41a32','mohafzaty-pro']);
 const APP_FILES = ['index.html','wallet-provider-brands.js','connect-bell-view.js','connect-ledger.js','connect-qrcode.js','favicon.svg',
@@ -43,10 +44,10 @@ function one(s, marker, replacement) {
   return s.replace(marker,()=>replacement);
 }
 function edit(file,fn) {fs.writeFileSync(file,fn(fs.readFileSync(file,'utf8')));}
-function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=false}={}) {
+function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=false,railwayAndroidV4=false}={}) {
   const c=readConfig(raw);
-  if ((webOnly || railwayAndroid || railwayAndroidV3) && c.apiOrigin !== RAILWAY_PILOT_ORIGIN) throw Error('Expected the dedicated Railway pilot origin');
-  const webOrigin = (webOnly || railwayAndroid || railwayAndroidV3) ? RAILWAY_PILOT_ORIGIN : ORIGIN;
+  if ((webOnly || railwayAndroid || railwayAndroidV3 || railwayAndroidV4) && c.apiOrigin !== RAILWAY_PILOT_ORIGIN) throw Error('Expected the dedicated Railway pilot origin');
+  const webOrigin = (webOnly || railwayAndroid || railwayAndroidV3 || railwayAndroidV4) ? RAILWAY_PILOT_ORIGIN : ORIGIN;
   const webHost = new URL(webOrigin).hostname;
   const target=path.join(fs.realpathSync(path.dirname(path.resolve(out))),path.basename(path.resolve(out)));
   if (target===ROOT || target.startsWith(ROOT+path.sep) || fs.existsSync(target)) throw Error('Use a fresh output directory outside the repository');
@@ -67,18 +68,18 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
       const captureLink = pkg => "'intent://setup#Intent;scheme="+SCHEME+";package="+pkg+";component="+pkg+"/com.mohafzatypro.app.NotificationAccessActivity;end'";
       const pilotLink = captureLink(PACKAGE);
       s=one(s,"const link = variant === 'preview' ? CAPTURE_PREVIEW_LINK : CAPTURE_SETUP_LINK;",
-        "const link = variant === 'pilot-v3' ? "+captureLink(APK_V3_PACKAGE)+" : variant === 'pilot-v2' ? "+captureLink(APK_V2_PACKAGE)+" : CAPTURE_PREVIEW_LINK;");
+        "const link = variant === 'pilot-v4' ? "+captureLink(APK_V4_PACKAGE)+" : variant === 'pilot-v3' ? "+captureLink(APK_V3_PACKAGE)+" : variant === 'pilot-v2' ? "+captureLink(APK_V2_PACKAGE)+" : CAPTURE_PREVIEW_LINK;");
       s=one(s,/var CAPTURE_SETUP_LINK = '[^']+';/,'var CAPTURE_SETUP_LINK = '+pilotLink+';');
       s=one(s,/var CAPTURE_PREVIEW_LINK = '[^']+';/,'var CAPTURE_PREVIEW_LINK = '+pilotLink+';');
       s=one(s,/function appShellVariant\(\) \{[\s\S]*?\n\}(?=\nfunction inAppShell)/,`function appShellVariant() {
   const marker = new URLSearchParams(location.search).get('walletAndroid');
-  const fromPilot = /^android-app:\\/\\/com\\.mohafzatypro\\.app\\.pilot(\\.v[23])?\\.preview(?:\\/|$)/.exec(document.referrer || '');
+  const fromPilot = /^android-app:\\/\\/com\\.mohafzatypro\\.app\\.pilot(\\.v[234])?\\.preview(?:\\/|$)/.exec(document.referrer || '');
   const current = fromPilot ? (fromPilot[1] ? 'pilot-' + fromPilot[1].slice(1) : 'preview')
-    : ['pilot-v2','pilot-v3'].includes(marker) ? marker : marker === 'pilot' ? 'preview' : '';
+    : ['pilot-v2','pilot-v3','pilot-v4'].includes(marker) ? marker : marker === 'pilot' ? 'preview' : '';
   try {
     if (current) sessionStorage.setItem('wl:pilot-android-shell', current);
     const saved = sessionStorage.getItem('wl:pilot-android-shell');
-    return ['preview','pilot-v2','pilot-v3'].includes(saved) ? saved : current;
+    return ['preview','pilot-v2','pilot-v3','pilot-v4'].includes(saved) ? saved : current;
   } catch (e) { return current; }
 }`);
       s=one(s,'window.firebaseSdkReady = (function () {', "window.firebaseSdkReady = (function () { if (location.origin !== '"+webOrigin+"') return Promise.resolve(false);");
@@ -86,20 +87,20 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
       s=one(s,'if (!window.firebase) return false;', "if (location.origin !== '"+webOrigin+"' || !window.firebase) return false;");
       return s;
     });
-    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v13';"));
+    edit(path.join(app,'sw.js'),s=>one(s,/const V = '[^']+';/,"const V = 'wl-isolated-pilot-v14';"));
     edit(path.join(app,'manifest.webmanifest'),s=>JSON.stringify({...JSON.parse(s),name:'محفظتي برو | تجربة معزولة',short_name:'محفظتي تجربة'},null,2)+'\n');
     fs.writeFileSync(path.join(dest,'web/_headers'),'/app/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n');
     if (webOnly) { fs.renameSync(dest,target); return; }
     const android=path.join(dest,'android');
-    const marker = railwayAndroidV3 ? 'pilot-v3' : railwayAndroid ? 'pilot-v2' : 'pilot';
+    const marker = railwayAndroidV4 ? 'pilot-v4' : railwayAndroidV3 ? 'pilot-v3' : railwayAndroid ? 'pilot-v2' : 'pilot';
     const sampleRef = railwayAndroidV3 ? '026000000731' : '026000000711';
     fs.cpSync(path.join(ROOT,'android'),android,{recursive:true,filter:file=>!['build','.gradle','local.properties'].includes(path.basename(file))});
     edit(path.join(android,'app/build.gradle'),s=>{
-      s=one(s,'applicationId "com.mohafzatypro.app"','applicationId "'+(railwayAndroidV3 ? 'com.mohafzatypro.app.pilot.v3' : railwayAndroid ? 'com.mohafzatypro.app.pilot.v2' : 'com.mohafzatypro.app.pilot')+'"');
+      s=one(s,'applicationId "com.mohafzatypro.app"','applicationId "'+(railwayAndroidV4 ? 'com.mohafzatypro.app.pilot.v4' : railwayAndroidV3 ? 'com.mohafzatypro.app.pilot.v3' : railwayAndroid ? 'com.mohafzatypro.app.pilot.v2' : 'com.mohafzatypro.app.pilot')+'"');
       s=one(s,/def captureOrigin = System.getenv\("WALLET_CAPTURE_API_ORIGIN"\) \?: ""/,'def captureOrigin = "'+c.apiOrigin+'"');
       s=s.replaceAll('https://mohafzatypro.com',webOrigin).replaceAll('https://codex-transfer-notification.mohafzaty-pro.pages.dev',webOrigin)
         .replaceAll('walletAndroid=official','walletAndroid='+marker).replaceAll('walletAndroid=preview','walletAndroid='+marker);
-      s=one(s,'resValue "string", "app_name", "محفظتي برو"','resValue "string", "app_name", "محفظتي برو · تجربة'+(railwayAndroidV3?' ٣':railwayAndroid?' ٢':'')+'"');
+      s=one(s,'resValue "string", "app_name", "محفظتي برو"','resValue "string", "app_name", "محفظتي برو · تجربة'+(railwayAndroidV4?' ٤':railwayAndroidV3?' ٣':railwayAndroid?' ٢':'')+'"');
       s=one(s,/    signingConfigs \{[\s\S]*?(?=    buildTypes \{)/,'');
       s=one(s,/            signingConfig signingConfigs\.release\r?\n/,'');
       return s+'\nandroidComponents {\n    beforeVariants(selector().withBuildType("release")) { variant -> variant.enable = false }\n}\n';
@@ -120,7 +121,36 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
       s=one(s,'o.put("granted",', 'o.put("pilotSynthetic", true);\n                o.put("granted",');
       s=one(s,'"/app/#inbox"', '"/app/?walletAndroid='+marker+'#inbox"');
       s=one(s,'"/app/#capture-approval="', '"/app/?walletAndroid='+marker+'#capture-approval="');
-      s=one(s,'@JavascriptInterface public void syncNow()',`@JavascriptInterface public boolean sendPilotSample() {
+      s=one(s,'@JavascriptInterface public void syncNow()',railwayAndroidV4 ? `@JavascriptInterface public String sendPilotSample(boolean repeat) {
+            if (!CaptureState.configured(NotificationAccessActivity.this)) return "";
+            final String binding = CaptureState.binding(NotificationAccessActivity.this);
+            final String sender = "VF-Cash";
+            final android.content.SharedPreferences samples = getSharedPreferences("synthetic-notice-samples", MODE_PRIVATE);
+            final String ref;
+            final String date;
+            if (repeat) {
+                ref = samples.getString("last_reference", "");
+                date = samples.getString("last_date", "");
+                if (ref.isEmpty() || date.isEmpty()) return "";
+            } else {
+                String candidate;
+                final java.security.SecureRandom rng = new java.security.SecureRandom();
+                do {
+                    candidate = "028" + (100000000 + rng.nextInt(900000000));
+                } while (candidate.equals(samples.getString("last_reference", "")));
+                ref = candidate;
+                java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("HH:mm dd-MM-yy", java.util.Locale.US);
+                format.setTimeZone(java.util.TimeZone.getTimeZone("Africa/Cairo"));
+                date = format.format(new java.util.Date());
+                if (!samples.edit().putString("last_reference", ref).putString("last_date", date).commit()) return "";
+            }
+            final String sample = "تم استلام مبلغ 50 جنيه من رقم 01000000001 المسجل بإسم Test Person على رقم محفظتك 01000002222. رصيدك الحالي: 150 جنيه تاريخ العملية: " + date + " رقم العملية: " + ref + " تابع كل مصروفاتك من تاريخ المعاملات على أبليكشن أنا فودافون http://vf.eg/ vfcash";
+            ParseBridge.get().parse(NotificationAccessActivity.this, sample, "", sender,
+                    json -> CaptureSink.handle(NotificationAccessActivity.this, binding, json, sender, "2222"));
+            return ref;
+        }
+
+        @JavascriptInterface public void syncNow()` : `@JavascriptInterface public boolean sendPilotSample() {
             if (!CaptureState.configured(NotificationAccessActivity.this)) return false;
             final String binding = CaptureState.binding(NotificationAccessActivity.this);
             final String sender = "VF-Cash";
@@ -137,15 +167,37 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
       s=one(s,'return UpdateInstaller.launch(NotificationAccessActivity.this);','return false;');
       return s;
     });
-    edit(path.join(android,'app/src/main/assets/connect/notification-access.html'),s=>
-      one(s,'<main>','<main><style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. عيّن خط اختبار ينتهي بـ 2222، واحتفظ بمرجع العينة لتجربة منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة اختبار</button> <button class="btn ghost" onclick="document.getElementById(\'sync\').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>'));
-    edit(path.join(android,'app/src/main/assets/connect/notification-access.js'),s=>one(s,"  el('sync').onclick = function ()",`  el('pilotSample').onclick = function () {
-    el('pilotSampleStatus').textContent = bridge && bridge.sendPilotSample()
-      ? 'بدأت معالجة العينة. راجع حالة المزامنة ثم صندوق الوارد.'
-      : 'فعّل الالتقاط بحساب الاختبار أولًا.';
-    setTimeout(load, 2000);
-  };
+    if (railwayAndroidV4) {
+      edit(path.join(android,'app/src/main/assets/connect/notification-access.html'),s=>
+        one(s,'<main>',`<main><style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. لو خط الاختبار مش موجود، ضيف خط ينتهي بـ 2222. العينة الجديدة لها مرجع جديد، وإعادة آخر عينة تستخدم نفس المرجع لاختبار منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة جديدة</button> <button class="btn ghost" id="pilotRepeat">إعادة آخر عينة</button> <button class="btn ghost" onclick="document.getElementById('sync').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>`));
+      edit(path.join(android,'app/src/main/assets/connect/notification-access.js'),s=>one(s,"  el('sync').onclick = function ()",`  function pilotSend(repeat) {
+    const primary = el('pilotSample'), retry = el('pilotRepeat');
+    primary.disabled = retry.disabled = true;
+    try {
+      const ref = bridge && bridge.sendPilotSample(repeat);
+      el('pilotSampleStatus').textContent = ref
+        ? (repeat ? 'بدأت إعادة العينة بنفس المرجع: ' : 'بدأ إرسال عينة جديدة. المرجع: ') + ref
+        : (repeat ? 'مفيش عينة سابقة قابلة للإعادة. اتأكد من الربط وابعت عينة جديدة.' : 'فعّل الالتقاط بحساب الاختبار أولًا.');
+    } catch (ex) {
+      el('pilotSampleStatus').textContent = 'ما بدأش إرسال العينة. افتح إعدادات الاستقبال وحاول تاني.';
+    } finally {
+      setTimeout(function () { primary.disabled = retry.disabled = false; load(); }, 1500);
+    }
+  }
+  el('pilotSample').onclick = function () { pilotSend(false); };
+  el('pilotRepeat').onclick = function () { pilotSend(true); };
   el('sync').onclick = function ()`));
+    } else {
+      edit(path.join(android,'app/src/main/assets/connect/notification-access.html'),s=>
+        one(s,'<main>','<main><style>#smsgrant,#simsetup,#updcard,#paircard details {display:none!important}</style><div class="card"><h2>نسخة اختبار · بيانات تجريبية فقط</h2><p>التطبيق لا يقرأ الرسائل أو الإشعارات الحقيقية. عيّن خط اختبار ينتهي بـ 2222، واحتفظ بمرجع العينة لتجربة منع التكرار.</p><button class="btn primary" id="pilotSample">إرسال عينة اختبار</button> <button class="btn ghost" onclick="document.getElementById(\'sync\').click()">مزامنة العينة</button><p id="pilotSampleStatus" role="status"></p></div>'));
+      edit(path.join(android,'app/src/main/assets/connect/notification-access.js'),s=>one(s,"  el('sync').onclick = function ()",`  el('pilotSample').onclick = function () {
+      el('pilotSampleStatus').textContent = bridge && bridge.sendPilotSample()
+        ? 'بدأت معالجة العينة. راجع حالة المزامنة ثم صندوق الوارد.'
+        : 'فعّل الالتقاط بحساب الاختبار أولًا.';
+      setTimeout(load, 2000);
+    };
+    el('sync').onclick = function ()`));
+    }
     const icon=path.join(android,'app/src/main/res/mipmap-nodpi/ic_launcher.png');
     fs.mkdirSync(path.dirname(icon),{recursive:true});
     fs.writeFileSync(icon,Buffer.from(fs.readFileSync(path.join(android,'assets/mohafzatypro-icon-192.png.base64'),'ascii'),'base64'));
@@ -155,11 +207,11 @@ function build(raw,out,{webOnly=false,railwayAndroid=false,railwayAndroidV3=fals
 if(require.main===module) {
   try {
     const webOnly = process.argv[4] === '--web-only', railwayAndroid = process.argv[4] === '--railway-android',
-      railwayAndroidV3 = process.argv[4] === '--railway-android-v3';
-    if(process.argv.length !== (webOnly || railwayAndroid || railwayAndroidV3 ? 5 : 4)) throw Error('Usage: node connect/scripts/build-isolated-pilot.cjs PUBLIC_CONFIG.json FRESH_OUTPUT_DIR [--web-only|--railway-android|--railway-android-v3]');
+      railwayAndroidV3 = process.argv[4] === '--railway-android-v3', railwayAndroidV4 = process.argv[4] === '--railway-android-v4';
+    if(process.argv.length !== (webOnly || railwayAndroid || railwayAndroidV3 || railwayAndroidV4 ? 5 : 4)) throw Error('Usage: node connect/scripts/build-isolated-pilot.cjs PUBLIC_CONFIG.json FRESH_OUTPUT_DIR [--web-only|--railway-android|--railway-android-v3|--railway-android-v4]');
     let config;
     try {config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));} catch {throw Error('Public config could not be read as JSON');}
-    build(config,process.argv[3],{webOnly,railwayAndroid,railwayAndroidV3});
+    build(config,process.argv[3],{webOnly,railwayAndroid,railwayAndroidV3,railwayAndroidV4});
     console.log('Generated separate pilot web and Android sources. Nothing was deployed.');
   } catch(e) {console.error(e.message);process.exitCode=1;}
 }

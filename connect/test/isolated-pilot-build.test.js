@@ -208,3 +208,59 @@ test('startup with an approval defers confirmation until wallet authentication a
   assert.equal(confirmations,1);
   assert.equal(location.hash,'');
 });
+
+test('Pilot 4 parses new synthetic references as new items and retries preserving the same key', () => {
+  const { RAILWAY_PILOT_ORIGIN } = require('../server/wallet-session-web');
+  const { summaryKey } = require('../src/key');
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'wallet-pilot4-'));
+  const out=path.join(base,'out');
+  try {
+    assert.throws(()=>build(fixture(),out,{railwayAndroidV4:true}),/dedicated Railway pilot origin/);
+    build({...fixture(),apiOrigin:RAILWAY_PILOT_ORIGIN},out,{railwayAndroidV4:true});
+    const read=p=>fs.readFileSync(path.join(out,p),'utf8');
+    const native=read('android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java');
+    const fake=native.match(/final String sample = "([^"]+)" \+ date \+ "([^"]+)" \+ ref \+ "([^"]+)";/);
+    assert.ok(fake);
+    assert.match(native,/if \(repeat\) \{[\s\S]*?getString\("last_reference"[\s\S]*?getString\("last_date"/);
+    assert.match(native,/putString\("last_reference", ref\).putString\("last_date", date\).commit\(\)/);
+    const js=read('android/app/src/main/assets/connect/notification-access.js');
+    assert.match(js,/pilotSend\(true\)/);
+    assert.match(js,/pilotSend\(false\)/);
+    const controls = {};
+    const el = id => controls[id] ||= {};
+    const calls = [];
+    let reference = 0;
+    vm.runInNewContext(js.slice(js.indexOf('  function pilotSend('),js.indexOf("  el('sync').onclick")),
+      {el, bridge:{sendPilotSample(repeat) { calls.push(repeat); return '028' + (repeat ? reference : ++reference); }},
+        load:()=>{},setTimeout:fn=>fn()});
+    el('pilotSample').onclick();
+    const firstShown = el('pilotSampleStatus').textContent;
+    el('pilotRepeat').onclick();
+    const repeatedShown = el('pilotSampleStatus').textContent;
+    el('pilotSample').onclick();
+    const nextShown = el('pilotSampleStatus').textContent;
+    assert.deepEqual(calls,[false,true,false]);
+    assert.match(firstShown,/0281$/);
+    assert.match(repeatedShown,/0281$/);
+    assert.match(nextShown,/0282$/);
+    assert.match(read('android/app/build.gradle'),/applicationId "com\.mohafzatypro\.app\.pilot\.v4"/);
+    assert.doesNotMatch(read('android/app/src/main/AndroidManifest.xml'),/RECEIVE_SMS|READ_SMS|WalletNotificationListener|SmsCaptureReceiver/);
+    const sandbox={window:{}};
+    vm.runInNewContext(read('android/app/src/main/assets/connect/parse-bundle.js'),sandbox);
+    const parse=ref=>sandbox.window.WalletParse.parse(fake[1]+'10:15 04-12-26'+fake[2]+ref+fake[3],{
+      senderId:'VF-Cash', receivedAt:'2026-12-04T10:15:45+02:00',orgSalt:'test-pilot'});
+    const a=parse('028111111111'), b=parse('028111111112'), repeated=parse('028111111111');
+    for(const r of [a,b,repeated]) {
+      assert.equal(r.status,'parsed');
+      assert.equal(r.summary.kind,'receive');
+      assert.equal(r.summary.direction,'in');
+      assert.equal(r.summary.walletLast4,'2222');
+      assert.ok(r.summary.refHash);
+    }
+    assert.notEqual(a.summary.refHash,b.summary.refHash);
+    assert.equal(a.summary.refHash,repeated.summary.refHash);
+    const key=r=>summaryKey(r.summary,'test-pilot');
+    assert.notEqual(key(a),key(b));
+    assert.equal(key(a),key(repeated));
+  } finally {fs.rmSync(base,{recursive:true,force:true});}
+});

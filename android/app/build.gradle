@@ -21,6 +21,7 @@ android {
 
     defaultConfig {
         applicationId "com.mohafzatypro.app"
+        buildConfigField "boolean", "WALLET_QR_DIRECT", (System.getenv("WALLET_QR_DIRECT") == "true").toString()
         minSdk 23
         targetSdk 36
         manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/"]

@@ -81,8 +81,15 @@ public final class ConnectClient {
         } finally { conn.disconnect(); }
     }
 
-    private static String docs(Context c) { return "https://firestore.googleapis.com/v1/projects/" + FirebaseConfig.projectId(c) + "/databases/(default)/documents"; }
-    private static String docName(Context c, String path) { return "projects/" + FirebaseConfig.projectId(c) + "/databases/(default)/documents/" + path; }
+    private static String docs(String project) { return "https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents"; }
+    private static String docs(Context c) { return docs(FirebaseConfig.projectId(c)); }
+    private static String docName(String project, String path) { return "projects/" + project + "/databases/(default)/documents/" + path; }
+    private static String docName(Context c, String path) { return docName(FirebaseConfig.projectId(c), path); }
+    private static String orgPrefix(boolean walletQr) { return walletQr ? "qrWalletOrgs/" : "orgs/"; }
+    private static String orgPrefix(Context c) { return orgPrefix(CaptureState.walletQr(c)); }
+    private static boolean validOrg(String org, boolean walletQr) {
+        return org != null && org.matches(walletQr ? "[A-Za-z0-9_-]{1,128}~[A-Za-z0-9_-]{1,64}" : "[A-Za-z0-9_-]{1,64}");
+    }
 
     // ---------- Auth ----------
 
@@ -113,14 +120,14 @@ public final class ConnectClient {
                 || !"paired".equals(CaptureState.pairState(c))) return;
         final String binding = CaptureState.binding(c);
         final String org = CaptureState.orgId(c);
-        if (binding.isEmpty() || org == null || !org.matches("[A-Za-z0-9_-]{1,128}")) return;
+        if (binding.isEmpty() || !validOrg(org, CaptureState.walletQr(c))) return;
         final long tick = android.os.SystemClock.elapsedRealtime();
         if (binding.equals(contactBinding) && contactTick >= 0 && tick - contactTick < 5 * 60000L) return;
         contactTick = tick;
         contactBinding = binding;
         try {
             if (!signIn(c) || !binding.equals(CaptureState.binding(c))) return;
-            String name = docName(c, "orgs/" + org + "/captureHealth/latest");
+            String name = docName(c, orgPrefix(c) + org + "/captureHealth/latest");
             // Idempotent upsert; the Rules require a server timestamp and this device's own UID.
             JSONObject write = new JSONObject()
                     .put("update", new JSONObject().put("name", name).put("fields",
@@ -170,8 +177,12 @@ public final class ConnectClient {
 
     /** A create-only (or update) write; serverTimeFields get the server's request time, as the rules require. */
     private static JSONObject write(Context c, String path, JSONObject data, boolean exists, String... serverTimeFields) throws Exception {
+        return write(FirebaseConfig.projectId(c), path, data, exists, serverTimeFields);
+    }
+
+    private static JSONObject write(String project, String path, JSONObject data, boolean exists, String... serverTimeFields) throws Exception {
         JSONObject w = new JSONObject();
-        w.put("update", new JSONObject().put("name", docName(c, path)).put("fields", fields(data)));
+        w.put("update", new JSONObject().put("name", docName(project, path)).put("fields", fields(data)));
         w.put("currentDocument", new JSONObject().put("exists", exists));
         if (serverTimeFields.length > 0) {
             JSONArray t = new JSONArray();
@@ -182,9 +193,13 @@ public final class ConnectClient {
     }
 
     private static int commit(Context c, List<JSONObject> writes) throws Exception {
+        return commit(FirebaseConfig.projectId(c), idToken, writes);
+    }
+
+    private static int commit(String project, String token, List<JSONObject> writes) throws Exception {
         JSONArray arr = new JSONArray();
         for (JSONObject w : writes) arr.put(w);
-        JSONObject r = http("POST", docs(c) + ":commit", idToken, new JSONObject().put("writes", arr));
+        JSONObject r = http("POST", docs(project) + ":commit", token, new JSONObject().put("writes", arr));
         return r.optInt("_status");
     }
 
@@ -221,7 +236,7 @@ public final class ConnectClient {
 
     // ---------- Pairing ----------
 
-    private static String sha256(String s) throws Exception {
+    static String sha256(String s) throws Exception {
         byte[] d = MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8"));
         StringBuilder sb = new StringBuilder();
         for (byte b : d) sb.append(String.format("%02x", b));
@@ -254,13 +269,21 @@ public final class ConnectClient {
      * The QR also carries the project id; a QR for another project is refused before anything is sent.
      */
     public static synchronized String pairWithReason(Context c, String orgId, String code, String project) {
+        return pairWithReason(c, orgId, code, project, null);
+    }
+
+    static synchronized String pairWithReason(Context c, String orgId, String code, String project, String deviceVerifier) {
         try {
-            String key = FirebaseConfig.apiKey(c);
-            if (key == null) return "not_configured";
-            if (project != null && !project.equals(FirebaseConfig.projectId(c))) return "wrong_project";
-            if (orgId == null || code == null || !orgId.matches("[A-Za-z0-9_-]{1,64}") || !code.matches("[0-9a-f]{32}")) return "bad_code";
+            String walletProject = FirebaseConfig.projectId(c, true);
+            boolean walletQr = walletProject != null && walletProject.equals(project);
+            String target = FirebaseConfig.projectId(c, walletQr);
+            String key = FirebaseConfig.apiKey(c, walletQr);
+            if (target == null || key == null) return "not_configured";
+            if (project != null && !project.equals(target)) return "wrong_project";
+            if (!validOrg(orgId, walletQr) || code == null || !code.matches(walletQr ? "[0-9a-f]{64}" : "[0-9a-f]{32}")) return "bad_code";
+            if (deviceVerifier != null && (!walletQr || !deviceVerifier.matches("[0-9a-f]{64}"))) return "bad_code";
             String currentOrg = CaptureState.orgId(c);
-            if (currentOrg != null && !currentOrg.equals(orgId)) return "wrong_shop";
+            if (currentOrg != null && (!currentOrg.equals(orgId) || CaptureState.walletQr(c) != walletQr)) return "wrong_shop";
             SecureRandom rnd = new SecureRandom();
             byte[] pw = new byte[24], id = new byte[8];
             rnd.nextBytes(pw); rnd.nextBytes(id);
@@ -271,25 +294,30 @@ public final class ConnectClient {
             JSONObject r = http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + key, null,
                     new JSONObject().put("email", email).put("password", password).put("returnSecureToken", true));
             if (r.optInt("_status") != 200) return "network";
-            signedBinding = null;
-            idToken = r.getString("idToken"); idUid = r.getString("localId");
-            idTokenExpiresAt = System.currentTimeMillis() + Long.parseLong(r.optString("expiresIn", "3600")) * 1000L;
+            String token = r.getString("idToken"), uid = r.getString("localId");
+            final String org = orgPrefix(walletQr) + orgId;
             String hash = sha256(code);
             List<JSONObject> w = new ArrayList<>();
             // redeem: the pairing doc goes from unused to used by this phone, and the device membership is created
             JSONObject redeem = new JSONObject();
-            redeem.put("update", new JSONObject().put("name", docName(c, "orgs/" + orgId + "/pairings/" + hash))
-                    .put("fields", new JSONObject().put("usedBy", val(idUid))));
-            redeem.put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("usedBy")));
+            JSONObject pairFields = new JSONObject().put("usedBy", val(uid));
+            JSONArray pairMask = new JSONArray().put("usedBy");
+            if (walletQr) { pairFields.put("proof", val(code)); pairMask.put("proof"); }
+            if (deviceVerifier != null) { pairFields.put("deviceProof", val(deviceVerifier)); pairMask.put("deviceProof"); }
+            redeem.put("update", new JSONObject().put("name", docName(target, org + "/pairings/" + hash))
+                    .put("fields", pairFields));
+            redeem.put("updateMask", new JSONObject().put("fieldPaths", pairMask));
             redeem.put("currentDocument", new JSONObject().put("exists", true));
             w.add(redeem);
             String label = (android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL).trim();
             if (label.length() > 40) label = label.substring(0, 40);
             JSONObject m = new JSONObject().put("role", "device").put("pairingId", hash).put("label", label);
-            w.add(write(c, "orgs/" + orgId + "/members/" + idUid, m, false, "joinedAt"));
-            int st = commit(c, w);
+            w.add(write(target, org + "/members/" + uid, m, false, "joinedAt"));
+            int st = commit(target, token, w);
             if (st != 200) return (st == 400 || st == 403 || st == 404 || st == 409) ? "code_refused" : "network";
-            CaptureState.setDevice(c, orgId, email, password);
+            CaptureState.setDevice(c, orgId, email, password, walletQr);
+            signedBinding = null;
+            idToken = null;
             CaptureState.markPaired(c);
             return "ok";
         } catch (Exception e) {
@@ -306,7 +334,7 @@ public final class ConnectClient {
             String binding = CaptureState.binding(c);
             String org = CaptureState.orgId(c);
             if (binding.isEmpty() || org == null || !signIn(c) || !binding.equals(signedBinding)) return;
-            JSONObject response = http("GET", docs(c) + "/orgs/" + org + "/members/" + idUid, idToken, null);
+            JSONObject response = http("GET", docs(c) + "/" + orgPrefix(c) + org + "/members/" + idUid, idToken, null);
             int status = response.optInt("_status");
             if (status == 404) { CaptureState.setPairState(c, binding, "revoked"); return; }
             if (status != 200) return; // a transient HTTP failure is not evidence of revocation
@@ -342,7 +370,7 @@ public final class ConnectClient {
             if ((code == 403 || code == 409) && alreadyStored(c, org, entry.optString("key"))) code = 200;
             if (code == 403 || code == 409) {
                 // Confirm that the current member can read the shop before attempting a review-only retry.
-                JSONObject shop = http("GET", docs(c) + "/orgs/" + org, idToken, null);
+                JSONObject shop = http("GET", docs(c) + "/" + orgPrefix(c) + org, idToken, null);
                 if (shop.optInt("_status") == 200) {
                     JSONObject fields = shop.optJSONObject("fields");
                     JSONObject flagsField = fields == null ? null : fields.optJSONObject("flags");
@@ -397,7 +425,7 @@ public final class ConnectClient {
         try {
             String id = docId(localKey);
             if (id == null) return false;
-            JSONObject r = http("GET", docs(c) + "/orgs/" + org + "/items/" + id, idToken, null);
+            JSONObject r = http("GET", docs(c) + "/" + orgPrefix(c) + org + "/items/" + id, idToken, null);
             return r.optInt("_status") == 200;
         } catch (Exception e) { return false; }
     }
@@ -408,7 +436,7 @@ public final class ConnectClient {
         if (summary == null || key == null) return new JSONObject().put("status", 400).put("itemStatus", "");
         for (String f : new String[]{"rawText", "text", "body", "message"}) if (summary.has(f)) return new JSONObject().put("status", 400).put("itemStatus", "");
         long now = System.currentTimeMillis();
-        String base = "orgs/" + orgId;
+        String base = orgPrefix(c) + orgId;
         JSONObject expiresAt = null;
         String ref = summary.optString("refHash", "");
         String refKey = ref.isEmpty() ? null : ref + "_" + summary.optString("kind");
@@ -519,7 +547,7 @@ public final class ConnectClient {
             String binding = CaptureState.binding(c);
             String orgId = CaptureState.orgId(c);
             if (binding.isEmpty() || orgId == null || !signIn(c) || !binding.equals(signedBinding)) return;
-            String base = "orgs/" + orgId;
+            String base = orgPrefix(c) + orgId;
             JSONObject q = new JSONObject().put("structuredQuery", new JSONObject()
                     .put("from", new JSONArray().put(new JSONObject().put("collectionId", "expiry")))
                     .put("where", new JSONObject().put("fieldFilter", new JSONObject()

@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 45,
-  "versionName": "1.5.5",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.5.apk",
-  "sha256": "e7635a2ac319f8766dd6433fc7cf4a85dde768ba9a1e938a211c65e67d65ca8e",
-  "sizeBytes": 2530084,
-  "publishedAt": "2026-12-04T03:19:53Z",
+  "versionCode": 46,
+  "versionName": "1.5.6",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.6.apk",
+  "sha256": "50260245deadb10d10c970a8e3a186b63586698a1c21525503862af3d4f7a8fc",
+  "sizeBytes": 2532978,
+  "publishedAt": "2026-12-04T04:29:19Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -47,6 +47,10 @@
     "45": {
       "ar": "شاشة استقبال مرتبة مع حالة الربط والمزامنة. تنبيه عام عند وصول عملية جديدة. دعم لوحة آخر اتصال على الكمبيوتر، من غير تضمين بيانات التحويل في التنبيه.",
       "en": "Redesigned capture setup with pairing and sync status. Generic arrival notifications and scoped last-contact support for the desktop dashboard."
+    },
+    "46": {
+      "ar": "اربط الموبايل من نفس حساب الدفتر من غير حساب استقبال منفصل. ربط مباشر على الأندرويد أو QR من الكمبيوتر، مع إمكانية فصل الموبايل من الدفتر.",
+      "en": "Pair from the same Wallet account without a separate reception login. Pair directly on Android or scan a QR from the web ledger, with device revocation."
     }
   }
 }

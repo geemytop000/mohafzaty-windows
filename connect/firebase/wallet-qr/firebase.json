@@ -1,0 +1,1 @@
+{"firestore":{"rules":"firestore.rules"},"emulators":{"auth":{"host":"127.0.0.1","port":9108},"firestore":{"host":"127.0.0.1","port":8896},"ui":{"enabled":false}}}

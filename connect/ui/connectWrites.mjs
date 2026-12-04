@@ -61,7 +61,8 @@ export function buildSubmit(ctx) {
     counterpartyName: priv.counterpartyName == null ? null : priv.counterpartyName,
     counterpartyPhone: priv.counterpartyPhone == null ? null : priv.counterpartyPhone,
     walletPhone: priv.walletPhone == null ? null : priv.walletPhone,
-    reference: priv.reference == null ? null : priv.reference } });
+    reference: priv.reference == null ? null : priv.reference,
+    ...(Number.isSafeInteger(priv.balanceAfterMinor) && priv.balanceAfterMinor >= 0 ? { balanceAfterMinor: priv.balanceAfterMinor } : {}) } });
   docs.push({ path: base + '/expiry/' + key, create: true, data: { expiresAt, hasPrivate, refKey: ref && !refTaken ? ref : null } });
   docs.push({ path: base + '/audit/' + key + '_1', create: true, data: {
     uid, at: SERVER_TIME, orgId, action: autoCommitted ? 'auto_commit' : 'submit', id: key, status, gate: autoGate,

@@ -11,26 +11,37 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 
 /**
- * The phone's own notifications, and only two of them: one quiet standing line while capture is active, and
- * one notice when records have been waiting to sync for too long. A captured transaction posts nothing: it is
- * already on its way to the shop's web inbox, and that is where it is reviewed and confirmed.
- *
- * Neither notice carries an amount, a name, a number or a reference.
+ * Capture health notices and an alert when the server confirms a new transfer in the wallet inbox.
+ * No arrival notice carries an amount, a name, a number or a reference.
  */
 final class CaptureNotice {
     static final String CHANNEL = "captures";
+    private static final String ARRIVAL_CHANNEL = "capture_arrivals";
     private static final String PREFS = "connect-notify";
     private static final String FAIL_AT = "fail_notice_at";
     private static final int ID_STANDING = 71000;
     private static final int ID_FAIL = 71001;
+    private static final int ID_ARRIVAL = 71002;
     private static final long FAIL_EVERY_MS = 24L * 60 * 60 * 1000;
 
     private CaptureNotice() {}
 
-    /** Whether the system will let this app post at all. Before Android 13 there is no such permission. */
-    static boolean allowed(Context c) {
-        if (Build.VERSION.SDK_INT < 33) return true;
-        return c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+    /** Check both the app switch and this specific notification channel, not just the runtime grant. */
+    static boolean allowed(Context c) { return appAllowed(c) && !channelBlocked(c); }
+
+    private static boolean appAllowed(Context c) {
+        if (Build.VERSION.SDK_INT >= 33
+                && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        return androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled();
+    }
+
+    static boolean channelBlocked(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannel channel = nm == null ? null : nm.getNotificationChannel(CHANNEL);
+        return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
     }
 
     static void ensureChannel(Context c) {
@@ -100,12 +111,45 @@ final class CaptureNotice {
         } catch (Exception ignored) { }
     }
 
+    /** Presentation only, and deliberately generic even on devices that show private notices. */
+    static void arrived(Context c) {
+        try {
+            if (!appAllowed(c)) return;
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel channel = nm.getNotificationChannel(ARRIVAL_CHANNEL);
+                if (channel == null) {
+                    channel = new NotificationChannel(ARRIVAL_CHANNEL, c.getString(R.string.notice_arrival_channel),
+                            NotificationManager.IMPORTANCE_DEFAULT);
+                    channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+                    nm.createNotificationChannel(channel);
+                } else if (channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                    return;
+                }
+            }
+            PendingIntent inbox = PendingIntent.getActivity(c, ID_ARRIVAL, NotificationAccessActivity.inboxIntent(c)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(c, ARRIVAL_CHANNEL) : new Notification.Builder(c)
+                        .setDefaults(Notification.DEFAULT_SOUND);
+            nm.notify(ID_ARRIVAL, b.setSmallIcon(R.drawable.ic_stat_wallet)
+                    .setContentTitle(c.getString(R.string.notice_arrival_title))
+                    .setContentText(c.getString(R.string.notice_arrival_text))
+                    .setContentIntent(inbox).setAutoCancel(true).setShowWhen(false)
+                    .setVisibility(Notification.VISIBILITY_PRIVATE).build());
+        } catch (Exception ignored) {
+            // The server has already stored the item; a disabled or broken notification isn't a sync failure.
+        }
+    }
+
     /** Capture was turned off or the phone unpaired: nothing on the phone has anything left to say. */
     static void clearAll(Context c) {
         clearStanding(c);
         try {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.cancel(ID_FAIL);
+            if (nm != null) { nm.cancel(ID_FAIL); nm.cancel(ID_ARRIVAL); }
         } catch (Exception ignored) { }
     }
 

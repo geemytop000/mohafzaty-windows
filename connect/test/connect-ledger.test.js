@@ -125,3 +125,17 @@ test('manual lookalike is held rather than merged or posted', () => {
   assert.equal(L.classify([item({status:'Matched'})],wallets,[tx]).count,0);
   assert.equal(L.possibleManualMatches(item(),wallets,[{...tx,amount:5}]).length,0);
 });
+
+test('the same message reference posts once across inbox IDs, scoped by provider and direction', () => {
+  const summary = {provider: 'vodafone', refHash: 'a'.repeat(32)};
+  const original = withSummary(summary);
+  const duplicate = withSummary(summary, {id: 'another-inbox-id'});
+  const first = L.plan(original, wallets, []);
+  assert.equal(first.draft.sourceImportId, L.plan(duplicate, wallets, []).draft.sourceImportId);
+  const txns = [{sourceImportId: first.draft.sourceImportId}];
+  assert.equal(L.plan(duplicate, wallets, txns).reason, 'already_posted');
+  assert.equal(L.classify([Object.assign({}, duplicate, {status: 'Conflict'})], wallets, txns).count, 0);
+  assert.equal(L.plan(withSummary({...summary, provider: 'orange'}), wallets, txns).action, 'post');
+  assert.equal(L.plan(withSummary({...summary, direction: 'out'}), wallets, txns).action, 'post');
+  assert.equal(L.plan(original, wallets, [{sourceImportId: 'connect:i1'}]).reason, 'already_posted');
+});

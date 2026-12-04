@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="wallet-inbox-endpoint" content="">
 <meta name="theme-color" content="#2f4a39">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1939,7 +1940,8 @@ async function addMainTxn(manualDraft) {
     return render();
   }
 
-  const name = pickName(d.name), pid = manualDraft ? manualDraft.entryId : uid();
+  const importId = /^connect:[A-Za-z0-9_-]{1,128}$/.test(state.importingId || '') ? state.importingId : '';
+  const name = pickName(d.name), pid = manualDraft ? manualDraft.entryId : (importId || uid());
   const recs = [{
     id: pid, date: d.date, time: curTimeStr(), at: Date.now(), type: td.base || d.type, name, notes: d.notes.trim(), amount: amt, flow: td.flow, sourceImportId: state.importingId || undefined,
     drawerDelta: round2(td.drawer * amt), phoneDelta: round2(td.phone * amt), payments: td.fawry ? [] : undefined, walletId: td.phone !== 0 ? wid : undefined,
@@ -1950,7 +1952,7 @@ async function addMainTxn(manualDraft) {
     const cc = calcCommission(td, amt);
     if (cc.c !== 0) {
       recs.push({
-        id: uid(), date: d.date, time: curTimeStr(), at: Date.now(), type: 'عمولة', name,
+        id: importId ? importId + ':commission' : uid(), date: d.date, time: curTimeStr(), at: Date.now(), type: 'عمولة', name,
         notes: 'عمولة تلقائية (' + (Math.round(td.rate * 10000) / 100) + '%) على ' + td.label + (cc.usedMin ? ' - الحد الأدنى ' + fmt(cc.min) + ' ' + CUR : ''),
         amount: cc.c, flow: 'دائن', drawerDelta: 0, phoneDelta: 0, auto: true, parentId: pid
       });
@@ -2780,7 +2782,7 @@ async function postConnectItem(item, overrides) {
     state.err = '';
     state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
   }
-  if (ConnectLedger.alreadyPosted(state.txns, item.id)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
+  if (ConnectLedger.alreadyPosted(state.txns, item)) { audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type); return { ok: true }; }
   return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
 
@@ -3406,21 +3408,32 @@ function connectNoticeText(it) {
   const kind = s.direction === 'in' ? 'استلام' : s.direction === 'out' ? 'تحويل' : 'عملية';
   return kind + ' ' + fmt(s.amountMinor / 100) + ' ' + CUR + (wal ? ' · ' + wal : '');
 }
-// Counterparty name and number come from the item's private block, read with the signed-in reviewer account.
-// They live in memory for display only: never written to the ledger, storage or the console.
+// Private receipt details are held in memory for the authorized reviewer.
 async function connectLoadPrivate(items) {
-  const c = state.connect, src = c.source; if (!src || !src.getPrivate) return false;
-  let any = false;
+  const c = state.connect, src = c.source, cache = c.priv;
+  if (!src || !src.getPrivate) return false;
+  let changed = false;
   for (const it of items) {
-    if (!it || !it.hasPrivate || it.id in c.priv) continue;
-    c.priv[it.id] = null;
-    try { const p = await src.getPrivate(it); if (p && (p.counterpartyName || p.counterpartyPhone)) { c.priv[it.id] = { name: String(p.counterpartyName || '').slice(0, 60), phone: String(p.counterpartyPhone || '').slice(0, 20) }; any = true; } } catch (e) {}
+    if (!it || !it.hasPrivate || it.privateErasedAt || it.id in cache) continue;
+    cache[it.id] = null;
+    try {
+      const p = await src.getPrivate(it);
+      if (c.source !== src || c.priv !== cache) return false;
+      if (!p) continue;
+      cache[it.id] = {
+        name: String(p.counterpartyName || '').slice(0, 60),
+        phone: String(p.counterpartyPhone || '').slice(0, 20),
+        walletPhone: String(p.walletPhone || '').slice(0, 20),
+        reference: String(p.reference || '').slice(0, 40),
+        balanceAfterMinor: Number.isSafeInteger(p.balanceAfterMinor) && p.balanceAfterMinor >= 0 ? p.balanceAfterMinor : null
+      };
+      changed = true;
+    } catch (e) { delete cache[it.id]; }
   }
-  return any;
+  return changed;
 }
 function connectWho(it) {
-  const p = state.connect.priv[it.id]; if (!p) return '';
-  return [p.name, p.phone].filter(Boolean).join(' · ');
+  return it.hasPrivate && !it.privateErasedAt ? state.connect.priv[it.id]?.name || '' : '';
 }
 function showConnectBanner(lines, who) {
   let b = $('connBanner'); if (b) b.remove();
@@ -3449,7 +3462,7 @@ async function connectApply(items, meta) {
   if (fresh.length) {
     const last = fresh[fresh.length - 1];
     await Promise.race([connectLoadPrivate(fresh), new Promise(r => setTimeout(r, 2500))]);
-    const done = ConnectLedger.alreadyPosted(state.txns, last.id);
+    const done = ConnectLedger.alreadyPosted(state.txns, last);
     const head = fresh.length > 1 ? fresh.length + ' عمليات جديدة من الإشعارات' : connectNoticeText(last);
     const sub = fresh.length > 1 ? connectNoticeText(last) : (done ? 'اترحّلت في الدفتر' : 'محتاجة تأكيدك، دوس هنا');
     showConnectBanner([head, sub], fresh.length > 1 ? '' : connectWho(last));
@@ -3730,6 +3743,36 @@ async function connectUnlink() {
   } catch (e) {}
   state.connect.account = ''; connectDetach();
 }
+// A server-authorized inbox session follows the signed-in wallet and the open ledger.
+async function openWalletInbox(walletUid) {
+  const endpoint = document.querySelector('meta[name="wallet-inbox-endpoint"]')?.content;
+  if (!endpoint || fbAuth.currentUser?.uid !== walletUid) return false;
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:') throw new Error('invalid_inbox_endpoint');
+  url.pathname = '/api/wallet-session/' + encodeURIComponent(PROFILE);
+  const response = await fetch(url, {
+    method: 'POST', redirect: 'error', credentials: 'omit',
+    headers: { Authorization: 'Bearer ' + await fbAuth.currentUser.getIdToken() }
+  });
+  if (response.status === 403) return false;
+  if (!response.ok) throw new Error('wallet_inbox_unavailable');
+  const { customToken, orgId } = await response.json();
+  if (cloudUser?.uid !== walletUid || fbAuth.currentUser?.uid !== walletUid) return true;
+  const name = 'wallet-inbox';
+  const app = firebase.apps.find(a => a.name === name) || firebase.initializeApp(CONNECT_CFG, name);
+  const auth = app.auth();
+  await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
+  const { user } = await auth.signInWithCustomToken(customToken);
+  if (cloudUser?.uid !== walletUid || fbAuth.currentUser?.uid !== walletUid) {
+    await auth.signOut();
+    return true;
+  }
+  state.connect.account = cloudUser.email || cloudUser.phoneNumber || '';
+  state.connect.walletInbox = true;
+  connectAttach(connectFirestoreSource(app, { uid: user.uid, orgId }));
+  return true;
+}
+
 // Restore only a binding for the current signed-in wallet and the same Connect account.
 async function connectBoot() {
   inAppShell();
@@ -3738,10 +3781,10 @@ async function connectBoot() {
   if (!walletUid || f.busy || state.connect.source) return;
   const boundUid = lsGet(connectBindingKey(walletUid));
   const legacy = walletUid === legacyConnectWallet && lsGet('wl:connect') === '1';
-  if (!boundUid && !legacy) return;
-  const app = connectApp(); if (!app) return;
   f.busy = true; f.err = ''; render();
   try {
+    if (await openWalletInbox(walletUid) || (!boundUid && !legacy)) return;
+    const app = connectApp(); if (!app) return;
     const auth = app.auth();
     const u = await new Promise((resolve, reject) => {
       const unsubscribe = auth.onAuthStateChanged(user => {
@@ -3829,18 +3872,29 @@ function viewDevicePairing() {
       '</b></p><p>رمز الربط اليدوي <b dir="ltr">' + esc(devicePairing.code) + '</b></p>' : '') + '</section>';
 }
 var CAPTURE_SETUP_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app;component=com.mohafzatypro.app/.NotificationAccessActivity;end';
-function inAppShell() {
+var CAPTURE_PREVIEW_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;package=com.mohafzatypro.app.preview;component=com.mohafzatypro.app.preview/com.mohafzatypro.app.NotificationAccessActivity;end';
+function appShellVariant() {
+  // This is presentation only. Android still controls permissions and device pairing.
+  const marker = new URLSearchParams(location.search).get('walletAndroid');
+  const referrer = /^android-app:\/\/com\.mohafzatypro\.app(\.preview)?(?:\/|$)/.exec(document.referrer || '');
+  const current = referrer ? (referrer[1] ? 'preview' : 'official')
+    : (marker === 'official' || marker === 'preview' ? marker : '');
   try {
-    if (String(document.referrer || '').indexOf('android-app://com.mohafzatypro.app') === 0) localStorage.setItem('wl:inapp', '1');
-    return localStorage.getItem('wl:inapp') === '1';
-  } catch (e) { return false; }
+    if (current) sessionStorage.setItem('wl:android-shell', current);
+    const saved = sessionStorage.getItem('wl:android-shell');
+    return saved === 'official' || saved === 'preview' ? saved : current;
+  } catch (e) { return current; }
 }
+function inAppShell() { return Boolean(appShellVariant()); }
 function viewCaptureSetupCard() {
-  if (!inAppShell()) return '';
-  return '<section class="card"><h3>إعداد الاستقبال على Android</h3>' +
-    '<p class="hint">من إعداد الجهاز تقدر تراجع الأذونات، تربط الهاتف، أو تشوف حالة الإرسال.</p>' +
-    '<a class="btn-save green capture-setup-link" href="' + CAPTURE_SETUP_LINK + '">افتح إعداد الالتقاط</a></section>';
+  const variant = appShellVariant();
+  if (!variant) return '';
+  const link = variant === 'preview' ? CAPTURE_PREVIEW_LINK : CAPTURE_SETUP_LINK;
+  return '<section class="card connect-device"><h3>الاستقبال على التليفون ده</h3>' +
+    '<p class="hint">شوف صلاحية قراءة إشعارات التحويلات، حالة التنبيهات، وآخر استقبال ومزامنة.</p>' +
+    '<a class="btn-save green capture-setup-link" href="' + link + '">تفعيل الإشعارات وحالة الاستقبال</a></section>';
 }
+
 function viewConnectLink() {
   const f = state.connectForm;
   const awaitingSms = connectPhoneRequest?.walletUid === cloudUser?.uid && Boolean(connectPhoneRequest);
@@ -3860,11 +3914,12 @@ function viewConnectLink() {
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
   const devices = viewCaptureSetupCard();
-  if (linked) return head + devices + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
+  if (linked && state.connect.walletInbox) return devices + head;
+  if (linked) return devices + head + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
     '<button class="btn-save danger" data-act="connectUnlink">فصل حساب الاستقبال</button></section>';
-  return head + devices + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
+  return devices + head + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
     '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
     '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
     '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off"></div>' +
@@ -4169,39 +4224,41 @@ async function firestoreGet(ref) {
     return await ref.get();
   }
 }
-async function firestoreCommit(batch) {
-  if (!fbDb) throw new Error('خدمة المزامنة غير مهيأة');
-  return await batch.commit();
+async function readCloudLedger(col, md, get) {
+  const n = md.n | 0;
+  if (!n) return '';
+  const snaps = await Promise.all(Array.from({ length: n }, (_, i) => get(col.doc(PROFILE + '_c' + i))));
+  return snaps.map(s => {
+    if (!s.exists || s.data().t !== md.t) throw new Error('البيانات بتتحدّث من جهاز تاني — هتتعاد المحاولة تلقائيًا');
+    return s.data().s;
+  }).join('');
 }
 async function cloudFetch() {
   const col = ledgerCol();
   const m = await firestoreGet(col.doc(PROFILE + '_meta'));
-  if (!m.exists) return null;
-  const md = m.data(), n = md.n | 0;
-  if (!n) return null;
-  /* لو ماحصلش تغيير من آخر قراءة نستخدم النسخة المحفوظة (قراءة واحدة بس بدل قراءة كل الأجزاء) */
+  if (!m.exists || !m.data().n) return null;
+  const md = m.data();
   if (cloudCache.t === md.t && cloudCache.str) return JSON.parse(cloudCache.str);
-  const snaps = await Promise.all(Array.from({ length: n }, function (_, i) { return firestoreGet(col.doc(PROFILE + '_c' + i)); }));
-  const parts = [];
-  for (const s of snaps) {
-    if (!s.exists || s.data().t !== md.t) throw new Error('البيانات بتتحدّث من جهاز تاني — هتتعاد المحاولة تلقائيًا');
-    parts.push(s.data().s);
-  }
-  const full = parts.join('');
-  cloudCache = { t: md.t, str: full };
-  return JSON.parse(full);
+  const str = await readCloudLedger(col, md, firestoreGet);
+  cloudCache = { t: md.t, str };
+  return JSON.parse(str);
 }
 async function cloudPush(obj) {
-  const col = ledgerCol(), str = JSON.stringify(obj), t = Date.now();
-  const chunks = splitChunks(str, CLOUD_CHUNK);
-  const old = await firestoreGet(col.doc(PROFILE + '_meta'));
-  const oldN = old.exists ? (old.data().n | 0) : 0;
-  const b = fbDb.batch();
-  chunks.forEach(function (s, i) { b.set(col.doc(PROFILE + '_c' + i), { s: s, t: t, i: i }); });
-  for (let i = chunks.length; i < oldN; i++) b.delete(col.doc(PROFILE + '_c' + i));
-  b.set(col.doc(PROFILE + '_meta'), { n: chunks.length, t: t, v: APP_VERSION, size: str.length });
-  await firestoreCommit(b);
-  cloudCache = { t: t, str: str };
+  const col = ledgerCol(), ref = col.doc(PROFILE + '_meta');
+  const result = await fbDb.runTransaction(async tx => {
+    const old = await tx.get(ref);
+    const md = old.exists ? old.data() : { n: 0, t: 0 };
+    const current = await readCloudLedger(col, md, doc => tx.get(doc));
+    const str = JSON.stringify(current ? mergeData(obj, JSON.parse(current)) : obj);
+    if (str === current) return { t: md.t, str };
+    const t = Math.max(Date.now(), md.t + 1);
+    const chunks = splitChunks(str, CLOUD_CHUNK);
+    chunks.forEach((s, i) => tx.set(col.doc(PROFILE + '_c' + i), { s, t, i }));
+    for (let i = chunks.length; i < md.n; i++) tx.delete(col.doc(PROFILE + '_c' + i));
+    tx.set(ref, { n: chunks.length, t, v: APP_VERSION, size: str.length });
+    return { t, str };
+  });
+  cloudCache = result;
 }
 async function cloudPushTenants(list) {
   try { if (!cloudUser || !fbDb) return; await ledgerCol().doc('_tenants').set({ list: JSON.stringify(list), t: Date.now() }); } catch (e) { console.warn(e); }
@@ -4428,11 +4485,56 @@ function deleteAccountFlow() {
   };
 }
 
+let captureApprovalReady = false;
+let captureApprovalBusy = false;
+async function approvePhoneCapture() {
+  const match = /^#capture-approval=([a-f0-9]{64})$/.exec(location.hash);
+  const user = fbAuth && fbAuth.currentUser;
+  if (!captureApprovalReady || captureApprovalBusy || !match || !cloudUser || user?.uid !== cloudUser.uid) return;
+  captureApprovalBusy = true;
+  history.replaceState(null, '', location.pathname + location.search);
+  const endpoint = document.querySelector('meta[name="wallet-inbox-endpoint"]')?.content;
+  try {
+    if (!endpoint) return toast('تفعيل الالتقاط بحساب المحفظة غير متاح حاليًا.');
+    if (!(await askConfirm('تسمح للتليفون اللي بدأت منه الطلب بإرسال عمليات الإشعارات للدفتر المفتوح؟ وافق بس لو كنت لسه ضغطت تفعيل الالتقاط على التليفون.'))) return;
+    const url = new URL(endpoint);
+    if (url.protocol !== 'https:' || fbAuth.currentUser?.uid !== user.uid || cloudUser?.uid !== user.uid) return;
+    url.pathname = '/api/wallet-capture/' + encodeURIComponent(PROFILE) + '/' + match[1];
+    const response = await fetch(url, {
+      method: 'POST', redirect: 'error', credentials: 'omit',
+      headers: { Authorization: 'Bearer ' + await user.getIdToken() }
+    });
+    if (!response.ok) throw new Error('capture_not_approved');
+    toast('تم السماح بالالتقاط. ارجع لشاشة إعداد الالتقاط على التليفون.');
+  } catch (e) {
+    toast('تعذّر تفعيل الالتقاط. ارجع للتليفون وابدأ طلب ربط جديد.');
+  } finally {
+    captureApprovalBusy = false;
+    if (location.hash && location.hash !== match[0]) void approvePhoneCapture();
+  }
+}
+
+function openWalletDeepLink() {
+  if (!captureApprovalReady || !cloudUser) return;
+  if (location.hash === '#inbox') {
+    history.replaceState(null, '', location.pathname + location.search);
+    goTab('bell');
+    return;
+  }
+  return approvePhoneCapture();
+}
+
 function registerSW() { try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
+window.addEventListener('hashchange', openWalletDeepLink);
 Promise.resolve(window.firebaseSdkReady).catch(function () { return false; })
   .then(function () { return authGate(); })
   .then(function () { registerSW(); return load(); })
-  .then(function () { return connectBoot(); });
+  .then(function () {
+    captureApprovalReady = true;
+    // Chrome may deliver the approval into the existing page. Don't wait on the inbox subscription.
+    void connectBoot();
+    return openWalletDeepLink();
+  });
 
 
 function transferBaseOptions() {

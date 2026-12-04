@@ -379,7 +379,9 @@ test('one wallet launcher and capture setup uses the internal deep link', () => 
   assert.match(launchers[0], /trusted\.LauncherActivity/);
   const capture = activities.find(activity => activity.includes('android:name=".NotificationAccessActivity"'));
   assert.match(capture, /android:scheme="mohafzatypro-capture" android:host="setup"/);
-  assert.doesNotMatch(capture, /android:taskAffinity|android.intent.category.LAUNCHER/);
+  const walletTask = /android:taskAffinity="([^"]+)"/.exec(launchers[0])[1];
+  assert.ok(capture.includes('android:taskAffinity="' + walletTask + '"'));
+  assert.doesNotMatch(capture, /android.intent.category.LAUNCHER/);
   assert.doesNotMatch(manifest, /ReviewActivity/);
   const activity = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/java/com/mohafzatypro/app/NotificationAccessActivity.java'), 'utf8');
   assert.match(activity, /FLAG_SECURE/);
@@ -396,4 +398,57 @@ test('phone clock ahead: server-based expiry recovers a refused write without ch
   const accepted = await getDoc(doc(as('u-owner'), `orgs/${ORG}/items/${key}`));
   assert.equal(accepted.data().receivedAtMs, captured);
   assert.equal(accepted.data().status, 'Pending Review');
+});
+
+test('wallet session only reads the mapped shop and loses access when the mapping is revoked', async () => {
+  await seed();
+  const k = hex(73);
+  await assertSucceeds((await submit('u-dev', k)).run());
+  const scope = 'walletPairingScopes/wallet-owner/ledgers/main';
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, scope), { orgId: ORG, connectUid: 'u-owner', role: 'owner' });
+    await setDoc(doc(admin, 'orgs/other'), { flags: { connect: true } });
+  });
+  const db = env.authenticatedContext('bridge-user', {
+    walletInbox: true, walletUid: 'wallet-owner', ledgerId: 'main'
+  }).firestore();
+  const receipt = `orgs/${ORG}/items/${k}/private/block`;
+  await assertSucceeds(getDoc(doc(db, receipt)));
+  const item = `orgs/${ORG}/items/${k}`;
+  const batch = writeBatch(db);
+  batch.update(doc(db, item), {
+    status: 'Reviewed', version: 2,
+    decisions: [{ by: 'bridge-user', from: 'Pending Review', to: 'Reviewed', at: Date.now(), note: '', reasonCode: null }]
+  });
+  batch.set(doc(db, `orgs/${ORG}/audit/${k}_2`), {
+    uid: 'bridge-user', at: serverTimestamp(), orgId: ORG, action: 'decide', id: k, status: 'Reviewed'
+  });
+  await assertSucceeds(batch.commit());
+  await assertFails(getDoc(doc(db, 'orgs/other')));
+  await assertFails(updateDoc(doc(db, `orgs/${ORG}/members/u-dev`), { revoked: true }));
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), scope), { revoked: true }));
+  await assertFails(getDoc(doc(db, receipt)));
+});
+
+test('wallet capture can submit its own receipt without reading private data or another shop', async () => {
+  await seed();
+  const scope = 'walletPairingScopes/wallet-owner/ledgers/main';
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), scope), { orgId: ORG, connectUid: 'u-owner', role: 'owner' });
+  });
+  const uid = 'capture-device';
+  const db = env.authenticatedContext(uid, {
+    walletCapture: true, walletUid: 'wallet-owner', ledgerId: 'main', captureOrg: ORG
+  }).firestore();
+  const key = hex(74);
+  const receipt = W.buildSubmit({
+    orgId: ORG, uid, key, summary: sum({refHash: null}), priv: {reference: '1234'}, nowMs: Date.now()
+  });
+  await assertSucceeds(commit(db, receipt.docs));
+  await assertSucceeds(getDoc(doc(db, `orgs/${ORG}/items/${key}`)));
+  await assertFails(getDoc(doc(db, `orgs/${ORG}/items/${key}/private/block`)));
+  await assertFails(getDoc(doc(db, 'orgs/other')));
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), scope), {revoked: true}));
+  await assertFails(getDoc(doc(db, `orgs/${ORG}/items/${key}`)));
 });

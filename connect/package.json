@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test": "node --test test/*.test.js",
+    "start:wallet-session": "node server/wallet-session-http.js",
     "test:firebase": "cd firebase && npx firebase emulators:exec --only firestore --project demo-mohafzaty 'node --test ../test/firebase-rules.test.js'",
     "build:hosting": "rm -rf firebase/public && mkdir -p firebase/public && cp -r ui/. firebase/public/ && cp config/firebase.client.json firebase/public/",
     "test:stability": "node scripts/test-stability.cjs"
@@ -13,7 +14,9 @@
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",
-    "firebase-admin": "^12.7.0",
     "firebase-tools": "^13.35.1"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
   }
 }

@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=shortcuts-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=auto-post-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -3726,10 +3726,53 @@ async function connectIdentity(app) {
   if (['owner', 'reviewer'].indexOf(d.role) < 0) throw new Error('not_reviewer');
   return { uid: u.uid, orgId: d.orgId, role: d.role, email: u.email || '' };
 }
+const WALLET_AUTO_POST_PROFILE = Object.freeze({
+  policyVersion: 'autosave-v1', amountCapMinor: 50000, directions: Object.freeze(['in']),
+  knownNumbersOnly: true, dailyCountCap: 10, dailyAmountCapMinor: 200000
+});
+function createWalletAutoPostManagement(app, db, org, ident) {
+  // An inbox/capture session is not an administrative session, even for a wallet owner.
+  if (ident.role !== 'owner' || app.name !== 'connect') return null;
+  const ref = org.collection('settings').doc('autosave');
+  function assertOwnerSession() {
+    if (!ident.uid || app.auth().currentUser?.uid !== ident.uid) throw new Error('owner_session_changed');
+  }
+  return {
+    async read() {
+      assertOwnerSession();
+      const snap = await ref.get({source:'server'});
+      assertOwnerSession();
+      return snap.exists && snap.data().enabled === true;
+    },
+    async save({enabled, accepted}, stillAuthorized) {
+      if (typeof enabled !== 'boolean' || (enabled && accepted !== true)) throw new Error('acceptance_required');
+      const check = () => {
+        assertOwnerSession();
+        if (!stillAuthorized()) throw new Error('owner_scope_changed');
+      };
+      check();
+      return db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        check();
+        const previous = snap.exists ? snap.data() : {};
+        if ((previous.enabled === true) === enabled) return enabled;
+        const rev = (Number.isSafeInteger(previous.rev) ? previous.rev : 0) + 1;
+        const at = firebase.firestore.FieldValue.serverTimestamp();
+        if (enabled) tx.set(ref, {...WALLET_AUTO_POST_PROFILE, directions:['in'],
+          enabled:true, acceptedBy:ident.uid, acceptedAt:at, rev});
+        else tx.update(ref, {enabled:false, rev});
+        tx.set(org.collection('audit').doc('as_' + rev),
+          {uid:ident.uid, orgId:ident.orgId, at, action:enabled ? 'autosave_enable' : 'autosave_disable'});
+        return enabled;
+      });
+    }
+  };
+}
 function connectFirestoreSource(app, ident) {
   const db = app.firestore(), org = db.collection('orgs').doc(ident.orgId);
   return {
     noticeOrg: ident.orgId,
+    autoPostManagement: createWalletAutoPostManagement(app, db, org, ident),
     subscribe(cb, onError) {
       return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
         .onSnapshot({ includeMetadataChanges: true }, snap => cb(snap.docs.map(d => connectItem(d.id, d.data())).filter(i => i.expiresAt > Date.now()), { fromCache: !!(snap.metadata && (snap.metadata.fromCache || snap.metadata.hasPendingWrites)) }),
@@ -4015,6 +4058,61 @@ const WALLET_RECEPTION_GUIDE = Object.freeze({
   warning: 'لو التطبيق مش على الموبايل اللي بتوصله إشعارات التحويل، أو الاستقبال مش مفعّل عليه، العمليات مش هتظهر تلقائيًا على الكمبيوتر.',
   pilot: 'نسخة التجربة بتستخدم معاملات تجريبية فقط؛ التقاط الإشعارات الحقيقية مش مفعّل فيها.'
 });
+const WALLET_AUTO_POST_WARNING = 'الأفضل تسيب القيد التلقائي مقفول وتراجع كل عملية بنفسك. الإشعار ممكن يكون مزوّر، ومطابقة البيانات مش إثبات إن الفلوس وصلت. اتأكد من حركة الحساب في تطبيق البنك أو المحفظة قبل تسليم كاش أو بضاعة.';
+function viewWalletAutoPost() {
+  const owner = getCurrentUser().role === 'admin' && Boolean(state.connect.source?.autoPostManagement);
+  return '<section class="card wallet-auto-post" aria-labelledby="wallet-auto-post-title"><h3 id="wallet-auto-post-title">القيد التلقائي</h3>' +
+    '<p>اختيار للمالك يسمح بقيد بعض عمليات الاستلام في الدفتر من غير تأكيد يدوي. الخيار مقفول افتراضيًا، وما بيعملش تحويل فلوس.</p>' +
+    '<p class="wallet-auto-post-warning"><strong>المراجعة اليدوية أأمن.</strong> ' + WALLET_AUTO_POST_WARNING + '</p>' +
+    (owner ? '<button type="button" class="btn-save" data-act="autoPostSettings">إعداد القيد التلقائي</button>'
+      : '<p class="hint">تغيير الإعداد يتطلب تسجيل الدخول مباشرة بحساب مالك الاستقبال؛ صلاحية عرض الوارد وحدها مش كفاية.</p>') +
+    '</section>';
+}
+async function showWalletAutoPost() {
+  const src = state.connect.source, manager = src?.autoPostManagement, walletUid = cloudUser?.uid;
+  const allowed = () => manager && walletUid && cloudUser?.uid === walletUid &&
+    state.connect.source === src && !state.locked && getCurrentUser().role === 'admin';
+  if (!allowed() || $('walletAutoPostStatus')) return;
+  const overlay = modalShell('<h3 id="walletAutoPostStatus">القيد التلقائي</h3>' +
+    '<p class="wallet-auto-post-warning">' + WALLET_AUTO_POST_WARNING + '</p>' +
+    '<p id="walletAutoPostResult" role="status">جارِ تحميل حالة الإعداد…</p>' +
+    '<div id="walletAutoPostControls"></div><button type="button" class="modal-close" id="walletAutoPostClose">إغلاق</button>');
+  overlay.classList.add('wallet-auto-post-overlay');
+  const root = overlay.querySelector('.modal-card');
+  root.setAttribute('role','dialog');
+  root.setAttribute('aria-modal','true');
+  root.setAttribute('aria-labelledby','walletAutoPostStatus');
+  const status = overlay.querySelector('#walletAutoPostResult'), controls = overlay.querySelector('#walletAutoPostControls');
+  const close = overlay.querySelector('#walletAutoPostClose');
+  close.onclick = () => overlay.remove();
+  close.focus();
+  try {
+    const enabled = await manager.read();
+    if (!overlay.isConnected || !allowed()) { overlay.remove(); return; }
+    status.textContent = enabled ? 'القيد التلقائي مفعّل في حساب الاستقبال.' : 'مقفول. العمليات بتفضل في الوارد للمراجعة.';
+    controls.innerHTML = enabled ? '<button type="button" class="btn-save" id="walletAutoPostSave">إيقاف القيد التلقائي</button>' :
+      '<p>السياسة دي للاستلام من الأرقام المعروفة فقط: لحد ٥٠٠ جنيه للعملية، و١٠ عمليات أو ٢٠٠٠ جنيه في اليوم، أيهم يوصل الأول. أي عملية مش مطابقة بتفضل للمراجعة.</p>' +
+      '<label class="wallet-auto-post-consent"><input type="checkbox" id="walletAutoPostConsent"> فاهم إن الإشعار مش تأكيد من البنك، وهتحمّل مسؤولية مراجعة القيود اللي تتسجّل تلقائيًا.</label>' +
+      '<button type="button" class="btn-save" id="walletAutoPostSave" disabled>تفعيل القيد التلقائي</button>';
+    const button = controls.querySelector('#walletAutoPostSave'), consent = controls.querySelector('#walletAutoPostConsent');
+    if (consent) consent.onchange = () => { button.disabled = !consent.checked; };
+    button.onclick = async () => {
+      if (button.disabled || !allowed() || (!enabled && !consent?.checked)) return;
+      button.disabled = true;
+      try {
+        if (!(await requireAuth('تغيير إعداد القيد التلقائي', 'settings'))) return;
+        if (!overlay.isConnected || !allowed()) return;
+        const updated = await manager.save({enabled:!enabled, accepted:consent?.checked === true}, () => overlay.isConnected && allowed());
+        if (!overlay.isConnected || !allowed()) return;
+        controls.innerHTML = '';
+        status.textContent = updated ? 'تم التفعيل وحُفظت موافقتك.' : 'اتقفل القيد التلقائي. العمليات الجديدة بترجع للمراجعة.';
+      } catch (e) { status.textContent = 'تعذّر تغيير الإعداد. اتأكد من الاتصال وصلاحية حساب المالك.'; }
+      finally { button.disabled = !enabled && !consent?.checked; }
+    };
+  } catch (e) {
+    status.textContent = 'تعذّر معرفة الحالة من الخادم. ما اتغيّرش أي إعداد.';
+  }
+}
 function viewConnectLink() {
   const f = state.connectForm;
   const awaitingSms = connectPhoneRequest?.walletUid === cloudUser?.uid && Boolean(connectPhoneRequest);
@@ -4037,13 +4135,13 @@ function viewConnectLink() {
     '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
-  const devices = viewCaptureSetupCard();
-  if (linked && state.connect.walletInbox) return devices + head;
-  if (linked) return devices + head + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
+  const devices = viewCaptureSetupCard(), autoPost = viewWalletAutoPost();
+  if (linked && state.connect.walletInbox) return devices + head + autoPost;
+  if (linked) return devices + head + autoPost + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
     '<button class="btn-save danger" data-act="connectUnlink">فصل حساب الاستقبال</button></section>';
-  return devices + head + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
+  return devices + head + autoPost + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
     '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
     '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
     '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off"></div>' +
@@ -4159,6 +4257,7 @@ async function handleClick(e) {
   switch (act) {
     case 'tab': return goTab(el.dataset.tab);
     case 'walletTour': return startWalletTour();
+    case 'autoPostSettings': return showWalletAutoPost();
     case 'mobileMore':
       state.mobileMenuOpen = !state.mobileMenuOpen;
       render();

@@ -518,3 +518,11 @@ body.wallet-sheet-open { overflow: hidden; }
 @media (max-width: 480px) { .bot-modal-ov .bot-box { height: 85dvh; max-height: 85dvh; } }
 
 .fab-bot[hidden] { display: none !important; }
+
+.wallet-auto-post-warning { padding: 9px 12px; border-inline-start: 3px solid #a16b19; border-radius: 8px; background: #fff3d6; color: #49320f; line-height: 1.55; }
+body.dark-mode .wallet-auto-post-warning { background: #302716; color: #ffdfa3; }
+.wallet-auto-post-overlay { direction: rtl; font-family: Tajawal, 'Segoe UI', Tahoma, sans-serif; }
+.wallet-auto-post-overlay .modal-card { max-height: calc(100dvh - 28px); overflow: auto; }
+.wallet-auto-post-consent { display: flex; gap: 9px; align-items: start; margin-block: 12px; line-height: 1.5; }
+.wallet-auto-post-consent input { width: 18px; height: 18px; flex: none; margin-block-start: 3px; }
+#walletAutoPostSave[disabled] { opacity: .55; cursor: not-allowed; }

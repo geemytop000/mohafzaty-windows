@@ -4559,7 +4559,8 @@ function viewCaptureStatusCard() {
   }
   return '<section class="card connect-overview capture-health" aria-labelledby="capture-health-title">' +
     '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3><p id="capture-health-details" role="status">جارِ التحقق من حالة الموبايل…</p>' +
-    '<p class="hint">آخر اتصال مش معناه إن إذن قراءة الإشعارات مفعّل.</p></section>';
+    '<p class="hint">الربط وإذن قراءة الإشعارات حاجتين منفصلتين عن آخر مزامنة.</p>' +
+    '<button type="button" class="btn-save" id="capture-health-refresh" data-act="refreshCaptureStatus">حدّث الحالة</button></section>';
 }
 function paintCaptureStatus() {
   const el = $('capture-health-details'), scope = captureStatusContext(), check = captureStatusCheck;
@@ -4568,8 +4569,10 @@ function paintCaptureStatus() {
   const now = ready ? check.data.serverNow + Math.max(0, performance.now() - check.received) : Date.now();
   const at = ready ? check.data.lastContact : 0;
   const fresh = at > 0 && now - at <= CAPTURE_CONTACT_STALE_MS;
+  const linkedPhone = qrDevicesView?.source === scope.source && qrDevicesView.rows.some(device => !device.revoked);
   const phone = at > 0 ? (fresh ? 'الموبايل اتصل مؤخرًا' : 'مفيش اتصال حديث من الموبايل')
-    : ready ? 'لسه مفيش اتصال مسجّل. افتح إعداد الاستقبال على الموبايل واتأكد من الربط ومن تحديث التطبيق.'
+    : ready ? (linkedPhone ? 'الموبايل مربوط، بس لسه مفيش مزامنة مسجّلة.' : 'لسه مفيش مزامنة مسجّلة.') +
+      ' لو الموبايل مربوط، افتح «إعداد الاستقبال» واضغط «مزامنة الآن»، وبعدها حدّث الحالة هنا.'
       : check?.error && sameCaptureStatusScope(check.scope, scope) ? 'تعذّر التحقق حاليًا.' : 'جارِ التحقق…';
   const last = latestCaptureOperation(state.connect.feed === 'ready' ? state.connect.items : [], now);
   const date = value => esc(new Intl.DateTimeFormat('ar-EG', {dateStyle:'medium', timeStyle:'short', timeZone:'Africa/Cairo'}).format(value)) + ' (' + esc(formatCaptureAge(value, now)) + ')';
@@ -4579,13 +4582,16 @@ function paintCaptureStatus() {
     '<span><strong>آخر عملية وصلت للوارد:</strong> ' + (state.connect.feed !== 'ready' ? 'الوارد مش متاح للتحقق'
       : last ? date(last) : 'مفيش عملية ظاهرة في الوارد') + '</span>';
 }
-async function refreshCaptureStatus() {
+async function refreshCaptureStatus(force = false) {
   if (!$('capture-health-details') || document.hidden) return;
   const scope = captureStatusContext(), previous = captureStatusCheck;
   if (!scope) return;
   paintCaptureStatus();
-  if (sameCaptureStatusScope(previous?.scope, scope) && performance.now() - previous.started < 120000) return;
-  const check = captureStatusCheck = {scope, started: performance.now(), data: sameCaptureStatusScope(previous?.scope, scope) ? previous.data : null, received: previous?.received};
+  const sameScope = sameCaptureStatusScope(previous?.scope, scope);
+  if (sameScope && (previous.pending || (force !== true && performance.now() - previous.started < 120000))) return;
+  const button = $('capture-health-refresh');
+  const check = captureStatusCheck = {scope, pending: true, started: performance.now(), data: sameScope ? previous.data : null, received: previous?.received};
+  if (button) button.disabled = true;
   try {
     const data = await scope.source.getCaptureHealth();
     if (!sameCaptureStatusScope(scope, captureStatusContext()) || check !== captureStatusCheck) return;
@@ -4593,6 +4599,10 @@ async function refreshCaptureStatus() {
     check.data = data;
     check.received = performance.now();
   } catch (e) { check.data = null; check.error = true; }
+  finally {
+    check.pending = false;
+    if (button) button.disabled = false;
+  }
   if (check === captureStatusCheck && sameCaptureStatusScope(scope, captureStatusContext())) paintCaptureStatus();
 }
 if (typeof setInterval === 'function') {
@@ -4782,6 +4792,7 @@ async function handleClick(e) {
     case 'connectSendSms': return connectLink('phone');
     case 'connectConfirmSms': return connectLink('confirmPhone');
     case 'issueDevicePairing': return issueDevicePairing();
+    case 'refreshCaptureStatus': return refreshCaptureStatus(true);
     case 'walletQrDevices': return refreshWalletQrDevices();
     case 'walletQrRevoke': return revokeWalletQrDevice(el.dataset.id);
     case 'connectUnlink': return connectUnlink();

@@ -26,6 +26,13 @@ const PILOT_ANDROID_ASSOCIATION = [{
     package_name: 'com.mohafzatypro.app.pilot.v3.preview',
     sha256_cert_fingerprints: ['19:0A:A8:62:03:9A:E7:10:76:E5:3E:19:42:55:AC:89:6C:04:A3:31:7A:FA:3E:00:0D:C4:31:EC:17:EF:9D:84']
   }
+}, {
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: {
+    namespace: 'android_app',
+    package_name: 'com.mohafzatypro.app.pilot.v4.preview',
+    sha256_cert_fingerprints: ['1D:5D:C7:2C:DF:D1:8B:44:91:A7:0D:19:84:1E:14:F8:89:48:7F:EF:1A:25:60:A8:B3:11:73:20:08:0D:2F:A5']
+  }
 }];
 const ASSETS = Object.freeze({
   'index.html': 'text/html; charset=utf-8',

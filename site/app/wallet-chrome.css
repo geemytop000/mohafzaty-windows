@@ -1,0 +1,67 @@
+/* Ledger chrome: shared by trial and official web app, including Android. */
+html body #app .wallet-shell {
+  --chrome-accent:var(--wallet-accent);
+  --chrome-tint:var(--wallet-active);
+  --chrome-ink:var(--wallet-text);
+}
+html body #app .wallet-shell .wallet-head {
+  box-sizing:border-box; padding:clamp(.65rem,2.2vw,1rem); gap:.75rem;
+  border:1px solid var(--wallet-border); border-radius:19px;
+  background:var(--wallet-surface); color:var(--chrome-ink);
+}
+html body #app .wallet-brand {gap:.7rem;min-inline-size:0}
+html body #app .wallet-brand-mark {
+  display:grid;place-items:center;flex:0 0 44px;inline-size:44px;block-size:44px;
+  border:1px solid var(--wallet-border);border-radius:13px;background:#fff;
+  box-shadow:0 2px 6px #13273e13;overflow:hidden
+}
+html body #app .wallet-brand .wallet-brand-mark img {display:block;width:34px;height:34px;object-fit:contain;border-radius:0}
+html body #app .wallet-brand h1 {margin:0;color:var(--chrome-ink);font-size:clamp(1.18rem,4.8vw,1.62rem);line-height:1.18}
+html body #app .wallet-brand h1 b {color:var(--chrome-accent);font-weight:inherit}
+html body #app .wallet-brand p {margin:.16rem 0 0;color:var(--wallet-muted)}
+html body #app .wallet-controls{gap:.45rem;grid-template-columns:repeat(3,minmax(0,1fr))}
+html body #app .wallet-controls :is(.wallet-shortcut,.trial-register){
+  box-sizing:border-box;display:flex;align-items:flex-start;justify-content:center;flex-direction:column;
+  min-inline-size:0;width:100%;min-block-size:77px;height:100%;gap:.32rem;
+  padding:.42rem .48rem;text-align:start;font:inherit;color:var(--chrome-ink);
+  background:var(--wallet-surface);border:1px solid var(--wallet-border);border-radius:12px;
+  box-shadow:none
+}
+html body #app .wallet-shortcut .wallet-shortcut-copy strong {font-size:clamp(.72rem,3.2vw,.88rem);line-height:1.24;color:inherit}
+html body #app .wallet-shortcut .wallet-shortcut-copy small {font-size:.7rem}
+html body #app .wallet-shortcut .wallet-shortcut-icon,
+html body #app .trial-register .wallet-shortcut-icon {
+  inline-size:30px;block-size:29px;border-radius:9px;
+  color:var(--chrome-accent);background:var(--chrome-tint)
+}
+html body #app .wallet-shortcut--assistant,
+html body #app .trial-register {border-color:var(--chrome-accent)}
+html body #app .wallet-controls :is(.wallet-shortcut,.trial-register):is(:hover,[aria-current="page"]){
+  color:var(--chrome-accent);border-color:var(--chrome-accent);background:var(--chrome-tint)
+}
+html body #app .wallet-glyph {display:block;overflow:visible;flex:none;stroke-width:1.7}
+html body #app .wallet-glyph .glyph-fill {fill:currentColor;fill-opacity:.15;stroke:none}
+html body #app .wallet-primary .wallet-tab {min-height:58px;gap:.15rem;padding-inline:2px;line-height:1.15}
+html body #app .wallet-nav .tab-icon {
+  display:grid;place-items:center;flex:none;inline-size:30px;block-size:26px;border-radius:9px;
+  color:inherit;background:transparent
+}
+html body #app .wallet-primary .wallet-tab .wallet-glyph {width:21px;height:21px;stroke-width:1.7}
+html body #app .wallet-primary .wallet-tab > span:last-child {max-inline-size:100%;text-align:center;font-size:clamp(.64rem,2.9vw,.84rem)}
+html body #app .wallet-nav .wallet-tab.on {color:var(--chrome-accent);background:var(--chrome-tint)}
+html body #app .wallet-nav .wallet-tab.on .tab-icon .wallet-glyph {stroke-width:2}
+html body #app .wallet-nav .wallet-tab.on .glyph-fill {fill-opacity:.28}
+@media(max-width:1023px){
+ html body #app .wallet-nav {padding-inline:4px;box-shadow:0 -5px 22px #13273e14}
+}
+@media(min-width:760px){
+ html body #app .wallet-controls {grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media(min-width:1024px){
+ html body #app .wallet-primary .wallet-tab {min-height:47px;gap:.5rem;padding-inline:.5rem}
+ html body #app .wallet-primary .wallet-tab > span:last-child {text-align:start}
+}
+@media(min-width:1220px){
+ html body #app .wallet-controls :is(.wallet-shortcut,.trial-register){min-block-size:58px;flex-direction:row;align-items:center;justify-content:flex-start}
+}
+html body #app .wallet-shortcut-icon .wallet-glyph {width:18px;height:18px}

@@ -5,7 +5,7 @@ function connectBellChip({state, getCurrentUser, connectBellCount}) {
   if (!linked && getCurrentUser().role === 'cashier') return '';
   const n = linked ? connectBellCount().count : 0;
   const route = linked ? 'data-act="bell"' : 'data-act="tab" data-tab="connect"';
-  const icon = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg>';
+  const icon = '<svg class="wallet-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path class="glyph-fill" d="M6 10a6 6 0 1 1 12 0v3l2 3H4l2-3Z"/><path d="M6 10a6 6 0 1 1 12 0v3l2 3H4l2-3Zm4 9a2 2 0 0 0 4 0"/></svg>';
   return '<button type="button" class="wallet-shortcut wallet-shortcut--bell" ' + route +
     (state.tab === (linked ? 'bell' : 'connect') ? ' aria-current="page"' : '') + '><span class="wallet-shortcut-icon">' + icon +
     (linked ? '<span id="bellBadge" class="wallet-bell-badge"' + (n ? '' : ' hidden') + '>' + (n > 99 ? '99+' : n) + '</span>' : '') +

@@ -131,19 +131,11 @@
   box-shadow: var(--shadow);
 }
 
-.hero-frame {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 4px 10px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.hero-frame span { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
-.home .hero-art img { width: 100%; height: auto; aspect-ratio: 4 / 4.15; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
-.home .hero-art figcaption { margin-top: 9px; text-align: center; color: var(--muted); font-size: 14px; }
+.home .hero-copy > .hero-help { margin: 0 0 18px; font-size: 15px; }
+.home .hero-video { align-self: center; }
+.home .hero-video figcaption { margin: 0 0 12px; color: var(--muted); text-align: start; }
+.home .hero-video h2 { margin: 0 0 4px; color: var(--ink); font-size: clamp(19px, 2.2vw, 26px); }
+.home .hero-video figcaption p { margin: 0; font-size: 15px; }
 
 .home .section-head h2,
 .home section > .wrap > h2,

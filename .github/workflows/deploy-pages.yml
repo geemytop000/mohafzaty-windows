@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'site/**'
+      - 'scripts/prepare-public-download.py'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -82,6 +83,9 @@ jobs:
           assert int.from_bytes(data[4:6], 'little') >= 1, 'ICO contains no images'
           print(f'Validated root favicon: {len(data)} bytes')
           PY
+
+      - name: Prepare current Android download
+        run: python3 scripts/prepare-public-download.py site
 
       - name: Deploy to Cloudflare Pages
         run: npx wrangler@latest pages deploy site --project-name=mohafzaty-pro --branch=main

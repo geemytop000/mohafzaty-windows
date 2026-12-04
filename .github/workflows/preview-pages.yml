@@ -36,6 +36,9 @@ jobs:
           base64 --decode .github/assets/root-favicon.ico.b64 > site/favicon.ico
           test -s site/favicon.ico
 
+      - name: Prepare current Android download
+        run: python3 scripts/prepare-public-download.py site
+
       - name: Deploy preview to Cloudflare Pages
         run: npx wrangler@latest pages deploy site --project-name=mohafzaty-pro --branch=${{ github.ref_name }}
         env:

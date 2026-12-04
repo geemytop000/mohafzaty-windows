@@ -24,7 +24,8 @@
       if (destinationUrl.origin !== window.location.origin) return;
 
       var eventName = null;
-      if (destinationUrl.pathname === '/register.html' || destinationUrl.pathname === '/register/') {
+      if (destinationUrl.pathname === '/register.html' || destinationUrl.pathname === '/register/' ||
+          (destinationUrl.pathname === '/app/' && destinationUrl.hash === '#register')) {
         eventName = 'click_start_free';
       } else if (destinationUrl.pathname === '/download.html' || destinationUrl.pathname === '/download' || destinationUrl.pathname === '/download/') {
         eventName = 'click_download';
@@ -77,10 +78,10 @@
 <a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
 <header class="nav"><div class="wrap">
 <a class="brand" href="/"><img src="/app/icon-transparent-192.png" alt="" width="34" height="34">محفظتي برو</a>
-<a class="btn sm mobile-start" href="/register.html">ابدأ مجانًا</a>
+<a class="btn sm mobile-start" href="/app/#register">ابدأ مجانًا</a>
 <div class="nav-actions"><button class="theme-toggle" type="button" id="themeToggle" aria-label="الوضع الداكن" aria-pressed="false" hidden><span aria-hidden="true">◐</span></button>
 <button class="menu-toggle" id="menuToggle" type="button" aria-label="فتح قائمة التنقل" aria-controls="primaryLinks" aria-expanded="false"><span class="menu-icon" aria-hidden="true"></span></button></div>
-<nav class="links" id="primaryLinks" aria-label="التنقل الرئيسي"><a class="hide-m" href="/#features">المميزات</a><a class="hide-m" href="/#how">طريقة الاستخدام</a><a class="hide-m" href="/#faq">أسئلة شائعة</a><a class="hide-m" href="/download.html">تحميل</a><a class="hide-m" href="/login.html">دخول</a><a class="btn sm desktop-start" href="/register.html">ابدأ مجانًا</a></nav>
+<nav class="links" id="primaryLinks" aria-label="التنقل الرئيسي"><a class="hide-m" href="/#features">المميزات</a><a class="hide-m" href="/#how">طريقة الاستخدام</a><a class="hide-m" href="/#faq">أسئلة شائعة</a><a class="hide-m" href="/download.html">تحميل</a><a class="hide-m" href="/app/">دخول</a><a class="btn sm desktop-start" href="/app/#register">ابدأ مجانًا</a></nav>
 </div></header>
 <main class="doc" id="main-content" tabindex="-1"><h1>تحميل محفظتي برو</h1><div class="meta">اختر الطريقة المناسبة لجهازك</div>
 <p>محفظتي برو مجاني للتسجيل والاستخدام، ويمكنك استخدام جميع الوظائف المتاحة دون اشتراك أو رسوم.</p>
@@ -88,12 +89,13 @@
 <h2 id="windows">١) تثبيت كتطبيق على Windows</h2>
 <ol class="steplist"><li>افتح <b>Microsoft Edge</b> أو <b>Google Chrome</b> على الكمبيوتر.</li><li>ادخل على <a href="/app/">صفحة البرنامج</a> وسجّل دخولك.</li><li>اضغط على أيقونة التثبيت في شريط العنوان (شكل شاشة صغيرة بسهم)، أو من قائمة المتصفح اختار <b>تثبيت محفظتي برو</b> / <b>Install app</b>.</li><li>هيظهر البرنامج بأيقونته في قائمة ابدأ وسطح المكتب، ويفتح في نافذة مستقلة. التحديثات بتوصل تلقائيًا.</li></ol>
 <h2 id="android">٢) تطبيق أندرويد (APK)</h2>
-<p>يمكنك تنزيل تطبيق محفظتي برو وتثبيته مباشرة على هاتف Android. التطبيق يفتح حسابك على الموقع في واجهة تطبيق مستقلة.</p>
-<p><a class="btn" id="apkDownload" href="/app/mohafzaty-pro-1.1.1.apk" download>⬇️ نزّل التطبيق (Android)</a> <a class="btn alt" id="installGuideLink" href="/install-guide">شرح التثبيت خطوة بخطوة</a></p>
-<p class="note" id="apkMeta">الإصدار 1.1.1</p>
+<p>ثبّت التطبيق على موبايل أندرويد اللي بتوصله إشعارات المحافظ. بعد تفعيل الاستقبال التلقائي والسماح بقراءة الإشعارات، التطبيق يعرض بيانات العمليات المدعومة للمراجعة في صندوق الوارد.</p>
+<p><a class="btn" id="apkDownload" href="/app/download-android" download>⬇️ نزّل التطبيق (Android)</a> <a class="btn alt" id="installGuideLink" href="/install-guide">شرح التثبيت خطوة بخطوة</a></p>
+<p class="note">أحدث إصدار رسمي متاح لنظام أندرويد.</p>
 <ol class="steplist"><li>اضغط زر التحميل وانتظر اكتمال تنزيل الملف.</li><li>افتح ملف APK من التنزيلات، واسمح بالتثبيت من هذا المصدر إذا طلب Android ذلك.</li><li>أكمل التثبيت ثم افتح محفظتي برو وسجّل الدخول.</li></ol>
-<p class="note">الزر بيجيب أحدث إصدار رسمي تلقائيًا. بعد أول تثبيت، التطبيق نفسه بيبلّغك بأي تحديث جديد وتثبّته من جوّاه.</p>
+<p class="note">بعد أول تثبيت، تقدر تراجع التحديثات من جوّه التطبيق.</p>
 <h2>٣) على أندرويد من المتصفح</h2>
+<p>المتصفح يفتح الدفتر وصندوق الوارد للمراجعة، لكنه ما بيقرأش إشعارات الموبايل.</p>
 <ol class="steplist"><li>يمكنك أيضًا فتح الرابط من <b>Chrome</b>.</li><li>القائمة (⋮) ثم <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li></ol>
 <h2>٤) على آيفون</h2>
 <ol class="steplist"><li>افتح الرابط من <b>Safari</b>.</li><li>اضغط زر المشاركة ثم <b>إضافة إلى الشاشة الرئيسية</b>.</li></ol>
@@ -101,5 +103,4 @@
 <h2>بياناتك ومقالات المساعدة</h2><p>يمكنك إعداد ربط المزامنة بين أجهزتك بعد تسجيل الدخول. راجع <a href="/privacy.html">سياسة الخصوصية</a>، وتصفح <a href="/articles/">دليل الحسابات اليومية</a> لمساعدة فريقك على تنظيم السجل.</p>
 </main><footer><div class="wrap"><div>© محفظتي برو — جميع الحقوق محفوظة</div><div><a href="/privacy.html">سياسة الخصوصية</a> · <a href="/terms.html">شروط الاستخدام</a> · <a href="/download.html">تحميل</a></div><div class="footer-contact" aria-label="التواصل والدعم"><strong>تواصل معنا:</strong><a href="https://www.facebook.com/share/14vAuBAnGHx/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">📘</span>Facebook</a><a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=mohafzatypro%40gmail.com" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✉️</span>mohafzatypro@gmail.com</a><a href="https://wa.me/201555560865" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💬</span>WhatsApp · 01555560865</a><a href="https://t.me/mohafzatypro_bot" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✈️</span>Telegram · @mohafzatypro_bot</a></div></div></footer>
 <script>(function(){var toggle=document.getElementById('menuToggle'),menu=document.getElementById('primaryLinks');if(!toggle||!menu)return;function setOpen(open,restoreFocus){toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'إغلاق قائمة التنقل':'فتح قائمة التنقل');menu.classList.toggle('is-open',open);if(restoreFocus)toggle.focus();}toggle.addEventListener('click',function(){setOpen(toggle.getAttribute('aria-expanded')!=='true');});menu.addEventListener('click',function(event){if(event.target.closest('a'))setOpen(false);});document.addEventListener('keydown',function(event){if(event.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true')setOpen(false,true);});var desktop=window.matchMedia('(min-width: 901px)');desktop.addEventListener('change',function(event){if(event.matches)setOpen(false);});})();</script>
-<script>(function(){var a=document.getElementById('apkDownload'),m=document.getElementById('apkMeta');if(!a||!window.fetch)return;fetch('/app/latest.json',{cache:'no-cache'}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j||j.schema!==1||!j.apkUrl||!/^https:\/\/mohafzatypro\.com\//.test(j.apkUrl)||!/^[0-9a-f]{64}$/.test(j.sha256||'')||/^0+$/.test(j.sha256))return;a.href=j.apkUrl;if(m){var mb=j.sizeBytes?' · '+(j.sizeBytes/1048576).toFixed(1)+' ميجا':'';m.textContent='الإصدار '+j.versionName+mb}}).catch(function(){})})();</script>
 </body></html>

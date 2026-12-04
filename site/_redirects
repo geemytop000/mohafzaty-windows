@@ -1,0 +1,8 @@
+# Open the existing sign-in and signup forms directly.
+/register.html /app/#register 302
+/register /app/#register 302
+/login.html /app/ 302
+/login /app/ 302
+
+# Updated from the validated release manifest before publishing.
+/app/download-android /app/mohafzaty-pro-1.5.4.apk 302

@@ -45,6 +45,9 @@ jobs:
           print(f'Validated root favicon: {len(data)} bytes')
           PY
 
+      - name: Prepare current Android download
+        run: python3 scripts/prepare-public-download.py site
+
       - name: Create website ZIP
         run: zip -qr mohafzaty-pro-site-latest.zip site
 

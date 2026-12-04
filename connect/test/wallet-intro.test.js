@@ -71,7 +71,7 @@ test('new account moves through the actual sections, can go back and ends on rec
   const next=get('[data-intro="next"]'), back=get('[data-intro="back"]');
   await next.onclick();
   assert.match(get('h2').textContent,/لِ?دفتر الكمبيوتر/);
-  assert.match(get('.wallet-intro-tip').textContent,/الاستقبال مش مفعّل/);
+  assert.match(get('.wallet-intro-tip').textContent,/نفس الموبايل اللي بتوصله إشعارات التحويلات/);
   assert.equal(get('.wallet-intro-details').hidden,true);
   await back.onclick();
   for(let i=0;i<7;i++) await next.onclick();

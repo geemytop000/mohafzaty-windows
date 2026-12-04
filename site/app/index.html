@@ -575,7 +575,7 @@ const DEFAULTS = {
 
 const ALL_TYPE_LABELS = {
   'ايداع': 'إيداع (تحويل)', 'سحب': 'سحب', 'عمولة': 'عمولة',
-  'دائن': 'دائن', 'مدين': 'مدين', 'تعديل رصيد': 'تعديل رصيد',
+  'دائن': 'فلوس ليك', 'مدين': 'فلوس عليك', 'تعديل رصيد': 'تعديل رصيد',
   'فوري': 'تحويل لمكنة فوري', 'تحويل قسم': 'تحويل بين الأقسام', 'تصحيح': 'قيد عكسي (إلغاء)'
 };
 const LEDGER_SOURCES = [
@@ -1435,7 +1435,7 @@ async function reconcileStores() {
     }
     if (diffs.length) {
       audit('storage-conflict', 'النسخة المحلية تختلف عن السحابية: ' + diffs.join('، ') + ' — تم الإبقاء على المحلية دون الكتابة فوق السحابية');
-      setTimeout(() => { try { toast('⚠️ البيانات المحلية تختلف عن النسخة السحابية — الإبقاء على المحلية، راجع سجل التدقيق'); } catch (e) {} }, 800);
+      setTimeout(() => { try { toast('⚠️ نسخة الجهاز مختلفة. سبناها زي ما هي. راجع سجل التغييرات'); } catch (e) {} }, 800);
     }
   } catch (e) { console.warn(e); }
 }
@@ -1643,7 +1643,7 @@ function setActiveWallet(wid) {
   state.draftMain.walletId = wid;
   persist('settings');
   const w = getWallets().find(x => x.id === wid);
-  toast('تم تفعيل ' + (w ? w.label || w.phone : 'المحفظة') + ' كرقم نشط للعمليات');
+  toast('الخط الافتراضي للعمليات: ' + (w ? w.label || w.phone : 'المحفظة'));
   render();
 }
 
@@ -1895,11 +1895,11 @@ function walletsOverviewHtml(ws = getWallets()) {
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">' +
         '<div class="wallet-row-brand">' + walletBrandBadge(w) + '<div><div style="font-weight:700;font-size:15px;color:var(--ink)">' + esc(w.phone) + '</div><div style="font-size:12px;color:var(--ink-soft)">' + esc(w.label) + '</div></div></div>' +
         (isActive
-          ? '<span class="badge-plan pro" style="font-size:11px">الرقم النشط ✓</span>'
-          : '<button type="button" class="mini noprint" data-act="setActiveWallet" data-id="' + esc(w.id) + '">اختيار للعمليات</button>'
+          ? '<span class="badge-plan pro" style="font-size:11px">الرقم الافتراضي ✓</span>'
+          : '<button type="button" class="mini noprint" data-act="setActiveWallet" data-id="' + esc(w.id) + '">استخدمه للعمليات</button>'
         ) + '</div>' +
         '<div style="margin:8px 0">' +
-        '<div style="font-size:12px;color:var(--ink-soft)">الرصيد الفعلي في الخط:</div>' +
+        '<div style="font-size:12px;color:var(--ink-soft)">رصيد الخط حسب الدفتر:</div>' +
         '<div class="num" style="font-size:22px;font-weight:900;color:var(--credit)">' + fmt(st.balance) + ' <span style="font-size:13px;font-weight:400">' + CUR + '</span></div>' +
         '</div>' +
         limitWarning +
@@ -2131,7 +2131,7 @@ async function saveClosing() {
   const T = totals();
   const expCash = round2(T.drawerBalance + T.commissionAccumulated), expPhone = round2(T.phoneBalance);
   const aCash = parseFloat(d.drawer), aPhone = parseFloat(d.phone);
-  if (isNaN(aCash) || isNaN(aPhone)) return toast('اكتب الكاش الفعلي ورصيد التلفون الفعلي');
+  if (isNaN(aCash) || isNaN(aPhone)) return toast('اكتب الكاش الفعلي ورصيد المحافظ من تطبيقاتها');
   const rec = {
     id: uid(), date: todayStr(), at: Date.now(), expCash, expPhone,
     actCash: round2(aCash), actPhone: round2(aPhone),
@@ -2139,7 +2139,7 @@ async function saveClosing() {
   };
   state.closings.push(rec);
   if (!(await persist('closings'))) { state.closings.pop(); return toast('تعذر الحفظ'); }
-  audit('closing', 'إقفال ' + todayStr() + ' | فرق الكاش ' + fmt(rec.diffCash) + ' | فرق التلفون ' + fmt(rec.diffPhone));
+  audit('closing', 'إقفال ' + todayStr() + ' | فرق الكاش ' + fmt(rec.diffCash) + ' | فرق رصيد المحافظ ' + fmt(rec.diffPhone));
   state.draftClose = { drawer: '', phone: '', notes: '' };
   toast('تم حفظ الإقفال'); render(); autoExport();
 }
@@ -2341,7 +2341,7 @@ async function restoreFromText(text) {
   let obj;
   try { obj = JSON.parse(text); } catch (e) { return toast('الملف مش نسخة احتياطية صحيحة'); }
   const verr = validBackup(obj); if (verr) return toast(verr);
-  if (!confirm('الاسترجاع هيستبدل كل البيانات الحالية (' + state.txns.length + ' عملية) بالنسخة (' + obj.txns.length + ' عملية). متأكد؟')) return;
+  if (!confirm('هتستبدل بيانات الدفتر الحالية (' + state.txns.length + ' عملية) بالنسخة (' + obj.txns.length + ' عملية). تكمّل؟')) return;
   const names = ['txns', 'opening', 'settings', 'closings', 'audit'];
   const oldState = { txns: state.txns, opening: state.opening, settings: state.settings, closings: state.closings, audit: state.audit };
   const rawOld = []; for (const n of names) rawOld.push([K[n], await readRaw(K[n])]);
@@ -2504,7 +2504,7 @@ async function createTenant(name, code) {
 const ROLES = {
   admin: { id: 'admin', label: 'المدير / المالك', desc: 'صلاحيات كاملة على كل شيء' },
   cashier: { id: 'cashier', label: 'كاشير / مسؤول نوبة', desc: 'تسجيل العمليات والإيصالات، حجب رأس المال والإلغاء' },
-  accountant: { id: 'accountant', label: 'محاسب / مراجع', desc: 'مراجعة التقارير وسجل التدقيق والديون فقط' }
+  accountant: { id: 'accountant', label: 'محاسب / مراجع', desc: 'مراجعة التقارير وسجل التغييرات والديون فقط' }
 };
 function roleLabel(r) { return (ROLES[r] && ROLES[r].label) || r || 'مستخدم'; }
 
@@ -2688,7 +2688,7 @@ function headerHtml() {
     connectBellChip() +
     walletShortcut('tenantModal', 'branch', 'الفروع والمؤسسات', tenant.name) +
     walletShortcut('userModal', 'cust', userTitle, curUser.name === userTitle ? 'تبديل المستخدم' : curUser.name) +
-    walletShortcut('acct', 'cloud', 'حسابي', 'المزامنة والملف') +
+    walletShortcut('acct', 'cloud', 'حسابي', 'مزامنة الدفتر والحساب') +
     walletShortcut('toggleDark', dark ? 'moon' : 'sun', 'المظهر', dark ? 'الوضع الليلي' : 'الوضع الفاتح', {pressed:dark}) +
     walletShortcut('openAssistant', 'assistant', 'المساعد الذكي', 'اسأل عن دفترك', {accent:'assistant'}) +
     '</div></header>';
@@ -2845,11 +2845,11 @@ function viewOperationTools() {
     '<div class="form-actions"><button class="btn-save" data-act="saveMain">حفظ العملية</button></div></div>';
 
   const ledgerForm = state.panel !== 'ledger' ? '' :
-    '<div class="form-panel"><h3>قيد دائن / مدين</h3>' +
-    '<div class="field"><label>الحركة (دائن = انت سلّفت حد · مدين = حد سلّفك)</label><div class="seg">' +
-    '<button type="button" class="' + (state.draftLedger.flow === 'دائن' ? 'on credit' : '') + '" data-act="lflow" data-v="دائن">دائن</button>' +
-    '<button type="button" class="' + (state.draftLedger.flow === 'مدين' ? 'on debit' : '') + '" data-act="lflow" data-v="مدين">مدين</button></div></div>' +
-    '<div class="field"><label>الخانة المتأثرة بالمبلغ الأصلي</label><div class="seg">' +
+    '<div class="form-panel"><h3>تسجيل دين</h3>' +
+    '<div class="field"><label>الفلوس لمين؟</label><div class="seg">' +
+    '<button type="button" class="' + (state.draftLedger.flow === 'دائن' ? 'on credit' : '') + '" data-act="lflow" data-v="دائن">فلوس ليك</button>' +
+    '<button type="button" class="' + (state.draftLedger.flow === 'مدين' ? 'on debit' : '') + '" data-act="lflow" data-v="مدين">فلوس عليك</button></div></div>' +
+    '<div class="field"><label>الرصيد اللي هيتغيّر</label><div class="seg">' +
     LEDGER_SOURCES.map(s => '<button type="button" class="' + (ledgerSource(state.draftLedger) === s.id ? 'on credit' : '') + '" data-act="lsource" data-v="' + s.id + '">' + s.label + '</button>').join('') + '</div></div>' +
     '<div class="field-row"><div class="field"><label>التاريخ</label><input type="date" data-bind="draftLedger.date" value="' + esc(state.draftLedger.date) + '"></div>' +
     '<div class="field"><label>اسم العميل</label><input type="text" list="custList" data-bind="draftLedger.name" value="' + esc(state.draftLedger.name) + '" placeholder="الاسم"></div></div>' +
@@ -2864,7 +2864,7 @@ function viewOperationTools() {
 
   return '<div class="head-btns noprint">' +
     '<button class="btn-add' + (state.panel === 'main' ? ' active' : '') + '" data-act="panel" data-v="main">' + (state.panel === 'main' ? 'إغلاق' : '+ عملية إيداع / سحب') + '</button>' +
-    '<button class="btn-add alt' + (state.panel === 'ledger' ? ' active' : '') + '" data-act="panel" data-v="ledger">' + (state.panel === 'ledger' ? 'إغلاق' : '+ دائن / مدين') + '</button>' +
+    '<button class="btn-add alt' + (state.panel === 'ledger' ? ' active' : '') + '" data-act="panel" data-v="ledger">' + (state.panel === 'ledger' ? 'إغلاق' : '+ تسجيل دين') + '</button>' +
     '<button class="btn-add alt' + (state.panel === 'sec' ? ' active' : '') + '" data-act="panel" data-v="sec">' + (state.panel === 'sec' ? 'إغلاق' : '🔁 تحويل بين الأقسام') + '</button>' +
     '<button class="btn-add alt' + (state.panel === 'adjust' ? ' active' : '') + '" data-act="panel" data-v="adjust">' + (state.panel === 'adjust' ? 'إغلاق' : '⚖️ تعديل رصيد') + '</button>' +
     '<button class="btn-add alt" data-act="addSection">➕ قسم</button></div>' +
@@ -2896,8 +2896,8 @@ function viewHome() {
       : '<div class="split">' + lblBox('phone', T.phoneBalance) + '</div>'
     ) + sectionBoxes(T) +
     '<div class="stats"><div class="stat"><div class="l">عمولة الشهر</div><div class="v num">' + fmt(T.commissionMonth) + '</div></div>' +
-    '<div class="stat credit"><div class="l">الدائن المتبقي</div><div class="v num">' + fmt(T.credit) + '</div></div>' +
-    '<div class="stat debit"><div class="l">المدين المتبقي</div><div class="v num">' + fmt(T.debit) + '</div></div></div>' +
+    '<div class="stat credit"><div class="l">فلوس ليك</div><div class="v num">' + fmt(T.credit) + '</div></div>' +
+    '<div class="stat debit"><div class="l">فلوس عليك</div><div class="v num">' + fmt(T.debit) + '</div></div></div>' +
     '</div><div class="wallet-home-today"><div class="card"><h4>ملخص النهارده</h4><div class="stats" style="margin:0"><div class="stat"><div class="l">عدد العمليات</div><div class="v num">' + tdMain.length + '</div></div>' +
     '<div class="stat"><div class="l">حجم التعامل</div><div class="v num">' + fmt(tdVol) + '</div></div>' +
     '<div class="stat credit"><div class="l">عمولة النهارده</div><div class="v num">' + fmt(tdCom) + '</div></div></div></div>' +
@@ -2930,29 +2930,29 @@ function viewWallets() {
     totDepMonth += st.depositedMonth;
   });
 
-  const tableCard = '<div class="card wallets-management-card"><h3>📱 جدول أرقام المحافظ والتحكم بالخطوط</h3>' +
-    '<p class="hint">إدارة كاملة لخطوط المحافظ (فودافون، أورنج، إي آند، إنستاباي، وي): تحديد الحد اليومي والشهري لكل خط والتفعيل والتعديل والحذف مع المنع التلقائي عند التجاوز.</p>' +
-    (visible.length ? '<table class="tbl wallets-table" style="margin-top:10px"><thead><tr><th>الرقم</th><th>الاسم</th><th>الرصيد الفعلي</th><th>الحد اليومي</th><th>الحد الشهري</th><th>التحكم</th></tr></thead><tbody>' +
+  const tableCard = '<div class="card wallets-management-card"><h3>📱 خطوط المحافظ والبنوك</h3>' +
+    '<p class="hint">اختار الخط الافتراضي أو عدّل بيانات أي خط.</p>' +
+    (visible.length ? '<table class="tbl wallets-table" style="margin-top:10px"><thead><tr><th>الرقم</th><th>الاسم</th><th>الرصيد حسب الدفتر</th><th>الحد اليومي</th><th>الحد الشهري</th><th>التحكم</th></tr></thead><tbody>' +
     visible.map(function(w) {
       var st = getWalletStats(w.id);
       var isAct = w.id === getActiveWalletId();
-      return '<tr><td data-label="رقم المحفظة"><b>' + esc(w.phone) + '</b>' + (isAct ? ' <span class="badge-plan pro" style="font-size:10px">النشط ✓</span>' : '') + '</td>' +
+      return '<tr><td data-label="رقم المحفظة"><b>' + esc(w.phone) + '</b>' + (isAct ? ' <span class="badge-plan pro" style="font-size:10px">الافتراضي ✓</span>' : '') + '</td>' +
         '<td data-label="اسم الخط"><span class="wallet-row-brand">' + walletBrandBadge(w, true) + '<span>' + esc(w.label) + '</span></span></td>' +
-        '<td class="num" data-label="الرصيد الفعلي">' + fmt(st.balance) + ' ' + CUR + '</td>' +
+        '<td class="num" data-label="الرصيد حسب الدفتر">' + fmt(st.balance) + ' ' + CUR + '</td>' +
         '<td class="num" data-label="الحد اليومي">' + (w.dailyLimit > 0 ? fmt(w.dailyLimit) + ' (باقي ' + fmt(st.remDaily) + ')' : 'بدون حد') + '</td>' +
         '<td class="num" data-label="الحد الشهري">' + (w.monthlyLimit > 0 ? fmt(w.monthlyLimit) + ' (باقي ' + fmt(st.remMonthly) + ')' : 'بدون حد') + '</td>' +
         '<td class="wallet-actions" data-label="التحكم"><div class="wallet-action-buttons">' +
-        (!isAct ? '<button type="button" class="mini ok" data-act="setActiveWallet" data-id="' + esc(w.id) + '">تفعيل</button>' : '') +
+        (!isAct ? '<button type="button" class="mini ok" data-act="setActiveWallet" data-id="' + esc(w.id) + '">استخدمه للعمليات</button>' : '') +
         '<button type="button" class="mini" data-act="editWalletModal" data-id="' + esc(w.id) + '">تعديل</button>' +
         '<button type="button" class="mini del" data-act="delWallet" data-id="' + esc(w.id) + '">حذف</button>' +
         '</div></td></tr>';
     }).join('') +
-    '</tbody></table>' : '<p class="empty">مفيش خطوط للشركة أو البنك اللي اخترته.</p>') + '</div>';
+    '</tbody></table>' : '<p class="empty">مفيش خطوط مطابقة للتصفية.</p>') + '</div>';
 
   return '<div class="card" style="margin-bottom:14px;background:linear-gradient(135deg,#F6F1E4,#EDE7D8);border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">' +
     '<div><h3 style="margin:0;font-size:18px;color:var(--ink)">🔒 إدارة الخطوط وحدود السحب والإيداع</h3>' +
-    '<p class="hint" style="margin:3px 0 0">متابعة دقيقة لكل خط: سحب وإيداع اليوم والشهر، والحدود والمتبقي مع التنبيه التلقائي والمنع عند التجاوز.</p></div>' +
+    '<p class="hint" style="margin:3px 0 0">شوف رصيد كل خط في الدفتر والمتبقي من حدوده.</p></div>' +
     '<button type="button" class="btn-save green noprint" data-act="addWalletModal" style="width:auto;padding:9px 16px">➕ إضافة رقم محفظة</button>' +
     '</div>' + filterBar + '</div>' +
     '<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:12px 0 16px">' +
@@ -2989,7 +2989,7 @@ function whatsappLink(c) {
 }
 function viewCust() {
   const list = customers();
-  if (!list.length) return '<div class="empty"><b>مفيش ديون مفتوحة</b>القيود الدائنة والمدينة المتبقية هتظهر هنا مجمّعة بالعميل</div>';
+  if (!list.length) return '<div class="empty"><b>مفيش ديون مفتوحة</b>الفلوس اللي ليك أو عليك هتظهر هنا باسم كل عميل.</div>';
   const owedToMe = list.reduce((s, c) => s + c.lent, 0);
   const iOwe = list.reduce((s, c) => s + c.borrowed, 0);
   const query = state.customerSearch.trim().toLocaleLowerCase('ar');
@@ -2997,8 +2997,8 @@ function viewCust() {
   const matches = list.filter(c => c.name.toLocaleLowerCase('ar').includes(query) ||
     (phone && ConnectLedger.digits(c.phone).includes(phone)));
   return '<section class="wallet-customers" aria-labelledby="wallet-customers-title"><h2 id="wallet-customers-title">العملاء والمديونيات</h2>' +
-    '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat credit"><div class="l">ليك عند الناس</div><div class="v num">' + fmt(owedToMe) + '</div></div>' +
-    '<div class="stat debit"><div class="l">عليك للناس</div><div class="v num">' + fmt(iOwe) + '</div></div></div>' +
+    '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat credit"><div class="l">فلوس ليك عند العملاء</div><div class="v num">' + fmt(owedToMe) + '</div></div>' +
+    '<div class="stat debit"><div class="l">فلوس عليك للعملاء</div><div class="v num">' + fmt(iOwe) + '</div></div></div>' +
     '<div class="field customer-search"><label for="customerSearch">بحث بالاسم أو رقم الهاتف</label>' +
     '<input type="search" id="customerSearch" data-bind="customerSearch" data-live value="' + esc(state.customerSearch) + '"></div>' +
     '<h3 class="sec-title" role="status">حسابات العملاء (' + matches.length + ')</h3>' +
@@ -3049,7 +3049,7 @@ function viewReports() {
     '<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><div class="l">عمليات السحب</div><div class="v"><span class="num">' + w.length + '</span> · <span class="num">' + fmt(sum(w)) + '</span></div></div>' +
     '<div class="stat"><div class="l">عمليات الإيداع</div><div class="v"><span class="num">' + dp.length + '</span> · <span class="num">' + fmt(sum(dp)) + '</span></div></div>' +
     '<div class="stat credit"><div class="l">إجمالي العمولة</div><div class="v num">' + fmt(com) + '</div></div>' +
-    '<div class="stat"><div class="l">قيود دائن / مدين</div><div class="v num">' + list.filter(t => t.type === 'دائن' || t.type === 'مدين').length + '</div></div></div>' +
+    '<div class="stat"><div class="l">الديون المسجّلة</div><div class="v num">' + list.filter(t => t.type === 'دائن' || t.type === 'مدين').length + '</div></div></div>' +
     '<div class="card"><h4>العمولة اليومية</h4>' + chartSvg(mk, list) + '</div>' +
     '<div class="card"><h4>أداء الموظفين</h4>' + (perRows.length ?
       '<table class="tbl"><tr><th>الموظف</th><th>العمليات</th><th>الحجم</th><th>العمولة</th></tr>' +
@@ -3058,14 +3058,14 @@ function viewReports() {
     '<div class="form-actions noprint" style="margin-bottom:18px"><button class="btn-save dark" data-act="printRep">🖨️ طباعة / PDF</button>' +
     '<button class="btn-save" data-act="exportMonth" data-month="' + mk + '">⬇️ ملف الشهر</button></div>' +
 
-    '<div class="card noprint"><h3>إقفال اليوم (جرد الدرج)</h3>' +
-    '<p class="hint">المتوقع حسب الدفتر: كاش الدرج (شامل العمولة) <b class="num">' + fmt(expCash) + '</b> · التلفون <b class="num">' + fmt(expPhone) + '</b>. اعدّ الكاش الفعلي واكتبه عشان تكتشف أي فرق.</p>' +
+    '<div class="card noprint"><h3>إقفال اليوم: الكاش والمحافظ</h3>' +
+    '<p class="hint">المتوقع حسب الدفتر: كاش الدرج (شامل العمولة) <b class="num">' + fmt(expCash) + '</b> · رصيد المحافظ <b class="num">' + fmt(expPhone) + '</b>. قارن الأرقام دي بالكاش والرصيد اللي عندك دلوقتي.</p>' +
     '<div class="field-row"><div class="field"><label>الكاش الفعلي في الدرج</label><input type="number" inputmode="decimal" step="0.01" data-bind="draftClose.drawer" value="' + esc(state.draftClose.drawer) + '"></div>' +
-    '<div class="field"><label>رصيد التلفون الفعلي</label><input type="number" inputmode="decimal" step="0.01" data-bind="draftClose.phone" value="' + esc(state.draftClose.phone) + '"></div></div>' +
+    '<div class="field"><label>رصيد المحافظ من تطبيقاتها</label><input type="number" inputmode="decimal" step="0.01" data-bind="draftClose.phone" value="' + esc(state.draftClose.phone) + '"></div></div>' +
     '<div class="preview" id="closePreview"></div>' +
     '<div class="field"><label>ملاحظات (اختياري)</label><input type="text" data-bind="draftClose.notes" value="' + esc(state.draftClose.notes) + '"></div>' +
     '<div class="form-actions"><button class="btn-save green" data-act="saveClosing">حفظ الإقفال</button></div>' +
-    (state.closings.length ? '<hr class="rule"><h4>آخر الإقفالات</h4><table class="tbl"><tr><th>التاريخ</th><th>فرق الكاش</th><th>فرق التلفون</th></tr>' +
+    (state.closings.length ? '<hr class="rule"><h4>آخر الإقفالات</h4><table class="tbl"><tr><th>التاريخ</th><th>فرق الكاش</th><th>فرق رصيد المحافظ</th></tr>' +
       state.closings.slice(-8).reverse().map(c => '<tr><td>' + fmtDate(c.date) + '</td><td class="num" style="color:' + (Math.abs(c.diffCash) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffCash) + '</td><td class="num" style="color:' + (Math.abs(c.diffPhone) < 0.01 ? 'var(--credit)' : 'var(--debit)') + '">' + fmt(c.diffPhone) + '</td></tr>').join('') + '</table>' : '') + '</div>';
 }
 
@@ -3203,7 +3203,7 @@ function viewSettings() {
     '<div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" data-bind="draftSet.lockOnOpen"' + (d.lockOnOpen ? ' checked' : '') + '> اطلب كلمة السر عند فتح البرنامج</label></div>' +
     '<div class="form-actions"><button class="btn-save" data-act="saveSettings">حفظ الإعدادات</button></div>';
 
-  const balances = '<p class="hint">نقطة البداية قبل أي عمليات. أي تغيير بيتسجل في سجل التدقيق.</p>' +
+  const balances = '<p class="hint">نقطة البداية قبل أي عمليات. أي تغيير بيتسجل في سجل التغييرات.</p>' +
     '<div class="field-row"><div class="field"><label>رصيد الدرج</label><input type="number" step="0.01" data-bind="draftOpening.drawer" value="' + esc(state.draftOpening.drawer) + '"></div>' +
     '<div class="field"><label>رصيد التلفون</label><input type="number" step="0.01" data-bind="draftOpening.phone" value="' + esc(state.draftOpening.phone) + '"></div></div>' +
     '<div class="form-actions"><button class="btn-save" data-act="saveOpening">حفظ الرصيد الافتتاحي</button></div>' +
@@ -3239,7 +3239,7 @@ function viewSettings() {
     settingsGroup('balances', 'الأرصدة', 'الرصيد الافتتاحي وتسجيل تعديل الرصيد', balances) +
     settingsGroup('security', 'كلمات السر والأمان', 'كلمة سر موحدة أو كلمات سر لكل إجراء', securitySettingsHtml()) +
     settingsGroup('backup', 'النسخ الاحتياطي والتصدير', 'حفظ نسخة، استرجاعها أو تنزيل ملفات الشهور', backup) +
-    settingsGroup('audit', 'سجل التدقيق', 'آخر 40 إجراء حساس', auditHistory) +
+    settingsGroup('audit', 'سجل التغييرات', 'آخر ٤٠ تغيير مهم', auditHistory) +
 
     '<div style="text-align:center;margin-top:24px">' +
     '<div style="font-size:11px;color:var(--ink-soft);margin-top:10px">محفظتي برو (mohafzaty-pro) · الإصدار ' + APP_VERSION + '</div></div></section>';
@@ -3962,9 +3962,9 @@ function connectErrMsg(e) {
   if (c.indexOf('not_a_member') >= 0) return 'الحساب ده مش مربوط بأي محل في الاستقبال.';
   if (c.indexOf('not_reviewer') >= 0) return 'الحساب ده مش مراجع أو مالك. ادخل بحساب مالك المحل.';
   if (['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(e?.code)) {
-    return 'Firebase رفض بيانات الدخول. اكتب بريد حساب الاستقبال واضغط «إعادة تعيين كلمة المرور» لو محتاج.';
+    return 'راجع بريد الاستقبال وكلمة المرور، أو اضغط «إعادة تعيين كلمة المرور».';
   }
-  if (e?.code === 'permission-denied') return 'الحساب دخل بنجاح، لكن صلاحية قراءة عضوية المحل مرفوضة.';
+  if (e?.code === 'permission-denied') return 'الحساب مش مسموح له يفتح الوارد. ادخل بحساب الاستقبال بتاع المحل.';
   return authMsg(e);
 }
 async function connectLink(method = 'password') {
@@ -4111,7 +4111,7 @@ async function connectBoot() {
     state.connect.account = ident.email || app.auth().currentUser?.phoneNumber || '';
     connectAttach(connectFirestoreSource(app, ident));
   } catch (e) {
-    f.err = 'تعذّر استعادة الربط دلوقتي. جرّب إعادة الاتصال أو افتح الربط عند رجوع الإنترنت.';
+    f.err = 'الربط ما رجعش. اتأكد من النت واضغط «استعادة الربط».';
   } finally { f.busy = false; render(); }
 }
 window.addEventListener('online', connectBoot);
@@ -4197,26 +4197,27 @@ function viewCaptureSetupCard() {
   if (!variant) return '';
   const link = variant === 'preview' ? CAPTURE_PREVIEW_LINK : CAPTURE_SETUP_LINK;
   return '<section class="card connect-device"><h3>الاستقبال على التليفون ده</h3>' +
-    '<p class="hint">شوف صلاحية قراءة إشعارات التحويلات، حالة التنبيهات، وآخر استقبال ومزامنة.</p>' +
-    '<a class="btn-save green capture-setup-link" href="' + link + '">تفعيل الإشعارات وحالة الاستقبال</a></section>';
+    '<p class="hint">اربط الموبايل، وراجع إذن القراءة وحالة الإرسال.</p>' +
+    '<a class="btn-save green capture-setup-link" href="' + link + '">إعداد الاستقبال على الموبايل</a></section>';
 }
 
 const WALLET_RECEPTION_GUIDE = Object.freeze({
-  phone: 'على موبايل أندرويد، التطبيق بيقرأ إشعارات السحب والإيداع المدعومة بعد ما تسمح له، وبيجهّز العملية في صندوق الوارد من غير ما تكتب بياناتها يدويًا.',
-  activate: 'على نفس الموبايل اللي بتتم عليه التحويلات وبتوصله إشعاراتها، ثبّت محفظتي برو، وافتح «الاستقبال التلقائي» ثم «تفعيل الإشعارات وحالة الاستقبال». اتأكد إن إذن القراءة مفعّل وإن الجهاز مربوط.',
-  desktop: 'من الكمبيوتر، ادخل بنفس حساب محفظتي برو وافتح نفس الدفتر. بعد ما الربط والمزامنة يشتغلوا، افتح «الاستقبال التلقائي ← صندوق الوارد» عشان تشوف عمليات السحب والإيداع اللي اتلقطت على الموبايل.',
-  review: 'العملية بتظهر في الوارد من غير إدخال يدوي. راجعها وأكّدها عشان تتسجّل في الدفتر ويتحدّث الرصيد.',
-  warning: 'لو التطبيق مش على الموبايل اللي بتوصله إشعارات التحويل، أو الاستقبال مش مفعّل عليه، العمليات مش هتظهر تلقائيًا على الكمبيوتر.',
-  pilot: 'نسخة التجربة بتستخدم معاملات تجريبية فقط؛ التقاط الإشعارات الحقيقية مش مفعّل فيها.'
+  phone: 'الاستقبال التلقائي بيجيب عمليات السحب والإيداع المدعومة من موبايل أندرويد لصندوق الوارد.',
+  activate: 'على موبايل التحويلات: افتح «الاستقبال التلقائي ← إعداد الاستقبال على الموبايل». اربط الموبايل، واسمح بقراءة الإشعارات.',
+  desktop: 'على الكمبيوتر: ادخل بنفس حساب محفظتي برو وافتح نفس الدفتر، وبعدين افتح «صندوق الوارد».',
+  review: 'راجع العملية واضغط «تأكيد وتسجيل في الدفتر» لو البيانات صح.',
+  warning: 'الاستقبال لازم يتفعّل على نفس الموبايل اللي بتوصله إشعارات التحويلات.',
+  pilot: 'نسخة التجربة بتبعت عينات بس. مفيهاش قراءة لإشعارات حقيقية.',
+  pilotActivate: 'على موبايل أندرويد: افتح «إعداد الاستقبال على الموبايل»، اضغط «ربط الموبايل»، وبعدها جرّب «إرسال عينة اختبار».'
 });
-const WALLET_AUTO_POST_WARNING = 'الأفضل تسيب القيد التلقائي مقفول وتراجع كل عملية بنفسك. الإشعار ممكن يكون مزوّر، ومطابقة البيانات مش إثبات إن الفلوس وصلت. اتأكد من حركة الحساب في تطبيق البنك أو المحفظة قبل تسليم كاش أو بضاعة.';
+const WALLET_AUTO_POST_WARNING = 'الإشعار ممكن يكون مزوّر. اتأكد من وصول الفلوس في تطبيق البنك أو المحفظة قبل تسليم كاش أو بضاعة.';
 function viewWalletAutoPost() {
   const owner = getCurrentUser().role === 'admin' && Boolean(state.connect.source?.autoPostManagement);
-  return '<section class="card wallet-auto-post" aria-labelledby="wallet-auto-post-title"><h3 id="wallet-auto-post-title">القيد التلقائي</h3>' +
-    '<p>اختيار للمالك يسمح بقيد بعض عمليات الاستلام في الدفتر من غير تأكيد يدوي. الخيار مقفول افتراضيًا، وما بيعملش تحويل فلوس.</p>' +
+  return '<section class="card wallet-auto-post" aria-labelledby="wallet-auto-post-title"><h3 id="wallet-auto-post-title">القيد التلقائي: تسجيل من غير مراجعة</h3>' +
+    '<p>يسجّل بعض عمليات الاستلام في الدفتر من غير تأكيد منك. مقفول افتراضيًا، ومش بيحوّل فلوس.</p>' +
     '<p class="wallet-auto-post-warning"><strong>المراجعة اليدوية أأمن.</strong> ' + WALLET_AUTO_POST_WARNING + '</p>' +
-    (owner ? '<button type="button" class="btn-save" data-act="autoPostSettings">إعداد القيد التلقائي</button>'
-      : '<p class="hint">تغيير الإعداد يتطلب تسجيل الدخول مباشرة بحساب مالك الاستقبال؛ صلاحية عرض الوارد وحدها مش كفاية.</p>') +
+    (owner ? '<button type="button" class="btn-save" data-act="autoPostSettings">إعداد التسجيل من غير مراجعة</button>'
+      : '<p class="hint">تغيير الإعداد متاح من حساب مالك الاستقبال بس.</p>') +
     '</section>';
 }
 async function showWalletAutoPost() {
@@ -4224,7 +4225,7 @@ async function showWalletAutoPost() {
   const allowed = () => manager && walletUid && cloudUser?.uid === walletUid &&
     state.connect.source === src && !state.locked && getCurrentUser().role === 'admin';
   if (!allowed() || $('walletAutoPostStatus')) return;
-  const overlay = modalShell('<h3 id="walletAutoPostStatus">القيد التلقائي</h3>' +
+  const overlay = modalShell('<h3 id="walletAutoPostStatus">القيد التلقائي: تسجيل من غير مراجعة</h3>' +
     '<p class="wallet-auto-post-warning">' + WALLET_AUTO_POST_WARNING + '</p>' +
     '<p id="walletAutoPostResult" role="status">جارِ تحميل حالة الإعداد…</p>' +
     '<div id="walletAutoPostControls"></div><button type="button" class="modal-close" id="walletAutoPostClose">إغلاق</button>');
@@ -4240,23 +4241,23 @@ async function showWalletAutoPost() {
   try {
     const enabled = await manager.read();
     if (!overlay.isConnected || !allowed()) { overlay.remove(); return; }
-    status.textContent = enabled ? 'القيد التلقائي مفعّل في حساب الاستقبال.' : 'مقفول. العمليات بتفضل في الوارد للمراجعة.';
-    controls.innerHTML = enabled ? '<button type="button" class="btn-save" id="walletAutoPostSave">إيقاف القيد التلقائي</button>' :
+    status.textContent = enabled ? 'التسجيل من غير مراجعة مفعّل في حساب الاستقبال.' : 'مقفول. العمليات بتفضل في الوارد للمراجعة.';
+    controls.innerHTML = enabled ? '<button type="button" class="btn-save" id="walletAutoPostSave">إيقاف التسجيل من غير مراجعة</button>' :
       '<p>السياسة دي للاستلام من الأرقام المعروفة فقط: لحد ٥٠٠ جنيه للعملية، و١٠ عمليات أو ٢٠٠٠ جنيه في اليوم، أيهم يوصل الأول. أي عملية مش مطابقة بتفضل للمراجعة.</p>' +
       '<label class="wallet-auto-post-consent"><input type="checkbox" id="walletAutoPostConsent"> فاهم إن الإشعار مش تأكيد من البنك، وهتحمّل مسؤولية مراجعة القيود اللي تتسجّل تلقائيًا.</label>' +
-      '<button type="button" class="btn-save" id="walletAutoPostSave" disabled>تفعيل القيد التلقائي</button>';
+      '<button type="button" class="btn-save" id="walletAutoPostSave" disabled>تفعيل التسجيل من غير مراجعة</button>';
     const button = controls.querySelector('#walletAutoPostSave'), consent = controls.querySelector('#walletAutoPostConsent');
     if (consent) consent.onchange = () => { button.disabled = !consent.checked; };
     button.onclick = async () => {
       if (button.disabled || !allowed() || (!enabled && !consent?.checked)) return;
       button.disabled = true;
       try {
-        if (!(await requireAuth('تغيير إعداد القيد التلقائي', 'settings'))) return;
+        if (!(await requireAuth('تغيير إعداد التسجيل من غير مراجعة', 'settings'))) return;
         if (!overlay.isConnected || !allowed()) return;
         const updated = await manager.save({enabled:!enabled, accepted:consent?.checked === true}, () => overlay.isConnected && allowed());
         if (!overlay.isConnected || !allowed()) return;
         controls.innerHTML = '';
-        status.textContent = updated ? 'تم التفعيل وحُفظت موافقتك.' : 'اتقفل القيد التلقائي. العمليات الجديدة بترجع للمراجعة.';
+        status.textContent = updated ? 'تم التفعيل وحُفظت موافقتك.' : 'اتقفل التسجيل من غير مراجعة. العمليات الجديدة بترجع للمراجعة.';
       } catch (e) { status.textContent = 'تعذّر تغيير الإعداد. اتأكد من الاتصال وصلاحية حساب المالك.'; }
       finally { button.disabled = !enabled && !consent?.checked; }
     };
@@ -4347,28 +4348,29 @@ function viewConnectLink() {
   const feedLabels = {
     loading: 'جارِ تحميل صندوق الوارد',
     offline: 'في انتظار الاتصال بصندوق الوارد',
-    denied: 'صلاحية قراءة صندوق الوارد مرفوضة',
+    denied: 'الحساب مش مسموح له يفتح صندوق الوارد',
     unavailable: 'تعذّر تحميل صندوق الوارد',
     ready: 'صندوق الوارد متاح'
   };
-  const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : 'حساب الاستقبال غير مربوط';
+  const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : 'اربط حساب الاستقبال عشان تفتح الوارد';
   const head = '<section class="card connect-overview"><h2>الاستقبال التلقائي</h2>' +
-    '<div class="connect-getting-started"><p>' + WALLET_RECEPTION_GUIDE.phone + '</p>' +
-    '<details><summary>إزاي تربط الموبايل بالكمبيوتر؟</summary><ol><li>' + WALLET_RECEPTION_GUIDE.activate + '</li><li>' +
+    '<div class="connect-getting-started"><p>' + ($('pilot-banner') ? WALLET_RECEPTION_GUIDE.pilot : WALLET_RECEPTION_GUIDE.phone) + '</p>' +
+    '<details><summary>إزاي تبدأ؟</summary><ol><li>' + ($('pilot-banner') ? WALLET_RECEPTION_GUIDE.pilotActivate : WALLET_RECEPTION_GUIDE.activate) + '</li><li>' +
     WALLET_RECEPTION_GUIDE.desktop + '</li><li>' + WALLET_RECEPTION_GUIDE.review + '</li></ol></details>' +
-    '<p class="wallet-intro-tip"><strong>مهم: </strong>' + WALLET_RECEPTION_GUIDE.warning + '</p>' +
-    ($('pilot-banner') ? '<p class="hint">' + WALLET_RECEPTION_GUIDE.pilot + '</p>' : '') + '</div>' +
+    '<details><summary>لو وقفت معاك خطوة</summary><p>لو العملية مش في الوارد، راجع ربط الموبايل والنت. اضغط «مزامنة الآن» من شاشة الاستقبال على الموبايل لإرسال العمليات المعلّقة.</p>' +
+    '<p>«مزامنة الدفتر الآن» من «حسابي» بتحدّث الدفتر، مش بتربط الموبايل.</p></details>' +
+    ($('pilot-banner') ? '' : '<p class="wallet-intro-tip"><strong>مهم: </strong>' + WALLET_RECEPTION_GUIDE.warning + '</p>') + '</div>' +
     '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
   const devices = viewCaptureSetupCard(), autoPost = viewWalletAutoPost(), health = viewCaptureStatusCard();
   if (linked && state.connect.walletInbox) return devices + health + head + autoPost;
   if (linked) return devices + head + autoPost + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
-    '<p class="hint">الحساب ده بيفتح صندوق الوارد. مزامنة الدفتر وإعداد الهاتف ليهم إجراءات منفصلة.</p>' +
+    '<p class="hint">الحساب ده بيفتح صندوق الوارد بس.</p>' +
     '<p><b dir="ltr">' + esc(state.connect.account) + '</b></p>' +
     '<button class="btn-save danger" data-act="connectUnlink">فصل حساب الاستقبال</button></section>';
   return devices + head + autoPost + '<section class="card"><h3>ربط حساب الاستقبال</h3>' +
-    '<p class="hint">استخدم حساب الاستقبال المخصص للمحل ده. ربط الحساب بيفتح صندوق الوارد، وإعداد الهاتف بيتعمل من جهاز الاستقبال.</p>' +
+    '<p class="hint">ادخل بحساب الاستقبال بتاع المحل. ربط الموبايل بيتعمل من الموبايل نفسه.</p>' +
     '<div class="field"><label for="connect-email">إيميل حساب الاستقبال</label><input id="connect-email" type="email" dir="ltr" autocomplete="off" data-bind="connectForm.email" value="' + esc(f.email) + '"></div>' +
     '<div class="field"><label for="connect-pw">كلمة السر</label><input id="connect-pw" type="password" dir="ltr" autocomplete="off"></div>' +
     (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
@@ -4652,11 +4654,13 @@ var AUTH_ERR = {
   'auth/email-already-in-use': 'البريد ده مسجل قبل كده — سجّل دخول بدل إنشاء حساب',
   'auth/weak-password': 'كلمة المرور ضعيفة (6 حروف أو أرقام على الأقل)',
   'auth/too-many-requests': 'محاولات كتير — استنى شوية وحاول تاني',
-  'auth/network-request-failed': 'مفيش اتصال بالإنترنت',
+  'auth/network-request-failed': 'الاتصال وقف. اتأكد من النت وجرّب تاني.',
   'auth/user-disabled': 'الحساب ده موقوف',
   'auth/requires-recent-login': 'سجّل خروج وادخل تاني وبعدين حاول'
 };
-function authMsg(e) { return AUTH_ERR[e && e.code] || ('حصل خطأ: ' + String((e && e.message) || e)); }
+function authMsg(e, fallback = 'الطلب ما تمّش. جرّب تاني.') {
+  return Object.prototype.hasOwnProperty.call(AUTH_ERR, e?.code) ? AUTH_ERR[e.code] : fallback;
+}
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function fbInit() {
@@ -4806,7 +4810,7 @@ const WALLET_TOUR_STEPS = [
   ['set', 'الإعدادات: الأرصدة', 'حدد رصيد الدرج والموبايل اللي هتبدأ بيه. لو محتاج تصحّح الرصيد بعد كده، اختار الخانة أو الخط والمبلغ والتاريخ من «تعديل الرصيد».', 'تعديل الرصيد بيتسجّل كعملية منفصلة؛ الرصيد الافتتاحي مخصص لنقطة البداية.', 'balances'],
   ['set', 'الإعدادات: كلمات السر والأمان', 'اختار كلمة سر موحّدة أو كلمات سر منفصلة لحساب المدير، وفتح الإعدادات، وإلغاء العمليات وتعديل الأرصدة، والتبديل للكاشير. أي إجراء من غير كلمة سر مخصصة بيرجع لكلمة سر المدير العامة.', '', 'security'],
   ['set', 'الإعدادات: النسخ الاحتياطي والتصدير', 'نزّل نسخة JSON أو استرجع نسخة محفوظة. في المتصفحات اللي بتدعم الحفظ التلقائي تقدر تختار مجلد للنسخ، وتقدر تنزّل ملفات الشهور من نفس القسم.', 'قبل استرجاع أي نسخة، راجع تاريخها وخُد نسخة من بياناتك الحالية.', 'backup'],
-  ['set', 'الإعدادات: سجل التدقيق', 'راجع آخر ٤٠ إجراء حساس في الدفتر، مع وقت الإجراء وتفاصيله، زي تغييرات الرصيد. الجولة دي بتشرح الإعدادات من غير ما تغيّرها.', '', 'audit']
+  ['set', 'الإعدادات: سجل التغييرات', 'راجع آخر ٤٠ تغيير مهم، زي تعديل الرصيد، واعرف حصل إمتى.', '', 'audit']
 ];
 const WALLET_TOUR_BRIEFS = [
   'اربط موبايل التحويل عشان السحب والإيداع يوصلوا للوارد من غير كتابة.',
@@ -4996,6 +5000,7 @@ function startWalletTour() {
   };
   const showStep = async () => {
     const [tab, title, description, tip, settingsId] = WALLET_TOUR_STEPS[step];
+    const isPilotReception = tab === 'connect' && Boolean($('pilot-banner'));
     if (tab === 'set') {
       if (state.tab !== 'set' && !settingsDenied) {
         // The password prompt must not sit behind the tour's modal dialog.
@@ -5022,13 +5027,13 @@ function startWalletTour() {
     count.textContent = (step + 1) + ' / ' + WALLET_TOUR_STEPS.length;
     count.setAttribute('aria-label', 'خطوة ' + (step + 1) + ' من ' + WALLET_TOUR_STEPS.length);
     get('h2').textContent = title;
-    get('#wallet-intro-brief').textContent = WALLET_TOUR_BRIEFS[step];
-    get('.wallet-intro-full').textContent = description;
+    get('#wallet-intro-brief').textContent = isPilotReception && step === 0 ? 'اربط موبايل أندرويد وجرّب بعينة.' : WALLET_TOUR_BRIEFS[step];
+    get('.wallet-intro-full').textContent = isPilotReception && step === 0 ? WALLET_RECEPTION_GUIDE.pilot : description;
     const help = get('.wallet-intro-tip');
-    help.hidden = !tip;
-    help.textContent = tip || '';
+    help.textContent = isPilotReception ? (step === 0 ? WALLET_RECEPTION_GUIDE.pilotActivate : '') : (tip || '');
+    help.hidden = !help.textContent;
     const pilot = get('.wallet-intro-pilot');
-    pilot.textContent = tab === 'connect' && $('pilot-banner') ? WALLET_RECEPTION_GUIDE.pilot : '';
+    pilot.textContent = isPilotReception && step === 1 ? WALLET_RECEPTION_GUIDE.pilot : '';
     pilot.hidden = !pilot.textContent;
     const note = get('.wallet-intro-note');
     note.textContent = tab === 'set' && settingsDenied ? 'الإعدادات ما اتفتحتش. تقدر تكمل الشرح.' : '';
@@ -5157,12 +5162,12 @@ function accountDialog() {
     '<h3 style="margin:0 0 4px">☁️ حسابي</h3>' +
     '<div style="font-size:14px;margin-bottom:2px">' + esc(u.displayName || '') + '</div>' +
     '<div style="font-size:13px;color:#596153;direction:ltr;text-align:right">' + esc(u.email || '') + '</div>' +
-    '<div style="margin:10px 0;font-size:13px">' + (ver ? '✅ البريد متحقق منه' : '⚠️ البريد لسه ما اتحققش منه — افتح الرابط اللي بعتناه على بريدك') + '</div>' +
-    '<div id="acSync" style="font-size:13px;color:#596153;margin-bottom:6px">' + (syncSt.err ? ('⚠️ ' + esc(syncSt.err)) : (syncSt.ok ? ('آخر مزامنة: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG')) : 'جارِ المزامنة…')) + '</div>' +
+    '<div style="margin:10px 0;font-size:13px">' + (ver ? '✅ البريد متحقق منه' : '⚠️ افتح الرابط اللي بعتناه لبريدك عشان تأكّده.') + '</div>' +
+    '<div id="acSync" style="font-size:13px;color:#596153;margin-bottom:6px">' + (syncSt.err ? ('⚠️ ' + esc(syncSt.err)) : (syncSt.ok ? ('آخر مزامنة للدفتر: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG')) : 'لسه ما اتسجّلتش مزامنة للدفتر.')) + '</div>' +
     '<div id="acMsg" style="min-height:18px;font-size:13px;color:#8C3A2E"></div>' +
-    '<button id="acSyncNow" style="' + bs + 'background:#2F6F4E;color:#fff">🔄 مزامنة الآن</button>' +
-    (ver ? '' : '<button id="acResend" style="' + bs + 'background:#8C6E2F;color:#fff">إعادة إرسال رابط التحقق</button><button id="acRecheck" style="' + bs + 'background:#E3DCC7">تحققت من البريد — حدّث الحالة</button>') +
-    '<button id="acReset" style="' + bs + 'background:#E3DCC7">تغيير كلمة المرور (نبعتلك رابط)</button>' +
+    '<button id="acSyncNow" style="' + bs + 'background:#2F6F4E;color:#fff">🔄 مزامنة الدفتر الآن</button>' +
+    (ver ? '' : '<button id="acResend" style="' + bs + 'background:#8C6E2F;color:#fff">إعادة إرسال رابط التحقق</button><button id="acRecheck" style="' + bs + 'background:#E3DCC7">تحقّق من حالة البريد</button>') +
+    '<button id="acReset" style="' + bs + 'background:#E3DCC7">إرسال رابط تغيير كلمة المرور</button>' +
     '<button id="acOut" style="' + bs + 'background:#E3DCC7">تسجيل الخروج</button>' +
     '<button id="acDel" style="' + bs + 'background:#F1E2DC;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</button>' +
     '<button id="acX" style="' + bs + 'background:#E3DCC7">إغلاق</button>' +
@@ -5194,7 +5199,7 @@ async function logoutFlow() {
 function deleteAccountFlow() {
   const ov = acctModalShell(
     '<h3 style="margin:0 0 6px;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</h3>' +
-    '<div style="font-size:13px;margin-bottom:10px">هيتمسح حسابك وكل بياناتك من السحابة ومن الجهاز ده، ومش هينفع نرجّعها. هننزّل نسخة احتياطية الأول. اكتب كلمة المرور للتأكيد:</div>' +
+    '<div style="font-size:13px;margin-bottom:10px">الحذف هيمسح حسابك وبياناته من الجهاز والسحابة نهائيًا. هنحاول ننزّل نسخة احتياطية الأول. اكتب كلمة المرور للتأكيد:</div>' +
     '<input id="dlPw" type="password" style="' + AUTH_IN + ';direction:ltr;text-align:left" autocomplete="current-password">' +
     '<div id="dlMsg" style="min-height:18px;font-size:13px;color:#8C3A2E;margin-bottom:8px"></div>' +
     '<div style="display:flex;gap:8px"><button id="dlGo" style="flex:2;padding:12px;border:0;border-radius:12px;background:#8C3A2E;color:#fff;font-weight:700;cursor:pointer;font-family:inherit">احذف نهائيًا</button><button id="dlX" style="flex:1;padding:12px;border:0;border-radius:12px;background:#E3DCC7;cursor:pointer;font-family:inherit">إلغاء</button></div>'
@@ -5230,7 +5235,7 @@ async function approvePhoneCapture() {
   history.replaceState(null, '', location.pathname + location.search);
   const endpoint = document.querySelector('meta[name="wallet-inbox-endpoint"]')?.content;
   try {
-    if (!endpoint) return toast('تفعيل الالتقاط بحساب المحفظة غير متاح حاليًا.');
+    if (!endpoint) return toast('ربط الموبايل مش متاح هنا. افتح إعداد الاستقبال على الموبايل.');
     if (!(await askConfirm('تربط موبايل الاستقبال بالدفتر ده؟', {
       detail: 'الموبايل هيبعت عملياته للدفتر. لو ما طلبتش الربط، اختار إلغاء.',
       confirmLabel: 'ربط الموبايل'
@@ -5245,7 +5250,7 @@ async function approvePhoneCapture() {
     if (!response.ok) throw new Error('capture_not_approved');
     toast('وافقت على الربط. ارجع لشاشة الاستقبال على الموبايل.');
   } catch (e) {
-    toast('تعذّر تفعيل الالتقاط. ارجع للتليفون وابدأ طلب ربط جديد.');
+    toast('الربط ما تمّش. ابدأ طلب ربط جديد من الموبايل.');
   } finally {
     captureApprovalBusy = false;
     renderConnectNotice();
@@ -5705,11 +5710,10 @@ function getSyncCfg() { if (cloudUser) return { cloud: true, uid: cloudUser.uid 
 const syncSt = { busy: false, again: false, ok: 0, err: '' };
 function friendlySyncError(e) {
   const raw = String(e && (e.message || e.code) || e || '');
-  if (isFirestoreNetworkError(e)) return navigator.onLine === false
-    ? 'تعذّر الاتصال بالإنترنت. تأكد من اتصال الإنترنت وجرب مرة أخرى.'
-    : 'تعذّر الاتصال بالإنترنت. تأكد من اتصال الإنترنت وجرب مرة أخرى.';
-  if (raw.toLowerCase().indexOf('permission') >= 0) return 'تعذر الوصول إلى بيانات المزامنة لهذا الحساب. سجّل الخروج ثم الدخول مرة أخرى، وإذا استمرت المشكلة تواصل مع الدعم.';
-  return raw;
+  if (isFirestoreNetworkError(e)) return 'الاتصال وقف. اتأكد من النت وجرّب مزامنة الدفتر تاني.';
+  if (raw.toLowerCase().indexOf('permission') >= 0) return 'الحساب مش مسموح له يزامن الدفتر. اتأكد إنك داخل بالحساب الصح.';
+  if (raw.startsWith('تعذر حفظ بيانات المزامنة محليًا')) return 'الدفتر ما اتحفظش على الجهاز. بياناتك الحالية زي ما هي.';
+  return 'مزامنة الدفتر ما تمّتش. جرّب تاني من «حسابي».';
 }
 async function syncFetch(cfg) {
   if (cfg.cloud) return cloudFetch();
@@ -5769,7 +5773,7 @@ function setSyncBtn() {
   if (!syncBtn) return;
   const cfg = getSyncCfg();
   syncBtn.style.background = !cfg ? '#596153' : syncSt.err ? '#8C3A2E' : syncSt.busy ? '#8C6E2F' : '#2F6F4E';
-  syncBtn.title = !cfg ? 'المزامنة (غير مفعّلة)' : syncSt.err ? 'خطأ في المزامنة: ' + syncSt.err : syncSt.ok ? 'آخر مزامنة: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG') : 'جارِ المزامنة';
+  syncBtn.title = !cfg ? 'المزامنة (غير مفعّلة)' : syncSt.err ? 'خطأ في المزامنة: ' + syncSt.err : syncSt.ok ? 'آخر مزامنة للدفتر: ' + new Date(syncSt.ok).toLocaleTimeString('ar-EG') : 'جارِ المزامنة';
 }
 function syncDialog() {
   const cfg = getSyncCfg() || { url: SYNC_URL, code: '' };
@@ -6010,7 +6014,7 @@ function botAppHelp(n) {
       ready: 'صندوق الوارد متاح للدفتر ده.'
     }[conn.feed] || 'حالة صندوق الوارد مش متاحة دلوقتي.');
     const handset = inAppShell()
-      ? 'من شاشة **الاستقبال التلقائي** افتح **تفعيل الإشعارات وحالة الاستقبال** عشان تراجع إذن القراءة وربط التليفون.'
+      ? 'من شاشة **الاستقبال التلقائي** افتح **إعداد الاستقبال على الموبايل** عشان تراجع إذن القراءة وربط التليفون.'
       : 'راجع إذن قراءة الإشعارات وربط الجهاز من تطبيق أندرويد على تليفون الاستقبال.';
     return botHelpReply(inbox + '\n\n' + handset + ' حالة الصندوق لوحدها مش معناها إن تليفون الاستقبال مربوط أو مسموح له يقرأ الإشعارات.', ['reception'].concat(conn.source ? ['inbox'] : []));
   }
@@ -6022,7 +6026,7 @@ function botAppHelp(n) {
       : syncSt.ok ? 'آخر مزامنة ناجحة على الجهاز ده: **' + new Date(syncSt.ok).toLocaleString('ar-EG') + '**.'
       : 'لسه مافيش مزامنة ناجحة مسجلة على الجهاز ده في الجلسة دي.';
     const next = !cloudUser ? 'سجّل الدخول بنفس حساب محفظتي على الجهازين عشان تقدر تفتح شاشة الحساب.'
-      : 'افتح زر الحساب **🔄** واتأكد إنك فاتح نفس حساب محفظتي على الجهازين، وبعدها جرّب **مزامنة الآن** مع اتصال بالإنترنت.';
+      : 'افتح زر الحساب **🔄** واتأكد إنك فاتح نفس حساب محفظتي على الجهازين، وبعدها جرّب **مزامنة الدفتر الآن** مع اتصال بالإنترنت.';
     return botHelpReply(status + '\n\n' + next + ' مزامنة الدفتر غير ربط الاستقبال التلقائي.', []);
   }
   return null;
@@ -6245,8 +6249,8 @@ function processBotQuery(rawQuery) {
     const iOwe = custs.reduce((s, c) => s + c.borrowed, 0);
 
     let msg = '👥 **موقف الديون والعملاء الحالي:**\n' +
-      '• **إجمالي ليك عند الناس (دائن):** **' + fmt(owedToMe) + ' ' + CUR + '**\n' +
-      '• **إجمالي عليك للناس (مدين):** **' + fmt(iOwe) + ' ' + CUR + '**\n\n' +
+      '• **فلوس ليك عند العملاء:** **' + fmt(owedToMe) + ' ' + CUR + '**\n' +
+      '• **فلوس عليك للعملاء:** **' + fmt(iOwe) + ' ' + CUR + '**\n\n' +
       '📋 **أبرز الحسابات المفتوحة:**\n';
 
     custs.slice(0, 5).forEach((c, i) => {
@@ -6269,7 +6273,7 @@ function processBotQuery(rawQuery) {
   if (matchedWallet) {
     const st = getWalletStats(matchedWallet.id);
     return '📱 **بيانات محفظة ' + esc(matchedWallet.label || matchedWallet.phone) + ' (' + esc(matchedWallet.phone) + '):**\n' +
-      '• **الرصيد الفعلي الحالي:** **' + fmt(st.balance) + ' ' + CUR + '**\n' +
+      '• **الرصيد حسب الدفتر:** **' + fmt(st.balance) + ' ' + CUR + '**\n' +
       '• **حركة سحب اليوم:** ' + fmt(st.withdrawnToday) + ' ' + CUR + ' (' + st.withdrawCount + ' عملية)\n' +
       '• **حركة إيداع اليوم:** ' + fmt(st.depositedToday) + ' ' + CUR + ' (' + st.depositCount + ' عملية)\n' +
       (matchedWallet.dailyLimit > 0 ? '• **الحد اليومي:** ' + fmt(matchedWallet.dailyLimit) + ' ' + CUR + ' (المستهلك: ' + st.pctDaily + '% · باقي اليوم: **' + fmt(st.remDaily) + ' ' + CUR + '**)\n' : '• **الحد اليومي:** غير مقيد\n') +

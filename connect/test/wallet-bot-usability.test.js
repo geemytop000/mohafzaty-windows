@@ -54,12 +54,12 @@ test('inbox status is independent of notification permission and has role-limite
   const unlinked = fixture()('حالة الاستقبال التلقائي');
   assert.match(unlinked.text, /مش مربوط/);
   assert.deepEqual(unlinked.actions, ['reception']);
-  assert.doesNotMatch(unlinked.text, /\*\*تفعيل الإشعارات وحالة الاستقبال\*\*/);
+  assert.doesNotMatch(unlinked.text, /\*\*إعداد الاستقبال على الموبايل\*\*/);
   const state = {connect: {source: {}, feed: 'ready'}};
   const ready = fixture({state, shell: true})('فعل الالتقاط');
   assert.match(ready.text, /صندوق الوارد متاح/);
   assert.match(ready.text, /مش معناها إن تليفون الاستقبال مربوط/);
-  assert.match(ready.text, /\*\*تفعيل الإشعارات وحالة الاستقبال\*\*/);
+  assert.match(ready.text, /\*\*إعداد الاستقبال على الموبايل\*\*/);
   assert.deepEqual(ready.actions, ['reception', 'inbox']);
   for (const [feed, label] of [['offline', /مستني الاتصال/], ['denied', /مرفوضة/], ['loading', /بيحمّل/], ['unavailable', /تعذّر تحميل/]]) {
     assert.match(fixture({state: {connect: {source: {}, feed}}})('صندوق الوارد').text, label);

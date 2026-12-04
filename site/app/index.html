@@ -15,7 +15,7 @@
 <link rel="shortcut icon" href="/app/icon-192.png?v=20261107" type="image/png">
 <link rel="apple-touch-icon" href="/app/icon-192.png?v=20261107">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet-shell.css?v=bubble-tour-20261204">
+<link rel="stylesheet" href="wallet-shell.css?v=reception-notice-20261204">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
 
 <title>محفظتي برو</title>
@@ -3390,10 +3390,11 @@ function printShiftReport() {
 
 // ===== Connect bell: pending Connect items shown inside the wallet (phase 2) =====
 // A source is {subscribe(cb)->unsub, decide(item, 'Reviewed'|'Rejected', note)->Promise}. Phase 3 supplies the real one.
-state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, primed: false, seen: {}, priv: {} };
+state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, priv: {}, noticeItems: [], noticeScope: '' };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  state.connect.source = source; state.connect.items = []; state.connect.feed = 'loading'; state.connect.primed = false; state.connect.seen = {}; state.connect.priv = {};
+  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [],
+    noticeScope: makeConnectNoticeScope(cloudUser?.uid, PROFILE, source.noticeOrg)});
   state.connect.unsub = source.subscribe(function (items, meta) {
     if (state.connect.source !== source) return;
     state.connect.feed = meta && meta.fromCache ? 'offline' : 'ready';
@@ -3401,7 +3402,7 @@ function connectAttach(source) {
   }, function (error) {
     if (state.connect.source !== source) return;
     state.connect.feed = error && error.code === 'permission-denied' ? 'denied' : 'unavailable';
-    state.connect.items = []; state.connect.priv = {};
+    state.connect.items = []; state.connect.priv = {}; state.connect.noticeItems = [];
     render();
   });
   render();
@@ -3410,7 +3411,8 @@ function connectDetach() {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
   clearTimeout(devicePairing.timer);
   Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
-  state.connect.source = null; state.connect.items = []; state.connect.unsub = null; state.connect.priv = {}; render();
+  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], noticeScope:''});
+  render();
 }
 function connectBellCount() {
   const c = ConnectLedger.classify(state.connect.items, getWallets(), state.txns);
@@ -3422,23 +3424,87 @@ function connectUpdateBadge() {
   const n = connectBellCount().count;
   b.textContent = n > 99 ? '99+' : String(n); b.style.display = n ? 'inline-block' : 'none';
 }
-// On-screen notice for items that show up while the app is open. The first server snapshot after linking only
-// records what is already there; a cache-only snapshot never counts, so old items never announce themselves.
-function connectNewItems(items, meta) {
-  const c = state.connect;
-  if (meta && meta.fromCache) return [];
-  const fresh = c.primed ? items.filter(i => i && i.id && !c.seen[i.id]) : [];
-  items.forEach(i => { if (i && i.id) c.seen[i.id] = 1; });
-  c.primed = true;
-  return fresh;
+// Acknowledgement is per authorized account, ledger, shop and browser. The inbox stays the source of truth.
+const connectNoticeSeen = new Map();
+function makeConnectNoticeScope(uid, profile, org) {
+  return uid && profile && org
+    ? 'wl:connect-notices:v1:' + [uid, profile, org].map(encodeURIComponent).join(':') : '';
 }
-function connectNoticeText(it) {
-  const s = it.summary || {}, w = ConnectLedger.matchWallet(s.walletLast4, getWallets());
-  const wal = w.walletId ? (getWallets().find(x => x.id === w.walletId) || {}).label : (s.walletLast4 ? 'خط ينتهي بـ ' + s.walletLast4 : '');
-  if (!(s.amountMinor > 0)) return 'رسالة جديدة محتاجة مراجعة';
-  const kind = s.direction === 'in' ? 'استلام' : s.direction === 'out' ? 'تحويل' : 'عملية';
-  return kind + ' ' + fmt(s.amountMinor / 100) + ' ' + CUR + (wal ? ' · ' + wal : '');
+function unreadConnectNotices(items, seen, alreadyPosted, now = Date.now()) {
+  const directions = {receive:'in', deposit:'in', send:'out', withdraw:'out'};
+  const distinct = new Map();
+  for (const it of items) {
+    const s = it?.summary;
+    if (!it?.id || seen.has(it.id) || it.status !== 'Pending Review' || it.duplicateOf ||
+        !Number.isFinite(it.expiresAt) || it.expiresAt <= now || !s || !Object.prototype.hasOwnProperty.call(directions, s.kind) || directions[s.kind] !== s.direction ||
+        !Number.isSafeInteger(s.amountMinor) || s.amountMinor <= 0 || alreadyPosted(it)) continue;
+    distinct.set(it.id, it);
+  }
+  return [...distinct.values()];
 }
+function readConnectNoticeSeen(scope) {
+  if (!connectNoticeSeen.has(scope)) {
+    let saved;
+    try { saved = JSON.parse(lsGet(scope) || '[]'); } catch (e) { saved = []; }
+    connectNoticeSeen.set(scope, new Set(Array.isArray(saved) ? saved.filter(id => typeof id === 'string').slice(-400) : []));
+  }
+  return connectNoticeSeen.get(scope);
+}
+function acknowledgeConnectNotices(scope, items) {
+  const seen = readConnectNoticeSeen(scope);
+  for (const it of items) seen.add(it.id);
+  const saved = [...seen].slice(-400);
+  connectNoticeSeen.set(scope, new Set(saved));
+  lsSet(scope, JSON.stringify(saved));
+}
+function renderConnectNotice() {
+  const old = $('connBanner');
+  const c = state.connect, scope = c.noticeScope;
+  if (!scope || !cloudUser || !c.source || scope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source.noticeOrg) ||
+      document.hidden || state.loading || state.locked || $('authOv') || getCurrentUser().role === 'cashier' ||
+      walletTourDialog?.open || captureApprovalBusy) {
+    old?.remove();
+    return;
+  }
+  const unread = unreadConnectNotices(c.noticeItems, readConnectNoticeSeen(scope),
+    item => ConnectLedger.alreadyPosted(state.txns, item));
+  if (!unread.length || state.tab === 'bell') {
+    if (unread.length) acknowledgeConnectNotices(scope, unread);
+    old?.remove();
+    return;
+  }
+  const signature = JSON.stringify([scope, unread.map(it => it.id).sort()]);
+  if (old?.noticeSignature === signature) return;
+  old?.remove();
+  const b = document.createElement('aside');
+  b.id = 'connBanner'; b.dir = 'rtl'; b.className = 'wallet-reception-notice noprint';
+  b.setAttribute('aria-label', 'عمليات الاستقبال التلقائي');
+  b.noticeSignature = signature;
+  const title = unread.length === 1
+    ? (unread[0].summary.direction === 'in' ? 'وصل إشعار استلام' : 'وصل إشعار تحويل')
+    : new Intl.NumberFormat('ar-EG').format(unread.length) + ' عمليات واردة للمراجعة';
+  b.innerHTML = '<div class="wallet-reception-copy" role="status"><strong>' + title + '</strong>' +
+    '<p>العملية في صندوق الوارد، ولسه ما اتسجّلتش في الدفتر.</p></div>' +
+    '<div class="wallet-reception-actions"><button type="button" data-inbox-open>افتح الوارد</button>' +
+    '<button type="button" data-inbox-dismiss>إغلاق</button></div>';
+  if (unread.length > 1) b.querySelector('p').textContent = 'راجع العمليات في صندوق الوارد قبل تسجيلها في الدفتر.';
+  const dismiss = () => {
+    if (b !== $('connBanner') || state.connect.noticeScope !== scope) return false;
+    acknowledgeConnectNotices(scope, unread);
+    b.remove();
+    return true;
+  };
+  b.querySelector('[data-inbox-dismiss]').onclick = dismiss;
+  b.querySelector('[data-inbox-open]').onclick = () => { if (dismiss()) void goTab('bell'); };
+  document.body.appendChild(b);
+}
+document.addEventListener('visibilitychange', renderConnectNotice);
+window.addEventListener('storage', event => {
+  if (event.key === state.connect.noticeScope) {
+    connectNoticeSeen.delete(event.key);
+    renderConnectNotice();
+  }
+});
 // Private receipt details are held in memory for the authorized reviewer.
 async function connectLoadPrivate(items) {
   const c = state.connect, src = c.source, cache = c.priv;
@@ -3466,19 +3532,12 @@ async function connectLoadPrivate(items) {
 function connectWho(it) {
   return it.hasPrivate && !it.privateErasedAt ? state.connect.priv[it.id]?.name || '' : '';
 }
-function showConnectBanner(lines, who) {
-  let b = $('connBanner'); if (b) b.remove();
-  b = document.createElement('div'); b.id = 'connBanner'; b.dir = 'rtl'; b.setAttribute('role', 'status');
-  b.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 40px));box-sizing:border-box;text-align:center;z-index:100000;background:#1E3A2B;color:#fff;border-radius:16px;padding:20px 18px;box-shadow:0 12px 40px rgba(0,0,0,.45);cursor:pointer;line-height:1.7';
-  b.innerHTML = '<div style="font-size:26px;line-height:1">🔔</div><div style="font-weight:700;font-size:17px;margin-top:6px">' + esc(lines[0]) + '</div>' + (who ? '<div dir="auto" style="font-size:15px;margin-top:4px">' + esc(who) + '</div>' : '') + (lines[1] ? '<div style="opacity:.88;font-size:13.5px;margin-top:2px">' + esc(lines[1]) + '</div>' : '') + '<div style="opacity:.6;font-size:11.5px;margin-top:8px">دوس عشان تفتح الجرس</div>';
-  b.onclick = function () { b.remove(); goTab('bell'); };
-  document.body.appendChild(b);
-  setTimeout(function () { if (b.parentNode) b.remove(); }, 9000);
-}
 async function connectApply(items, meta) {
   state.connect.items = Array.isArray(items) ? items : [];
-  const fresh = connectNewItems(state.connect.items, meta);
-  if (!state.connect.busy && !(meta && meta.fromCache)) {
+  const accepted = !(meta && meta.fromCache);
+  if (accepted) state.connect.noticeItems = state.connect.items;
+  renderConnectNotice();
+  if (!state.connect.busy && accepted) {
     state.connect.busy = true;
     try {
       let posted = 0;
@@ -3487,17 +3546,10 @@ async function connectApply(items, meta) {
         if (r.ok && !r.skipped) posted++;
         else if (!r.ok) state.connect.refused[x.item.id] = r.message || 'تعذر تسجيل العملية';
       }
-      if (posted) { state.connect.justPosted += posted; if (!fresh.length) toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
+      if (posted) { state.connect.justPosted += posted; toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
     } finally { state.connect.busy = false; }
   }
-  if (fresh.length) {
-    const last = fresh[fresh.length - 1];
-    await Promise.race([connectLoadPrivate(fresh), new Promise(r => setTimeout(r, 2500))]);
-    const done = ConnectLedger.alreadyPosted(state.txns, last);
-    const head = fresh.length > 1 ? fresh.length + ' عمليات جديدة من الإشعارات' : connectNoticeText(last);
-    const sub = fresh.length > 1 ? connectNoticeText(last) : (done ? 'اترحّلت في الدفتر' : 'محتاجة تأكيدك، دوس هنا');
-    showConnectBanner([head, sub], fresh.length > 1 ? '' : connectWho(last));
-  }
+  renderConnectNotice();
   connectLoadPrivate(state.connect.items.filter(i => i.status !== 'Rejected')).then(function (any) { if (any && state.tab === 'bell') { const ae = document.activeElement; if (!(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); } });
   const ae = document.activeElement;
   if (state.tab === 'bell' && !(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))) render(); else { connectUpdateBadge(); if (state.tab === 'home' || state.tab === 'ops') render(); }
@@ -3649,6 +3701,7 @@ async function connectIdentity(app) {
 function connectFirestoreSource(app, ident) {
   const db = app.firestore(), org = db.collection('orgs').doc(ident.orgId);
   return {
+    noticeOrg: ident.orgId,
     subscribe(cb, onError) {
       return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
         .onSnapshot({ includeMetadataChanges: true }, snap => cb(snap.docs.map(d => connectItem(d.id, d.data())).filter(i => i.expiresAt > Date.now()), { fromCache: !!(snap.metadata && (snap.metadata.fromCache || snap.metadata.hasPendingWrites)) }),
@@ -3990,6 +4043,7 @@ function render() {
   const sectionTitles = { home: 'محفظتي برو', bell: 'عمليات من الإشعارات | محفظتي برو', connect: 'الاستقبال التلقائي | محفظتي برو', ops: 'العمليات | محفظتي برو', cust: 'العملاء | محفظتي برو', rep: 'التقارير | محفظتي برو', stats: 'الإحصائيات | محفظتي برو', wallets: 'إدارة الخطوط | محفظتي برو', set: 'الإعدادات | محفظتي برو', support: 'تواصل ودعم | محفظتي برو' };
   document.title = sectionTitles[state.tab] || 'محفظتي برو';
   document.body.classList.toggle('wallet-shell-open', !state.loading && !state.locked);
+  if (state.loading || state.locked) renderConnectNotice();
   if (state.loading) { app.innerHTML = '<div class="boot">جارِ فتح الدفتر…</div>'; return; }
   if (state.locked) { app.innerHTML = lockHtml(); const p = $('lockPw'); if (p) p.focus(); return; }
   const views = { home: viewHome, legacyReview: viewLegacyReview, bell: viewBell, connect: viewConnectLink, wallets: viewWallets, ops: viewOps, cust: viewCust, rep: viewReports, stats: viewStats, set: viewSettings, support: viewContact };
@@ -3997,6 +4051,7 @@ function render() {
     '<main class="wallet-main">' + bannersHtml() + (views[state.tab] || viewHome)() + '</main></div>' + detailModalHtml();
   paintWalletTourTarget();
   updatePreviews();
+  renderConnectNotice();
 }
 
 function updatePreviews() {
@@ -4477,6 +4532,7 @@ function dismissWalletTour(dialog = walletTourDialog) {
   paintWalletTourTarget();
   if (dialog.open) dialog.close();
   dialog.remove();
+  renderConnectNotice();
 }
 function walletTourKey(uid) { return 'wl:intro-v1:' + uid; }
 async function registerWalletAccount(email, password) {
@@ -4611,6 +4667,7 @@ function startWalletTour() {
     next.textContent = last ? 'إنهاء' : 'التالي';
     next.setAttribute('aria-label', last ? 'إنهاء وفتح الاستقبال' : 'التالي');
     if (!dialog.open) dialog.showModal();
+    renderConnectNotice();
     paintWalletTourTarget();
     layoutWalletTour();
     get('h2').focus({preventScroll:true});
@@ -4705,6 +4762,7 @@ function authGate() {
         finish();
       } else {
         cloudUser = null;
+        renderConnectNotice();
         if (done) { location.reload(); return; }
         showAuthForm(location.hash === '#register' ? 'register' : 'login');
       }
@@ -4797,6 +4855,7 @@ async function approvePhoneCapture() {
   const user = fbAuth && fbAuth.currentUser;
   if (!captureApprovalReady || captureApprovalBusy || !match || !cloudUser || user?.uid !== cloudUser.uid) return;
   captureApprovalBusy = true;
+  renderConnectNotice();
   history.replaceState(null, '', location.pathname + location.search);
   const endpoint = document.querySelector('meta[name="wallet-inbox-endpoint"]')?.content;
   try {
@@ -4815,6 +4874,7 @@ async function approvePhoneCapture() {
     toast('تعذّر تفعيل الالتقاط. ارجع للتليفون وابدأ طلب ربط جديد.');
   } finally {
     captureApprovalBusy = false;
+    renderConnectNotice();
     if (location.hash && location.hash !== match[0]) void approvePhoneCapture();
   }
 }

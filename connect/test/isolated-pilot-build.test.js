@@ -149,7 +149,7 @@ test('approval routes on an already-open wallet without waiting for inbox connec
     document:{querySelector:()=>({content:'https://pilot.example.test'})},
     toast:()=>{},askConfirm:body=>{shown.push(body);return confirmResult;},
     authGate:async()=>{},load:async()=>{},connectBoot:()=>new Promise(()=>{}),goTab:()=>{},
-    maybeStartWalletTour:()=>{},dismissWalletTour:()=>{closedTours++;},
+    maybeStartWalletTour:()=>{},renderConnectNotice:()=>{},dismissWalletTour:()=>{closedTours++;},
     fetch:async (url,options)=>{requests.push([url.pathname,options]);return {ok:true};}
   };
   vm.runInNewContext(approval,context);
@@ -181,7 +181,7 @@ test('startup with an approval defers confirmation until wallet authentication a
     window:{addEventListener:()=>{}},history:{replaceState:()=>{location.hash='';}},
     document:{querySelector:()=>({content:'https://pilot.example.test'})},
     authGate:()=>loading,load:async()=>{},connectBoot:()=>{},goTab:()=>{},toast:()=>{},
-    maybeStartWalletTour:()=>{},dismissWalletTour:()=>{},
+    maybeStartWalletTour:()=>{},renderConnectNotice:()=>{},dismissWalletTour:()=>{},
     askConfirm:async()=>{confirmations++;return false;}
   };
   vm.runInNewContext(approval,context);

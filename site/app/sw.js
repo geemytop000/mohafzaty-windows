@@ -1,6 +1,6 @@
 /* محفظتي برو — تخزين مؤقت لفتح البرنامج بدون إنترنت */
-const V = 'wl-v2.4.15-bubble-tour';
-const SHELL = ['./', 'index.html', 'wallet-provider-brands.js?v=mobile-20261204', 'connect-ledger.js', 'connect-bell-view.js', 'connect-qrcode.js', 'wallet-shell.css?v=bubble-tour-20261204', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon.svg', '../favicon.ico'];
+const V = 'wl-v2.4.16-reception-notice';
+const SHELL = ['./', 'index.html', 'wallet-provider-brands.js?v=mobile-20261204', 'connect-ledger.js', 'connect-bell-view.js', 'connect-qrcode.js', 'wallet-shell.css?v=reception-notice-20261204', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon.svg', '../favicon.ico'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return Promise.all(SHELL.map(function (u) { return c.add(u).catch(function () {}); })); }).then(function () { return self.skipWaiting(); }));
 });

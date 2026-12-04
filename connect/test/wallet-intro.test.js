@@ -26,7 +26,7 @@ function setup() {
     HTMLDialogElement:class { showModal(){} },
     $:id=>id==='app'?{querySelector:key=>key==='.wallet-tour-anchor'
       ? [...nodes.values()].find(node=>node.classList.has('wallet-tour-anchor')) : get(key),querySelectorAll:()=>groups}:null,
-    captureApprovalReady:true,getCurrentUser:()=>({role:win.role||'owner'}),
+    captureApprovalReady:true,renderConnectNotice:()=>{},getCurrentUser:()=>({role:win.role||'owner'}),
     goTab:async (id,stillWanted)=>{
       tabs.push(id);
       if(id==='set'){

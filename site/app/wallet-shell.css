@@ -439,3 +439,28 @@ body.wallet-sheet-open { overflow: hidden; }
 .connect-getting-started li + li { margin-block-start: 5px; }
 .connect-getting-started .wallet-intro-tip { margin-block-start: 10px; }
 .wallet-intro .wallet-intro-note { font-size: .86rem; color: var(--wallet-muted); }
+
+.wallet-reception-notice {
+  position: fixed;
+  z-index: 103;
+  inset: auto 12px calc(var(--wallet-nav-height) + env(safe-area-inset-bottom, 0px) + 10px) auto;
+  box-sizing: border-box;
+  width: min(24rem, calc(100% - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--wallet-accent);
+  border-radius: 16px;
+  color: var(--wallet-text);
+  background: var(--wallet-surface);
+  box-shadow: 0 8px 28px #14201c24;
+  font: .9rem/1.5 Tajawal, 'Segoe UI', Tahoma, sans-serif;
+}
+.wallet-reception-copy strong { color: var(--wallet-accent); font-size: 1.05rem; }
+.wallet-reception-copy p { margin: 3px 0 7px; }
+.wallet-reception-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wallet-reception-actions button {
+  min-height: 44px; padding: 4px 12px; font: inherit; font-weight: 700;
+  border: 1px solid var(--wallet-border); border-radius: 9px; cursor: pointer;
+  color: var(--wallet-text); background: var(--wallet-surface);
+}
+.wallet-reception-actions [data-inbox-open] { background: #086741; border-color: #086741; color: #fff; }
+@media (min-width: 1024px) { .wallet-reception-notice { bottom: 18px; right: 18px; } }

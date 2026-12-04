@@ -58,6 +58,16 @@ public class NotificationAccessActivity extends Activity {
         super.onPause();
     }
 
+    /** Fixed destination shared by the setup screen and the system arrival alert. */
+    static Intent inboxIntent(android.content.Context context) {
+        boolean walletInbox = !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty();
+        String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/#inbox" : WEB_INBOX_URL;
+        Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        i.addCategory(Intent.CATEGORY_BROWSABLE);
+        if (walletInbox) i.setClassName(context, "com.google.androidbrowserhelper.trusted.LauncherActivity");
+        return i;
+    }
+
     private final class Bridge {
         @JavascriptInterface public String status() {
             try {
@@ -157,13 +167,7 @@ public class NotificationAccessActivity extends Activity {
         @JavascriptInterface public void openApp() {
             runOnUiThread(() -> {
                 try {
-                    boolean walletInbox = !BuildConfig.WALLET_CAPTURE_API_ORIGIN.isEmpty();
-                    String url = walletInbox ? BuildConfig.WEB_BASE_URL + "/app/#inbox" : WEB_INBOX_URL;
-                    Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
-                    i.addCategory(Intent.CATEGORY_BROWSABLE);
-                    if (walletInbox) i.setClassName(NotificationAccessActivity.this,
-                            "com.google.androidbrowserhelper.trusted.LauncherActivity");
-                    startActivity(i);
+                    startActivity(inboxIntent(NotificationAccessActivity.this));
                 } catch (Exception e) { toast(getString(R.string.connect_open_inbox_failed)); }
             });
         }

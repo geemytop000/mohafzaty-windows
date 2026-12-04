@@ -27,7 +27,7 @@ function setup(storage=new Map()) {
     esc:value=>String(value).replace(/[<>&]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[ch])),
     $:id=>views[id]||null, lsGet:key=>storage.get(key),lsSet:(key,value)=>storage.set(key,value),
     getCurrentUser:()=>({role:'owner'}),walletTourDialog:null,captureApprovalBusy:false,
-    goTab:id=>tabs.push(id), render:()=>{},connectLoadPrivate:async()=>false,connectUpdateBadge:()=>{},
+    S:()=>({receiptBalanceSince:0}), goTab:id=>tabs.push(id), render:()=>{},connectLoadPrivate:async()=>false,connectUpdateBadge:()=>{},
     paintCaptureStatus:()=>{},connectBellCount:()=>({toPost:[]})
   });
   vm.runInContext(src+ingest,c);

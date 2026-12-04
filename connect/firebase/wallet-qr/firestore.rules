@@ -234,6 +234,7 @@ service cloud.firestore {
             || (it.status == 'Reviewed' && it.autoCommitted == true
               && it.decisions.size() == 1 && it.decisions[0].by == 'auto-save'
               && it.decisions[0].from == 'Pending Review' && it.decisions[0].to == 'Reviewed'
+              && hasRef(it.summary) && it.summary.refHash.matches('^[a-f0-9]{32}$')
               && autoOk(orgId, itemId, it)
               && (!hasRef(it.summary) || existsAfter(path(bs + '/refs/' + refKey(it.summary)))))
           );
@@ -311,7 +312,10 @@ service cloud.firestore {
             && !exists(path(base(orgId) + '/items/' + itemId))
             && existsAfter(path(base(orgId) + '/items/' + itemId))
             && getAfter(path(base(orgId) + '/items/' + itemId)).data.hasPrivate == true
-            && request.resource.data.keys().hasOnly(['counterpartyName', 'counterpartyPhone', 'walletPhone', 'reference'])
+            && request.resource.data.keys().hasOnly(['counterpartyName', 'counterpartyPhone', 'walletPhone', 'reference', 'balanceAfterMinor'])
+            && (!('balanceAfterMinor' in request.resource.data)
+              || (request.resource.data.balanceAfterMinor is int && request.resource.data.balanceAfterMinor >= 0
+                && request.resource.data.balanceAfterMinor <= 100000000000))
             && (request.resource.data.counterpartyName == null || request.resource.data.counterpartyName is string)
             && (request.resource.data.counterpartyPhone == null || request.resource.data.counterpartyPhone is string)
             && (request.resource.data.walletPhone == null || request.resource.data.walletPhone is string)

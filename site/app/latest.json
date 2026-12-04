@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 50,
-  "versionName": "1.5.10",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.10.apk",
-  "sha256": "61510ff643212669f04d50e7f2131862599eecc7835b91ba3d8b10598f490cc9",
-  "sizeBytes": 2535185,
-  "publishedAt": "2026-12-04T13:25:49Z",
+  "versionCode": 51,
+  "versionName": "1.5.11",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.11.apk",
+  "sha256": "630af2cc98ed49d60898895aaba63553fb9a7eb46d5b3dde59f91ee7c7274574",
+  "sizeBytes": 2536450,
+  "publishedAt": "2026-12-04T14:29:12Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -67,6 +67,10 @@
     "50": {
       "ar": "لكل موبايل مربوط سجل اتصال مستقل، وإرسال المعاملات يفضل على نفس الدفتر.",
       "en": "Each linked phone now reports its own last contact. Receipt routing and existing links are unchanged."
+    },
+    "51": {
+      "ar": "منع وصول رسائل العروض كتحويلات. العملية اللي من غير رقم بتفضل للمراجعة. الرصيد المذكور في الإشعار يظهر في الوارد، ومعاه خيار مقفول افتراضيًا لضبط رصيد الخط للعمليات الجديدة المؤكدة.",
+      "en": "Filter promotional alerts and retain transfers without references for review. Show the reported wallet balance in the inbox and add opt-in balance reconciliation for newly confirmed receipts."
     }
   }
 }

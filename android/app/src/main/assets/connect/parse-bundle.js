@@ -153,6 +153,30 @@ const PROMO = /(قسيمة|كاش\s*باك|cash\s*back|cashback|خصم|discount|
 function promoMask(text) { return all(text, PROMO).map(h => [h.start, Math.min(text.length, h.end + 60)]); }
 const masked = (pos, mask) => mask.some(([a, b]) => pos >= a && pos < b);
 
+// A wallet sender can send promotions too. Strip only a marketing tail following an
+// independently complete receipt; otherwise the entire message is non-transactional.
+const MARKETING = /(?<![\p{L}\p{N}])(?:(?:مبروك|(?:ما\s*)?متنساش|(?:ما\s*)?تنساش|فاضلك|باقيلك)(?=.{0,65}(?:كسبت|تكسب|هتكسب|هدية|مكافأة|عرض\s+التحويل))|ك?هدي[ةه]|هداي[اى]|هديتك|قسيم[ةه]|كوبون|جوائز|جائز[ةه]|مكاف[أا]?[ةه]|مكافآت|كاش[ -]*باك|هتكسب|اكسب|اكسبوا|تكسب|كسبت|فزت|احصل\s+عل[ىي]|استمتع\s+ب|عروض(?:نا|ك)?|عرض\s+(?:جديد|خاص|حصري|لفترة|لعملاء)|خصم\s*\d+[.,]?\d*\s*%|cash[ -]*back|gift(?:s|\s+card)?|prize|reward(?:s)?|bonus|voucher|coupon|special\s+offer|limited[ -]time\s+offer|spin[_ -]the[_ -]wheel)(?![\p{L}\p{N}])/iu;
+const COMPLETE_AR = /(?:^|[:：]\s*)(?:تم\s+(?:بنجاح\s+)?(?:[اإ]ستلام|تحويل|[اإ]رسال|سحب|[اإ]يداع|دفع|استرداد)|استلمت|حوّ?لت|[اأ]رسلت|سحبت|[اأ]ودعت|دفعت)\s+(?:(?:مبلغ|مبلغا|قيمة)\s+)?$/iu;
+const COMPLETE_EN = /(?:^|[:：]\s*)(?:(?:you\s+)?(?:received|sent|transferred|paid|withdrew|deposited)|(?:transfer|withdrawal|deposit|payment|refund)\s+of)\s*$/i;
+function beforeMarketing(text) {
+  const match = MARKETING.exec(text);
+  if (!match) return {text, marketing:false};
+  const head = text.slice(0, match.index).trim();
+  for (const amount of amounts(head)) {
+    if (!(amount.minor > 0)) continue;
+    const lead = head.slice(0, amount.start);
+    const details = head.slice(amount.end);
+    const complete = COMPLETE_AR.test(lead) || (COMPLETE_EN.test(lead) &&
+      (!/\bof\s*$/i.test(lead) || /\b(?:completed|successful|received|credited)\b/i.test(details)));
+    if (!complete) continue;
+    const endpoint = labeledPhone(details, COUNTERPARTY_LABELS);
+    const balance = amountAfterLabel(details, /(?:رصيد(?:ك|\s+محفظتك|\s+حسابك|\s+الحالي)|(?:current|available)\s+balance)/gi);
+    if (endpoint || refNumber(details) || balance !== null) return {text:head, marketing:true};
+  }
+  return {text:'', marketing:true};
+}
+
+
 // Money-flow verbs. Direction is about money movement only, never an accounting category.
 const VERBS = [
   { re: /(?:تم\s+)?(?:إستلام|استلام|استلمت|received|receive)/gi, direction: 'in', kind: 'receive' },
@@ -185,6 +209,23 @@ function refNumber(text) { const m = text.match(REF); return m ? m[1] : null; }
 
 const BALANCE_LABEL = /(?:رصيد|balance)/gi;
 const FEE_LABEL = /(?:رسوم|مصاريف|\bfees?\b)/gi;
+
+// A balance is private evidence and never the transaction amount. Read only the
+// number immediately following a balance label; don't jump to a reference, date or later price.
+const REPORTED_BALANCE = /(?:رصيدك(?:\s+(?:الحال[ىي]|المتاح))?|رصيد\s+(?:محفظتك|حسابك)(?:\s+ف[يى]\s+(?:فودافون\s+كاش|أورنج\s+كاش|وي\s+باي|اتصالات\s+كاش))?(?:\s+(?:الحال[ىي]|المتاح))?|الرصيد\s+(?:الحال[ىي]|المتاح)|(?:available|current|remaining)\s+balance|(?:wallet|account)\s+balance)/giu;
+function reportedBalance(text) {
+  for (const label of all(text, REPORTED_BALANCE)) {
+    const after = text.slice(label.end);
+    const match = /^\s*(?:[:：=]\s*)?(?:هو\s+|is\s+)?\.?\s*(?:EGP\s*)?(\d(?:[\d.,]*\d)?)(?![\d.,]+\d)(?=$|[\s.,؛،]|جنيه|جنية|ج\.م|EGP\b)/iu.exec(after);
+    if (!match || /^01\d{9}$/.test(match[1])) continue;
+    const tail = after.slice(match[0].length);
+    if (/^[.,]?\s*[:/\-]\s*\d/.test(tail)) continue; // time, date or number range
+    const value = amountToMinor(match[1]);
+    if (value !== null && value >= 0 && value <= 100000000000) return value;
+  }
+  return null;
+}
+
 function amountAfterLabel(text, labelRe, mask = [], window = 70) {
   for (const h of all(text, labelRe)) {
     const seg = text.slice(h.end, h.end + window);
@@ -259,7 +300,7 @@ function scamSignals(text) {
   return out;
 }
 
-module.exports = { normalizeText, amounts, promoMask, masked, verbs, phones, labeledPhone, refNumber, amountAfterLabel,
+module.exports = { normalizeText, amounts, promoMask, masked, beforeMarketing, verbs, phones, labeledPhone, refNumber, amountAfterLabel, reportedBalance,
   dateTime, nameAfterLabel, providerFromText, providerFromSender, scamSignals, WALLET_LABELS, COUNTERPARTY_LABELS, BALANCE_LABEL, FEE_LABEL };
 
 };
@@ -459,11 +500,22 @@ function parseMessage(text, pack, opts) {
   if (/^(?:فشل|تعذر|لم يتم|جاري|جار |قيد التنفيذ|تم إلغاء|تم الغاء|pending|failed|cancelled|canceled)\s|(?:العملية|التحويل|transaction|transfer)\s+(?:فشلت|فشل|معلق|ملغى|قيد التنفيذ|failed|pending|cancelled|canceled)/iu.test(outcome)) {
     return {status:'blocked', reason:'not_completed'};
   }
-  const exact = templateParse(t, pack, { receivedAt, orgSalt });
-  if (exact) return exact;
+  const receipt = X.beforeMarketing(t);
+  if (!receipt.text) return {status:'unknown', reason:'promotional'};
+  const finishReceipt = parsed => {
+    if (receipt.marketing) parsed.summary.scamFlags = X.scamSignals(t);
+    const reported = X.reportedBalance(receipt.text);
+    if (reported !== null && ['in','out'].includes(parsed.summary.direction)) {
+      parsed.private.balanceAfterMinor = reported;
+    }
+    return parsed;
+  };
+  const exact = templateParse(receipt.text, pack, { receivedAt, orgSalt });
+  if (exact) return finishReceipt(exact);
   if (!tolerant) return { status: 'unknown', reason: 'no_template' };
-  const result = tolerantParse(t, pack, { receivedAt, orgSalt, sender });
-  if (result.status !== 'unknown') return result;
+  const result = tolerantParse(receipt.text, pack, { receivedAt, orgSalt, sender });
+  if (result.status === 'parsed') return finishReceipt(result);
+  if (receipt.marketing) return {status:'unknown', reason:'promotional'};
   const verifiedProvider = X.providerFromSender(sender);
   const verb = X.verbs(t)[0];
   const financialContext = verb && verb.start < 36 && (X.refNumber(t) || X.BALANCE_LABEL.test(t));

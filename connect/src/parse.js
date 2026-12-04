@@ -141,11 +141,22 @@ function parseMessage(text, pack, opts) {
   if (/^(?:فشل|تعذر|لم يتم|جاري|جار |قيد التنفيذ|تم إلغاء|تم الغاء|pending|failed|cancelled|canceled)\s|(?:العملية|التحويل|transaction|transfer)\s+(?:فشلت|فشل|معلق|ملغى|قيد التنفيذ|failed|pending|cancelled|canceled)/iu.test(outcome)) {
     return {status:'blocked', reason:'not_completed'};
   }
-  const exact = templateParse(t, pack, { receivedAt, orgSalt });
-  if (exact) return exact;
+  const receipt = X.beforeMarketing(t);
+  if (!receipt.text) return {status:'unknown', reason:'promotional'};
+  const finishReceipt = parsed => {
+    if (receipt.marketing) parsed.summary.scamFlags = X.scamSignals(t);
+    const reported = X.reportedBalance(receipt.text);
+    if (reported !== null && ['in','out'].includes(parsed.summary.direction)) {
+      parsed.private.balanceAfterMinor = reported;
+    }
+    return parsed;
+  };
+  const exact = templateParse(receipt.text, pack, { receivedAt, orgSalt });
+  if (exact) return finishReceipt(exact);
   if (!tolerant) return { status: 'unknown', reason: 'no_template' };
-  const result = tolerantParse(t, pack, { receivedAt, orgSalt, sender });
-  if (result.status !== 'unknown') return result;
+  const result = tolerantParse(receipt.text, pack, { receivedAt, orgSalt, sender });
+  if (result.status === 'parsed') return finishReceipt(result);
+  if (receipt.marketing) return {status:'unknown', reason:'promotional'};
   const verifiedProvider = X.providerFromSender(sender);
   const verb = X.verbs(t)[0];
   const financialContext = verb && verb.start < 36 && (X.refNumber(t) || X.BALANCE_LABEL.test(t));

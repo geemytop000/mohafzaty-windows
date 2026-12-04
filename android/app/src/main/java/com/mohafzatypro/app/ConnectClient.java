@@ -181,13 +181,18 @@ public final class ConnectClient {
         try {
             if (!signIn(c)) { saveContactOutcome(c, binding, "signin"); return; }
             if (!binding.equals(CaptureState.binding(c))) return;
-            String name = docName(c, orgPrefix(c) + org + "/captureHealth/latest");
+            boolean walletQr = CaptureState.walletQr(c);
+            String project = FirebaseConfig.projectId(c, walletQr), uid = idUid, token = idToken;
+            if (project == null || uid == null || !uid.matches("[A-Za-z0-9_-]{1,128}")
+                    || !binding.equals(CaptureState.binding(c))) return;
+            String contact = walletQr ? "/deviceHealth/" + uid : "/captureHealth/latest";
+            String name = docName(project, orgPrefix(walletQr) + org + contact);
             JSONObject write = new JSONObject()
                     .put("update", new JSONObject().put("name", name).put("fields",
-                        fields(new JSONObject().put("deviceUid", idUid))))
+                        fields(new JSONObject().put("deviceUid", uid))))
                     .put("updateTransforms", new JSONArray().put(new JSONObject()
                         .put("fieldPath", "at").put("setToServerValue", "REQUEST_TIME")));
-            int result = commit(c, java.util.Collections.singletonList(write));
+            int result = commit(project, token, java.util.Collections.singletonList(write));
             contactAccepted = result == 200;
             saveContactOutcome(c, binding, reasonFor(result));
         } catch (Exception ignored) { saveContactOutcome(c, binding, "network"); }

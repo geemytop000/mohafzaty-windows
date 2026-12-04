@@ -101,6 +101,22 @@ service cloud.firestore {
           && (resource == null || request.time >= resource.data.at + duration.value(5, 'm'));
       }
 
+      // Each linked phone reports its own time. Another phone cannot consume its
+      // update interval. Keep the legacy singleton above for older Android builds.
+      match /deviceHealth/{uid} {
+        function ownContact() {
+          return isMember(orgId) && role(orgId) == 'device' && connectOn(orgId)
+            && uid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['deviceUid', 'at'])
+            && request.resource.data.deviceUid == uid && request.resource.data.at == request.time;
+        }
+        allow get, list: if isOwner(orgId) && connectOn(orgId);
+        allow create: if ownContact();
+        allow update: if ownContact()
+          && request.time >= resource.data.at + duration.value(5, 'm');
+        allow delete: if false;
+      }
+
       // ---------- items ----------
       match /items/{itemId} {
         // Retention: an expired record is invisible to every client.

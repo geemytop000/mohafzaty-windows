@@ -54,7 +54,7 @@ test('refreshing the desktop status bypasses the cache but never overlaps a pend
   const elements={'capture-health-details':{}, 'capture-health-refresh':{}};
   let reads=0, finish;
   const source={getCaptureHealth:()=>{reads++; return new Promise(r=>{finish=r;});}};
-  const ctx=vm.createContext({performance:{now:()=>1000},document:{hidden:false},$:id=>elements[id]});
+  const ctx=vm.createContext({performance:{now:()=>1000},document:{hidden:false},state:{connect:{feed:'ready',items:[]}},$:id=>elements[id]});
   vm.runInContext(body,ctx);
   ctx.scope={source,uid:'test-owner',ledger:'main'};
   ctx.paintCaptureStatus=()=>{};
@@ -111,4 +111,33 @@ test('automatic contact retries are bound to the same device link and never invo
   assert.match(retry,/reportCaptureContact\(app, binding\)/);
   assert.doesNotMatch(retry,/syncNow|send\(|submit\(|PendingStore|purgeExpired/);
   assert.match(client,/expectedBinding != null && !binding\.equals\(expectedBinding\)/);
+});
+
+test('the web can show a real receipt as contact evidence if a device signal is unavailable',async()=>{
+  const body=app.slice(app.indexOf('function connectFirestoreSource'),app.indexOf('function connectErrMsg'));
+  let uid='owner', mode='missing';
+  const org={collection:kind=>({
+    orderBy:()=>({limit:()=>({get:async()=>{
+      if(mode==='missing')throw new Error('permission denied with the previous rules');
+      return {docs:[{id:'phone-b',data:()=>({deviceUid:'phone-b',at:{toMillis:()=>550}})}]};
+    }})}),
+    doc:id=>({get:async()=>({data:()=>kind==='captureHealth'?undefined:{role:'device',revoked:id==='revoked',label:id}})})
+  })};
+  const stub={auth:()=>({currentUser:{uid}}),firestore:()=>({collection:name=>{
+    assert.equal(name,'qrWalletOrgs');return {doc:id=>{assert.equal(id,'owner~main');return org;}};
+  }})};
+  const ctx=vm.createContext({createWalletAutoPostManagement:()=>null,Date:{now:()=>1000}});
+  vm.runInContext(body,ctx);
+  const source=ctx.connectFirestoreSource(stub,{uid:'owner',orgId:'owner~main'},true);
+  const recent=[{uid:'revoked',at:650,kind:'receipt'},{uid:'phone-a',at:500,kind:'receipt'}];
+  const fallback=await source.getCaptureHealth(recent);
+  assert.equal(fallback.lastContact,500);
+  assert.equal(fallback.contactSource,'receipt');
+  assert.equal(fallback.label,'phone-a');
+  mode='active';
+  const health=await source.getCaptureHealth(recent);
+  assert.equal(health.lastContact,550);
+  assert.equal(health.contactSource,'signal');
+  uid='different-account';
+  await assert.rejects(source.getCaptureHealth(recent),/capture_account_changed/);
 });

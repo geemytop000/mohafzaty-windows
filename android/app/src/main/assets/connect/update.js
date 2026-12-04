@@ -81,6 +81,7 @@ window.UpdateCard = (function () {
       u = u || {};
       last = u;
       var f = u.found || null, dl = u.download || {};
+      if (dl.state !== 'downloading' && (!f || dl.versionCode !== f.versionCode)) dl = {};
       kv.textContent = '';
       kv.appendChild(line('النسخة المثبتة', ltr(u.installedName || '—')));
       if (f) {
@@ -148,8 +149,13 @@ window.UpdateCard = (function () {
     };
     install.onclick = function () {
       if (!bridge) return;
-      var dl = (last.download || {});
-      if (dl.state === 'ready') { bridge.installReady(); return; }
+      var dl = (last.download || {}), found = last.found;
+      if (!found || checking || dl.state === 'downloading') return;
+      if (dl.state === 'ready' && dl.versionCode === found.versionCode) {
+        bridge.installReady();
+        try { if (opts.status) render((opts.status() || {}).update); } catch (_) {}
+        return;
+      }
       bridge.installUpdate();
       render(last);
       poll(0);

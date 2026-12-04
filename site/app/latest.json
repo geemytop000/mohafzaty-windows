@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 48,
-  "versionName": "1.5.8",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.8.apk",
-  "sha256": "2485b8536ad170f613d25e854e2fa6bc38eddc5a44daaa96ee215f294e572834",
-  "sizeBytes": 2534340,
-  "publishedAt": "2026-12-04T12:57:35Z",
+  "versionCode": 49,
+  "versionName": "1.5.9",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.9.apk",
+  "sha256": "1836d941c494cd7bd95293866dcd8145163c96f0d6e06f1dbce9a70afdcccd87",
+  "sizeBytes": 2534844,
+  "publishedAt": "2026-12-04T13:12:11Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -59,6 +59,10 @@
     "48": {
       "ar": "تسجيل آخر اتصال بالموبايل قبل إرسال المعاملات، وإعادة محاولة تسجيل الاتصال تلقائيًا لو السيرفر ما أكّدهاش.",
       "en": "Report phone contact before sending transactions and retry the contact signal if the server has not acknowledged it."
+    },
+    "49": {
+      "ar": "التطبيق بيتأكد إن ملف التحديث الجاهز يخص النسخة المعروضة، ومش بيحاول يثبّت ملف قديم. فحص البصمة والتوقيع لسه شغّال.",
+      "en": "Only offer installation for the currently available, verified APK. SHA-256 and Android signing checks remain in place."
     }
   }
 }

@@ -29,7 +29,7 @@ import java.security.MessageDigest;
  */
 final class UpdateInstaller {
     private static final String PREFS = "connect-update-dl";
-    private static final String STATE = "state", PROGRESS = "progress", CODE = "versionCode", MESSAGE = "message";
+    private static final String STATE = "state", PROGRESS = "progress", CODE = "versionCode", MESSAGE = "message", DIGEST = "sha256";
     private static final long MAX_BYTES = 200L * 1024 * 1024;
     private static final String DIR = "update";
     private static final String NAME = "app.apk";
@@ -41,15 +41,26 @@ final class UpdateInstaller {
 
     private static File target(Context c) { return new File(new File(c.getCacheDir(), DIR), NAME); }
 
+    private static boolean sameRelease(SharedPreferences sp, JSONObject update) {
+        return update != null && UpdateDownloadIdentity.matches(
+                sp.getInt(CODE, 0), sp.getString(DIGEST, ""),
+                update.optInt("versionCode", 0), update.optString("sha256", ""));
+    }
+
     /** {state: ""|downloading|ready|error, progress, versionCode, message, busy}. */
     static JSONObject statusJson(Context c) {
         JSONObject o = new JSONObject();
         try {
             SharedPreferences sp = p(c);
-            o.put("state", sp.getString(STATE, ""));
-            o.put("progress", sp.getInt(PROGRESS, 0));
-            o.put("versionCode", sp.getInt(CODE, 0));
-            o.put("message", sp.getString(MESSAGE, ""));
+            String state = sp.getString(STATE, "");
+            // A previously downloaded installer can survive an in-place upgrade.
+            // Do not describe it as ready for a different release.
+            boolean current = sameRelease(sp, UpdateChecker.found(c));
+            boolean showDownload = (running && "downloading".equals(state)) || current;
+            o.put("state", showDownload ? state : "");
+            o.put("progress", showDownload ? sp.getInt(PROGRESS, 0) : 0);
+            o.put("versionCode", showDownload ? sp.getInt(CODE, 0) : 0);
+            o.put("message", showDownload ? sp.getString(MESSAGE, "") : "");
             o.put("busy", running);
         } catch (Exception ignored) { }
         return o;
@@ -67,7 +78,7 @@ final class UpdateInstaller {
         if (!url.startsWith("https://mohafzatypro.com/") || sha.length() != 64 || code <= 0) return;
         running = true;
         p(app).edit().putString(STATE, "downloading").putInt(PROGRESS, 0)
-                .putInt(CODE, code).putString(MESSAGE, "").apply();
+                .putInt(CODE, code).putString(DIGEST, sha).putString(MESSAGE, "").apply();
         new Thread(() -> {
             HttpURLConnection conn = null;
             File out = target(app);
@@ -119,15 +130,22 @@ final class UpdateInstaller {
      * Hands the verified file to Android's installer. Returns false when nothing is ready, when the hash no
      * longer matches, or when the person still has to allow installs from this app (that screen is opened).
      */
-    static boolean launch(Context c) {
+    static synchronized boolean launch(Context c) {
         try {
-            if (!"ready".equals(p(c).getString(STATE, ""))) return false;
+            SharedPreferences sp = p(c);
+            if (running || !"ready".equals(sp.getString(STATE, ""))) return false;
             File apk = target(c);
-            if (!apk.exists()) { p(c).edit().putString(STATE, "").apply(); return false; }
             JSONObject f = UpdateChecker.found(c);
-            String sha = f == null ? "" : f.optString("sha256", "").toLowerCase();
+            if (!sameRelease(sp, f) || !apk.exists()) {
+                // A different release (or a cleared Android cache) needs a fresh download,
+                // not a false integrity alarm for the new APK.
+                if (apk.exists()) apk.delete();
+                sp.edit().remove(STATE).remove(CODE).remove(DIGEST).remove(MESSAGE).remove(PROGRESS).apply();
+                return false;
+            }
+            String sha = f.optString("sha256", "").toLowerCase(java.util.Locale.ROOT);
             // verified again at the hand-off: a file changed on disk after the download is not installed
-            if (sha.length() != 64 || !sha.equals(hashFile(apk))) {
+            if (!sha.equals(hashFile(apk))) {
                 apk.delete();
                 p(c).edit().putString(STATE, "error").putString(MESSAGE, "hash").apply();
                 return false;
@@ -139,6 +157,7 @@ final class UpdateInstaller {
                 c.startActivity(s);
                 return false;   // one switch in that screen, then the person taps install again
             }
+            if (!sameRelease(sp, UpdateChecker.found(c))) return false;
             Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".files", apk);
             Intent i = new Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "application/vnd.android.package-archive")

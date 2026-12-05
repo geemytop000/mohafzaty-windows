@@ -1,6 +1,6 @@
 /* محفظتي برو — تخزين مؤقت لفتح البرنامج بدون إنترنت */
-const V = 'wl-v2.4.39-parity';
-const SHELL = ['./', 'index.html', 'wallet-provider-brands.js?v=mobile-20261204', 'connect-ledger.js?v=receipt-balance-1', 'connect-bell-view.js?v=chrome2', 'connect-qrcode.js', 'wallet-reconcile.js?v=official-155', 'wallet-shell.css?v=icons1', 'wallet-accent.js?v=2', 'wallet-accent.css?v=2', 'wallet-chrome.css?v=3', 'wallet-parity.css?v=1', '../assets/fonts/plex/font.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon.svg', '../favicon.ico'];
+const V = 'wl-v2.4.40-android-update';
+const SHELL = ['./', 'index.html', 'wallet-provider-brands.js?v=mobile-20261204', 'connect-ledger.js?v=receipt-balance-1', 'connect-bell-view.js?v=chrome2', 'connect-qrcode.js', 'wallet-reconcile.js?v=official-155', 'wallet-shell.css?v=icons1', 'wallet-accent.js?v=2', 'wallet-update-notice.js?v=1', 'wallet-update-notice.css?v=1', 'wallet-accent.css?v=2', 'wallet-chrome.css?v=3', 'wallet-parity.css?v=1', '../assets/fonts/plex/font.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon.svg', '../favicon.ico'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return Promise.all(SHELL.map(function (u) { return c.add(u).catch(function () {}); })); }).then(function () { return self.skipWaiting(); }));
 });
@@ -12,6 +12,8 @@ self.addEventListener('fetch', function (e) {
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
   const sameOrigin = u.origin === self.location.origin;
+  // A release decision must use a fresh manifest rather than an offline cached response.
+  if (sameOrigin && u.pathname === new URL('latest.json', self.registration.scope).pathname) return;
   const staticCdn = /(^|\.)gstatic\.com$|(^|\.)cdnjs\.cloudflare\.com$|(^|\.)fonts\.googleapis\.com$/.test(u.hostname);
   if (sameOrigin) {
     /* الشبكة أولًا (عشان التحديثات توصل)، والنسخة المحفوظة لو مفيش إنترنت */

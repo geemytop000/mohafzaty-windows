@@ -189,6 +189,8 @@ html[dir=rtl] .sk::after,#app[dir=rtl] .sk::after{animation-direction:reverse}
 .tbl{width:100%;border-collapse:collapse;font-size:13px}
 .tbl th{font-size:11.5px;color:var(--ink-soft);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);font-weight:500}
 .tbl td{padding:8px 4px;border-bottom:1px dashed var(--line-soft)}
+/* Align RTL report values with their headings without reversing the numbers. */
+.tbl.staff-performance td.num{text-align:right}
 
 .cust{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 4px;border-bottom:1px dashed var(--line-soft)}
 .cust .nm{font-weight:700;cursor:pointer}
@@ -3130,7 +3132,7 @@ function viewReports() {
     '<div class="stat"><div class="l">الديون المسجّلة</div><div class="v num">' + list.filter(t => t.type === 'دائن' || t.type === 'مدين').length + '</div></div></div>' +
     '<div class="card"><h4>العمولة اليومية</h4>' + chartSvg(mk, list) + '</div>' +
     '<div class="card"><h4>أداء الموظفين</h4>' + (perRows.length ?
-      '<table class="tbl"><tr><th>الموظف</th><th>العمليات</th><th>الحجم</th><th>العمولة</th></tr>' +
+      '<table class="tbl staff-performance"><tr><th scope="col">الموظف</th><th scope="col">العمليات</th><th scope="col">الحجم</th><th scope="col">العمولة</th></tr>' +
       perRows.map(n => '<tr><td>' + esc(n) + '</td><td class="num">' + per[n].cnt + '</td><td class="num">' + fmt(per[n].vol) + '</td><td class="num">' + fmt(per[n].com) + '</td></tr>').join('') + '</table>' :
       '<div class="hint">مفيش بيانات للشهر ده</div>') + '</div></div>' +
     '<div class="form-actions noprint" style="margin-bottom:18px"><button class="btn-save dark" data-act="printRep">🖨️ طباعة / PDF</button>' +

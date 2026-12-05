@@ -55,6 +55,7 @@
     renderReview(s);
     renderSync(s);
     renderPair(s);
+    if (window.PendingReceiptReview) window.PendingReceiptReview.onSync(s);
     updateCard.render(s.update);
     renderHero(s);
   }
@@ -274,7 +275,16 @@
     setTimeout(function () { el('selftest').disabled = false; load(); }, 13000);
   };
 
+  window.focusWalletUpdates = function () {
+    var card = el('updcard');
+    if (!card) return;
+    card.scrollIntoView({ block: 'start' });
+    card.setAttribute('tabindex', '-1');
+    card.focus({ preventScroll: true });
+  };
+
   load();
+  if (location.hash === '#updcard') requestAnimationFrame(window.focusWalletUpdates);
   if (bridge) { try { bridge.refreshPair(); bridge.checkUpdate(false); } catch (e) {} setTimeout(load, 2500); }
   // Opening the screen again checks for a new build too (at most every 10 minutes), so the update card is already there.
   document.addEventListener('capture-state-changed', load);

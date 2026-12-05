@@ -38,6 +38,18 @@
     <p class="hint" id="syncline" role="status" hidden></p>
   </section>
 
+  <details class="card disclosure" id="pending-review" hidden>
+    <summary>المعاملات المعلّقة</summary>
+    <p class="muted">دي معاملات لسه على الموبايل. إعادة الإرسال بتبعت المعاملة المحددة للوارد للمراجعة فقط، من غير تسجيل تلقائي في الدفتر.</p>
+    <p id="pending-feedback" class="hint" role="status"></p>
+    <ul id="pending-rows" class="pending-rows"></ul>
+    <div id="pending-pages" class="actions" hidden>
+      <button id="pending-prev" class="btn ghost compact" type="button">السابق</button>
+      <span id="pending-position" class="muted"></span>
+      <button id="pending-next" class="btn ghost compact" type="button">التالي</button>
+    </div>
+  </details>
+
   <section class="card" id="permissions" aria-labelledby="permissions-title">
     <h2 id="permissions-title">الإشعارات على الموبايل</h2>
     <div class="setting-row" id="notification-reader">
@@ -102,6 +114,7 @@
   <div class="card" id="updcard"></div>
 </main>
 <script src="update.js"></script>
+<script src="pending-review.js"></script>
 <script src="notification-access.js"></script>
 </body>
 </html>

@@ -55,9 +55,16 @@
 .demo-commission [hidden]{display:none}
 #fCom[readonly]{background:var(--card)}
 
-/* Keep the navigation inside its own flex item, even when the links need two lines. */
+/* The standalone sign-in action stays beside the navigation, not on a second row. */
+.reference-home header .wrap > .btn.sm.header-sign-in{display:inline-flex;align-items:center;justify-content:center;min-height:42px;flex:none;font-size:.875rem;padding:.35rem .75rem;margin:0}
 @media (min-width:1081px){
-  .reference-home header .wrap{column-gap:18px;padding-block:8px}
-  .reference-home header .wrap > nav.l{flex:1 1 0;min-inline-size:0;flex-wrap:wrap;justify-content:flex-end;row-gap:3px;margin-inline-start:0}
-  .reference-home header .wrap > .btn.sm{flex:none;margin-inline-start:0}
+  .reference-home header .wrap{column-gap:16px}
+  .reference-home header .wrap > nav.l{flex:1 1 auto;justify-content:flex-end;flex-wrap:nowrap;gap:2px;margin-inline-start:0}
+  .reference-home header .wrap > nav.l a{flex:none;padding-inline:clamp(6px,.75vw,12px)}
+}
+@media (max-width:390px){
+  .reference-home header .wrap{gap:8px}
+  .reference-home header .brand{font-size:1rem;gap:6px}
+  .reference-home header .brand i{width:27px;height:27px}
+  .reference-home header .wrap > .btn.sm.header-sign-in{font-size:.8125rem;padding-inline:.5rem}
 }

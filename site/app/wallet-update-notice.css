@@ -1,0 +1,25 @@
+.wallet-update-notice {
+  position: fixed; z-index: 12000; inset-block-start: max(12px, env(safe-area-inset-top));
+  inset-inline: 12px; width: min(calc(100% - 24px), 430px); margin-inline: auto;
+  box-sizing: border-box; padding: 15px; color: #142b26; background: #fbfefc;
+  border: 1px solid #aecabf; border-inline-start: 4px solid #126b50;
+  border-radius: 14px; box-shadow: 0 10px 28px #102b2550;
+  font: inherit; text-align: start;
+}
+.wallet-update-notice h2, .wallet-update-notice p { margin: 0; }
+.wallet-update-notice h2 { font-size: 1.05rem; line-height: 1.4; }
+.wallet-update-notice__version { color: #39574f; font-size: .86rem; }
+.wallet-update-notice__notes {
+  margin-block-start: 7px !important; line-height: 1.55; font-size: .92rem;
+  white-space: pre-line; overflow-wrap: anywhere; overflow: auto;
+  max-height: min(24vh, 145px);
+}
+.wallet-update-notice__actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block-start: 12px; }
+.wallet-update-notice__actions :is(a,button) {
+  font: inherit; font-weight: 700; min-height: 44px; padding: 6px 14px; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent;
+  border-radius: 8px; cursor: pointer; box-sizing: border-box;
+}
+.wallet-update-notice__actions .wallet-update-notice__primary { color: #fff; background: #126b50; }
+.wallet-update-notice__actions .wallet-update-notice__later { color: #183e32; background: #eaf4ef; border-color: #aecabf; }
+.wallet-update-notice__actions :focus-visible { outline: 2px solid #142b26; outline-offset: 3px; }

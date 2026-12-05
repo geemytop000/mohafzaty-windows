@@ -55,6 +55,7 @@
     renderReview(s);
     renderSync(s);
     renderPair(s);
+    if (window.PendingReceiptReview) window.PendingReceiptReview.onSync(s);
     updateCard.render(s.update);
     renderHero(s);
   }

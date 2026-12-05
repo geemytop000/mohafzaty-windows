@@ -129,6 +129,18 @@ public class NotificationAccessActivity extends Activity {
 
         @JavascriptInterface public void syncNow() { ConnectClient.syncNow(NotificationAccessActivity.this, null); }
 
+        @JavascriptInterface public String pendingReview(int offset) {
+            return ConnectClient.pendingReview(NotificationAccessActivity.this,offset).toString();
+        }
+
+        @JavascriptInterface public String retryPending(String id) {
+            return ConnectClient.retryPending(NotificationAccessActivity.this,id,result -> {
+                if (web != null) web.evaluateJavascript(
+                        "window.pendingRetryResult && window.pendingRetryResult(" + JSONObject.quote(result) + ")", null);
+            });
+        }
+
+
         /** Ask for the Android grant once, then show its own notification settings. */
         @JavascriptInterface public void requestNotifications() {
             runOnUiThread(() -> {

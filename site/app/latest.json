@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 51,
-  "versionName": "1.5.11",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.11.apk",
-  "sha256": "630af2cc98ed49d60898895aaba63553fb9a7eb46d5b3dde59f91ee7c7274574",
-  "sizeBytes": 2536450,
-  "publishedAt": "2026-12-04T14:29:12Z",
+  "versionCode": 52,
+  "versionName": "1.5.12",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.12.apk",
+  "sha256": "24dd47d59a1a242abfd0b6f54ae9344518ff401cf6ad45beefd1cee190f5eed1",
+  "sizeBytes": 2542386,
+  "publishedAt": "2026-12-05T14:20:03Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -71,6 +71,10 @@
     "51": {
       "ar": "منع وصول رسائل العروض كتحويلات. العملية اللي من غير رقم بتفضل للمراجعة. الرصيد المذكور في الإشعار يظهر في الوارد، ومعاه خيار مقفول افتراضيًا لضبط رصيد الخط للعمليات الجديدة المؤكدة.",
       "en": "Filter promotional alerts and retain transfers without references for review. Show the reported wallet balance in the inbox and add opt-in balance reconciliation for newly confirmed receipts."
+    },
+    "52": {
+      "ar": "عرض المعاملات المعلّقة في إعداد الاستقبال، مع إعادة إرسال معاملة واحدة للوارد للمراجعة.\nيدعم إظهار تنبيه التحديث داخل الدفتر لما ينزل إصدار أحدث.",
+      "en": "Review pending receipts in reception settings and retry one to the inbox. Supports in-app notices for future updates."
     }
   }
 }

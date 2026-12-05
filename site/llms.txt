@@ -7,6 +7,7 @@
 ## الصفحات الأساسية
 - [الرئيسية](https://mohafzatypro.com/): نظرة عامة على البرنامج وطريقة الاستخدام والأسئلة الشائعة.
 - [المميزات](https://mohafzatypro.com/features): وظائف الدفتر بالتفصيل.
+- [جولة في البرنامج (فيديو)](https://mohafzatypro.com/intro/): صفحة الفيديو، 44 ثانية، بتوريك الشاشات الأساسية.
 - [جرّب الدفتر بدون تسجيل](https://mohafzatypro.com/trial/): نسخة تجريبية في المتصفح من غير إيميل.
 - [تحميل تطبيق أندرويد](https://mohafzatypro.com/download): ملف التثبيت وإصدارات التطبيق.
 - [دليل التثبيت](https://mohafzatypro.com/install-guide): خطوات تثبيت التطبيق على أندرويد.
@@ -39,6 +40,7 @@ Mohafzaty Pro is a ledger web and Android app for e-wallet shops in Egypt. It re
 
 - [Home](https://mohafzatypro.com/)
 - [Features](https://mohafzatypro.com/features)
+- [Video tour](https://mohafzatypro.com/intro/)
 - [Try without signup](https://mohafzatypro.com/trial/)
 - [Download for Android](https://mohafzatypro.com/download)
 - [Articles and wallet code guides](https://mohafzatypro.com/articles/)

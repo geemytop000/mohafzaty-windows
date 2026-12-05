@@ -16,6 +16,8 @@
 .reference-home .pos{color:#116747}.reference-home .neg{color:#a52c35}
 .reference-home .reference-video{width:min(100%,56rem);aspect-ratio:16/9;background:#07141f;border-radius:20px;display:block;margin-top:1rem}
 .reference-home #intro-video{padding-top:8px}
+.reference-home .video-page-link{margin:.9rem 0 0;font-weight:800}
+.reference-home .video-page-link a{color:inherit;text-decoration:underline;text-underline-offset:4px}
 .reference-home footer .wrap>div{min-width:0}
 .reference-home footer .wrap a{display:inline-block}
 @media(prefers-color-scheme:dark){.reference-home .pos{color:#51dca9}.reference-home .neg{color:#ff8f92}}

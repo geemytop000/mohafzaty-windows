@@ -3,7 +3,35 @@
   var S={v:4200,w:2650,o:1600,dr:6200,cm:200,tx:[{n:'استلام · فودافون كاش',s:'صندوق الوارد',a:850},{n:'إيداع · WE Pay',s:'قيد في الدفتر',a:-400}]};
   var N={v:'فودافون كاش',w:'WE Pay',o:'أورنج كاش'};
   var type='w';
-  function f(n){return Math.round(n).toLocaleString('en-US')}
+  function f(n){return n.toLocaleString('en-US',{maximumFractionDigits:2})}
+  var manualCommission=$('fCom').value;
+  function validAmount(a){return Number.isSafeInteger(a)&&a>=1&&a<=1000000}
+  function decimalField(id){
+    var field=$(id);
+    return field.value!==''&&field.checkValidity() ? Number(field.value) : NaN;
+  }
+  function commission(a){
+    if(!$('fAutoCom').checked)return decimalField('fCom');
+    var rate=decimalField('fComRate'), minimum=decimalField('fComMin');
+    if(!validAmount(a)||!Number.isFinite(rate)||!Number.isFinite(minimum))return NaN;
+    return Math.max(Math.round(a*Math.round(rate*100)/100),Math.round(minimum*100))/100;
+  }
+  function refreshCommission(){
+    var auto=$('fAutoCom').checked,c=commission(Number($('fAmt').value)),p=$('fComPreview');
+    $('fComSettings').hidden=!auto;
+    p.hidden=!auto;
+    $('fCom').readOnly=auto;
+    if(!auto)return;
+    $('fCom').value=Number.isFinite(c)?String(c):'';
+    p.textContent=Number.isFinite(c)?'العمولة على العملية: '+f(c)+' ج.م. بنطبّق الأكبر من النسبة المحسوبة والحد الأدنى.':'اكتب مبلغ صحيح وحدّد نسبة وحد أدنى صالحين لحساب العمولة.';
+  }
+  $('fAutoCom').addEventListener('change',function(){
+    if(this.checked) manualCommission=$('fCom').value;
+    else $('fCom').value=manualCommission;
+    refreshCommission();
+  });
+  ['fAmt','fComRate','fComMin'].forEach(function(id){$(id).addEventListener('input',refreshCommission)});
+  refreshCommission();
   function render(){
     var ln=S.v+S.w+S.o;
     $('sCap').textContent=f(S.dr+ln+S.cm)+' ج.م';
@@ -36,13 +64,13 @@
     document.querySelectorAll('.seg button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});
   })});
   $('fGo').addEventListener('click',function(){
-    var k=$('fLine').value,a=Number($('fAmt').value),c=Number($('fCom').value),msg=$('demoStatus');
-    if(!Object.prototype.hasOwnProperty.call(N,k)||!Number.isSafeInteger(a)||a<1||a>1000000||!Number.isSafeInteger(c)||c<0||c>1000000){msg.textContent='اكتب مبلغ وعمولة بأرقام صحيحة.';return}
+    var k=$('fLine').value,a=Number($('fAmt').value),c=commission(a),msg=$('demoStatus');
+    if(!Object.prototype.hasOwnProperty.call(N,k)||!validAmount(a)||!Number.isFinite(c)||c<0||c>1000000){msg.textContent='راجع مبلغ العملية وإعدادات العمولة قبل التسجيل.';return}
     if(type==='w'&&a>S.dr){msg.textContent='كاش الدرج مش كفاية للسحب ده.';return}
     if(type==='d'&&a>S[k]){msg.textContent='رصيد الخط مش كفاية للإيداع ده.';return}
     msg.textContent='اتسجّلت الحركة في المثال.';
     if(type==='w'){S[k]+=a;S.dr-=a}else{S[k]-=a;S.dr+=a}
-    S.cm+=c;
+    S.cm=(Math.round(S.cm*100)+Math.round(c*100))/100;
     S.tx.unshift({n:(type==='w'?'سحب':'إيداع')+' · '+N[k],s:c>0?'عمولة '+f(c)+' ج.م':'بدون عمولة',a:type==='w'?-a:a});
     render();
   });

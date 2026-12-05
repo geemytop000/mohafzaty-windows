@@ -1,0 +1,94 @@
+name: Prepare verified Android 1.5.12 website release
+
+on:
+  push:
+    branches: ['codex/android-official-1512-build']
+    paths: ['.github/workflows/prepare-verified-android-1512.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Confirm branch, base release, and build-only changes
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/codex/android-official-1512-build
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/prepare-verified-android-1512.yml
+          test "$(python3 -c 'import json; print(json.load(open("site/app/latest.json"))["versionCode"])')" = 51
+          test ! -e site/app/mohafzaty-pro-1.5.12.apk
+          node --test scripts/test-pending-review.cjs scripts/test-wallet-update-notice.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install exact SDK and project icon
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          mkdir -p android/app/src/main/res/mipmap-nodpi
+          base64 --decode android/assets/mohafzatypro-icon-192.png.base64 > android/app/src/main/res/mipmap-nodpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-nodpi/ic_launcher.png
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build signed Android package using the existing release key
+        working-directory: android
+        env:
+          ANDROID_VERSION_CODE: '52'
+          ANDROID_VERSION_NAME: '1.5.12'
+          WALLET_QR_DIRECT: 'true'
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/wallet-1512.jks
+          SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEYSTORE_B64"
+          test -n "$ANDROID_STORE_PASSWORD"
+          test -n "$ANDROID_KEY_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          umask 077
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          printf '%s' "$SIGNING_KEYSTORE_B64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          unset SIGNING_KEYSTORE_B64
+          gradle --no-daemon :app:assembleManualRelease
+          cp app/build/outputs/apk/manual/release/app-manual-release.apk "$RUNNER_TEMP/mohafzaty-pro-1.5.12.apk"
+      - name: Verify signer and metadata, then stage website release
+        run: |
+          set -euo pipefail
+          git checkout -b codex/android-official-1512-site HEAD^
+          cp site/app/latest.json "$RUNNER_TEMP/previous.json"
+          cp "$RUNNER_TEMP/mohafzaty-pro-1.5.12.apk" site/app/
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          from pathlib import Path
+          import hashlib, json
+          metadata=Path('site/app/latest.json')
+          old=json.loads(metadata.read_text())
+          assert (old['versionCode'],old['versionName'])==(51,'1.5.11')
+          apk=metadata.parent/'mohafzaty-pro-1.5.12.apk'
+          old.update(versionCode=52,versionName='1.5.12',
+                     apkUrl='https://mohafzatypro.com/app/'+apk.name,
+                     sha256=hashlib.sha256(apk.read_bytes()).hexdigest(),
+                     sizeBytes=apk.stat().st_size,publishedAt=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
+          old.setdefault('notes',{})['52']={
+            'ar':'عرض المعاملات المعلّقة في إعداد الاستقبال، مع إعادة إرسال معاملة واحدة للوارد للمراجعة.\nيدعم إظهار تنبيه التحديث داخل الدفتر لما ينزل إصدار أحدث.',
+            'en':'Review pending receipts in reception settings and retry one to the inbox. Supports in-app notices for future updates.'}
+          metadata.write_text(json.dumps(old,ensure_ascii=False,indent=2)+'\n')
+          PY
+          python3 scripts/verify-android-release.py "$RUNNER_TEMP/previous.json" site/app/latest.json "$ANDROID_HOME/build-tools/36.0.0"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/app/latest.json site/app/mohafzaty-pro-1.5.12.apk
+          git commit -m 'Stage verified Android 1.5.12 APK and update metadata'
+          git push origin HEAD:refs/heads/codex/android-official-1512-site

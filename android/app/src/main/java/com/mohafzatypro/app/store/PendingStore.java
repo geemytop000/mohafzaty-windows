@@ -1,6 +1,7 @@
 package com.mohafzatypro.app.store;
 
 import android.content.Context;
+import android.util.AtomicFile;
 
 import org.json.JSONObject;
 
@@ -22,6 +23,7 @@ import java.util.UUID;
  */
 public final class PendingStore {
     private static final String FILE = "connect-pending.jsonl";
+    private static final String EXCLUDED = "excluded";
     private static final String[] FORBIDDEN = {"rawText", "text", "body", "message"};
 
     private PendingStore() {}
@@ -54,9 +56,7 @@ public final class PendingStore {
 
     private static List<String> read(Context context) {
         List<String> out = new ArrayList<>();
-        File file = new File(context.getFilesDir(), FILE);
-        if (!file.exists()) return out;
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(context.openFileInput(FILE), StandardCharsets.UTF_8))) {
+        try (BufferedReader r = openQueue(queue(context))) {
             String line;
             while ((line = r.readLine()) != null) {
                 if (line.isEmpty()) continue;
@@ -64,6 +64,14 @@ public final class PendingStore {
             }
         } catch (Exception ignored) { }
         return out;
+    }
+
+    private static AtomicFile queue(Context context) {
+        return new AtomicFile(new File(context.getFilesDir(), FILE));
+    }
+
+    private static BufferedReader openQueue(AtomicFile file) throws java.io.FileNotFoundException {
+        return new BufferedReader(new InputStreamReader(file.openRead(), StandardCharsets.UTF_8));
     }
 
     private static boolean hasKey(Context context, String binding, String key) {
@@ -78,7 +86,7 @@ public final class PendingStore {
     }
 
     public static synchronized boolean hasBinding(Context context, String binding) {
-        for (String text : read(context)) {
+        for (String text : list(context)) {
             try {
                 if (binding.equals(new JSONObject(text).optString("binding"))) return true;
             } catch (Exception ignored) { }
@@ -86,9 +94,69 @@ public final class PendingStore {
         return false;
     }
 
-    public static synchronized List<String> list(Context context) { return read(context); }
+    public static synchronized List<String> list(Context context) {
+        List<String> active = new ArrayList<>();
+        for (String text : read(context)) {
+            try {
+                if (!new JSONObject(text).optBoolean(EXCLUDED)) active.add(text);
+            } catch (Exception ignored) { }
+        }
+        return active;
+    }
 
-    public static synchronized int count(Context context) { return read(context).size(); }
+    public static synchronized int count(Context context) { return list(context).size(); }
+
+    public enum ExcludeResult { EXCLUDED, NOT_FOUND, FAILED }
+
+    /**
+     * Mark only the selected record; keep its encrypted dedupe key until normal expiry.
+     * Copy all other ciphertext unchanged, even if it cannot currently be decoded. No network.
+     */
+    public static synchronized ExcludeResult exclude(Context context, String binding, String id) {
+        if (binding == null || binding.isEmpty() || id == null || id.isEmpty()) return ExcludeResult.NOT_FOUND;
+        AtomicFile file = queue(context);
+        List<String> lines = new ArrayList<>();
+        boolean changed = false;
+        try (BufferedReader r = openQueue(file)) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                JSONObject entry = null;
+                if (!changed && !line.isEmpty()) {
+                    try { entry = new JSONObject(SecretBox.open(context, line)); }
+                    catch (Exception ignored) { /* Leave unrelated/unreadable ciphertext untouched. */ }
+                }
+                if (entry != null && id.equals(entry.optString("id")) && binding.equals(entry.optString("binding"))) {
+                    if (entry.optBoolean(EXCLUDED)) return ExcludeResult.NOT_FOUND;
+                    line = SecretBox.seal(context, entry.put(EXCLUDED, true).toString());
+                    changed = true;
+                }
+                lines.add(line);
+            }
+        } catch (java.io.FileNotFoundException e) {
+            return file.getBaseFile().exists() ? ExcludeResult.FAILED : ExcludeResult.NOT_FOUND;
+        } catch (Exception e) { return ExcludeResult.FAILED; }
+        if (!changed) return ExcludeResult.NOT_FOUND;
+        FileOutputStream out = null;
+        try {
+            out = file.startWrite();
+            for (String line : lines) out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            out.getFD().sync();
+            file.finishWrite(out);
+            out = null;
+            // AtomicFile may only log a rename failure; don't report success unless the mark is readable.
+            for (String text : read(context)) {
+                try {
+                    JSONObject entry = new JSONObject(text);
+                    if (id.equals(entry.optString("id")) && binding.equals(entry.optString("binding"))
+                            && entry.optBoolean(EXCLUDED)) return ExcludeResult.EXCLUDED;
+                } catch (Exception ignored) { }
+            }
+            return ExcludeResult.FAILED;
+        } catch (Exception e) {
+            if (out != null) file.failWrite(out);
+            return ExcludeResult.FAILED;
+        }
+    }
 
     public static synchronized void remove(Context context, String id) {
         if (id == null || id.isEmpty()) return;

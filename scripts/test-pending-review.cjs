@@ -12,16 +12,17 @@ class Element {
   setAttribute(k,v){this.attrs[k]=v;}
   addEventListener(k,fn){this.events[k]=fn;}
 }
-function setup(start, startResult='started'){
+function setup(start, startResult='started', withExclude=false){
   const names=['pending-review','pending-feedback','pending-rows','pending-pages','pending-prev','pending-next','pending-position'];
   const map=Object.fromEntries(names.map(id=>[id,new Element()]));
-  const calls=[], offsets=[];
+  const calls=[], offsets=[], exclusions=[], timers=[];
   let data=start; const bridge={pendingReview(offset){offsets.push(offset);return JSON.stringify(typeof data==='function'?data(offset):data);},
     retryPending(id){calls.push(id);return startResult;}};
+  if (withExclude) bridge.confirmExcludePending=id=>exclusions.push(id);
   const doc={getElementById:id=>map[id],createElement:tag=>new Element(tag)};
-  const ui=mount({document:doc},bridge);
+  const ui=mount({document:doc,setTimeout(fn){return timers.push(fn);}},bridge);
   const open=()=>{map['pending-review'].open=true;map['pending-review'].events.toggle();};
-  return {map,calls,offsets,ui,open,setData(v){data=v;},rows:()=>map['pending-rows'].children,feedback:()=>map['pending-feedback'].textContent};
+  return {map,calls,offsets,exclusions,timers,ui,open,setData(v){data=v;},rows:()=>map['pending-rows'].children,feedback:()=>map['pending-feedback'].textContent};
 }
 const p=(id=ID,k='receive')=>({id,kind:k,queuedAt:1760000000000,attemptAt:1760000100000,reason:'denied'});
 const page=(rows,opts={})=>({ready:true,rows,busy:false,total:rows.length,offset:0,step:20,...opts});
@@ -76,7 +77,7 @@ test('busy sync disables retry and switching pages keeps batches bounded',()=>{
 });
 test('native integration shares the mutex, checks binding, reuses submit without auto-post, and skips bulk/purge',()=>{
   const src=fs.readFileSync(android+'/java/com/mohafzatypro/app/ConnectClient.java','utf8');
-  const single=src.slice(src.indexOf('static String retryPending'),src.indexOf('static JSONObject syncStatus'));
+  const single=src.slice(src.indexOf('static String retryPending'),src.indexOf('static String excludePending'));
   assert.match(single,/syncLock\.compareAndSet\(false,true\)/);
   assert.match(single,/PendingReview\.find\(PendingStore\.list\(app\),binding,id\)/);
   assert.match(single,/binding\.equals\(CaptureState\.binding\(app\)\)/);
@@ -88,4 +89,61 @@ test('native integration shares the mutex, checks binding, reuses submit without
   assert.match(native,/id\.equals\(o\.optString\("id"\)\) && binding\.equals\(o\.optString\("binding"\)\)/);
   const projection=native.slice(native.indexOf('JSONObject row ='),native.indexOf('list.put(row)'));
   assert.doesNotMatch(projection,/counterparty|balance|amount|raw|reference|binding/);
+});
+
+
+test('exclude asks native confirmation for only the selected entry before any list change',()=>{
+  const t=setup(page([p(),p(ID2,'send')]),'started',true);
+  t.open();
+  assert.equal(t.rows()[1].children[2].textContent,'استبعاد من المعلّقات');
+  t.rows()[1].children[2].onclick();
+  assert.deepEqual(t.exclusions,[ID2]);
+  assert.deepEqual(t.calls,[]);
+  assert.equal(t.rows().length,2);
+  t.setData(page([p()]));
+  t.ui.onResult('excluded');
+  assert.equal(t.rows().length,1);
+  assert.equal(t.rows()[0].children[0].children[0].textContent,'استلام');
+  assert.match(t.feedback(),/الدفتر والرصيد زي ما هما/);
+});
+
+test('busy and failed exclusion do not remove or retry any row',()=>{
+  const t=setup(page([p()],{busy:true}),'started',true);
+  t.open();
+  assert.equal(t.rows()[0].children[2].disabled,true);
+  t.rows()[0].children[2].onclick();
+  assert.deepEqual(t.exclusions,[]);
+  t.setData(page([p()]));
+  t.ui.onResult('exclude_failed');
+  assert.equal(t.rows().length,1);
+  assert.match(t.feedback(),/ما قدرناش نستبعد/);
+  assert.deepEqual(t.calls,[]);
+});
+
+test('native confirm is positive-only and exclusion is local and locked to the selected binding',()=>{
+  const java=android+'/java/com/mohafzatypro/app/';
+  const activity=fs.readFileSync(java+'NotificationAccessActivity.java','utf8');
+  const dialog=activity.slice(activity.indexOf('void confirmExcludePending'),activity.indexOf('public void requestNotifications'));
+  assert.match(dialog,/setNegativeButton\("رجوع", null\)/);
+  assert.match(dialog,/setPositiveButton[\s\S]*ConnectClient\.excludePending\(NotificationAccessActivity\.this,binding,id/);
+  const src=fs.readFileSync(java+'ConnectClient.java','utf8');
+  const excluded=src.slice(src.indexOf('static String excludePending'),src.indexOf('static JSONObject syncStatus'));
+  assert.match(excluded,/syncLock\.compareAndSet\(false,true\)/);
+  assert.match(excluded,/confirmedBinding\.equals\(CaptureState\.binding\(app\)\)/);
+  assert.match(excluded,/PendingStore\.exclude\(app,confirmedBinding,id\)/);
+  assert.doesNotMatch(excluded,/\bsubmit\(|\brequest\(|lastSuccessAt|PendingStore\.remove/);
+  const js=fs.readFileSync(android+'/assets/connect/notification-access.js','utf8');
+  assert.match(js,/else if \(s.pending && sy.reason\)/);
+});
+
+
+test('exclusion becomes available when a background send finishes without a screen event',()=>{
+  const t=setup(page([p()],{busy:true}),'started',true);
+  t.open();
+  assert.equal(t.rows()[0].children[2].disabled,true);
+  assert.equal(t.timers.length,1);
+  t.setData(page([p()]));
+  t.timers.shift()();
+  assert.equal(t.rows()[0].children[2].disabled,false);
+  assert.equal(t.timers.length,0);
 });

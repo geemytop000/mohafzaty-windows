@@ -817,6 +817,39 @@ public final class ConnectClient {
         return "started";
     }
 
+    /** Local-only operation, serialized with send and pairing; never calls submit or the server. */
+    static String excludePending(Context c, String confirmedBinding, String id, PendingResult after) {
+        final Context app = c.getApplicationContext();
+        if (!PendingReview.validId(id) || confirmedBinding == null || confirmedBinding.isEmpty()) return "unavailable";
+        if (!syncLock.compareAndSet(false,true)) return "busy";
+        new Thread(() -> {
+            String outcome = "unavailable";
+            try {
+                synchronized (CaptureState.class) {
+                    if (confirmedBinding.equals(CaptureState.binding(app)) && CaptureState.configured(app)
+                            && !"revoked".equals(CaptureState.pairState(app))) {
+                        PendingStore.ExcludeResult result = PendingStore.exclude(app,confirmedBinding,id);
+                        switch (result) {
+                            case EXCLUDED:
+                                PendingReview.record(app,id,"sent",0); // Forget diagnostic only; no sync-success timestamp.
+                                outcome = "excluded";
+                                break;
+                            case NOT_FOUND: outcome = "not_found"; break;
+                            default: outcome = "exclude_failed";
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                outcome = "exclude_failed";
+            } finally {
+                syncLock.set(false);
+                final String result = outcome;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> after.onResult(result));
+            }
+        },"connect-exclude-one").start();
+        return "started";
+    }
+
     /** The outcome of the last sync pass for the screen: when, how many went up, how many are left, and why not. */
     public static JSONObject syncStatus(Context c) {
         android.content.SharedPreferences sp = c.getSharedPreferences("connect-sync", Context.MODE_PRIVATE);

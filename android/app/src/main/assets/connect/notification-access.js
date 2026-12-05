@@ -90,7 +90,7 @@
       hint = 'راجع إذن قراءة الإشعارات على الموبايل.';
       action = 'grant';
       caption = 'إعدادات القراءة';
-    } else if (sy.reason) {
+    } else if (s.pending && sy.reason) {
       heading = 'راجع المزامنة';
       hint = 'آخر محاولة مزامنة ما اكتملتش. شوف التفاصيل تحت «حالة الموبايل».';
       action = 'sync';
@@ -248,8 +248,8 @@
       return;
     }
     var t = new Date(sy.at);
-    var txt = 'آخر محاولة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + (sy.sent || 0) + ' · فاضل ' + (sy.left || 0);
-    if (sy.reason) txt += '. ' + (REASONS[sy.reason] || 'المزامنة ما اكتملتش. جرّب تاني.');
+    var txt = 'آخر محاولة ' + z(t.getHours()) + ':' + z(t.getMinutes()) + ' · اتبعت ' + (sy.sent || 0) + ' · فاضل ' + (s.pending || 0);
+    if (s.pending && sy.reason) txt += '. ' + (REASONS[sy.reason] || 'المزامنة ما اكتملتش. جرّب تاني.');
     if (sy.contactReason) {
       var contactHint = {
         signin: 'تعذّر التحقق من ربط الموبايل لتسجيل الاتصال.',

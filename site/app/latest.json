@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 52,
-  "versionName": "1.5.12",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.12.apk",
-  "sha256": "24dd47d59a1a242abfd0b6f54ae9344518ff401cf6ad45beefd1cee190f5eed1",
-  "sizeBytes": 2542386,
-  "publishedAt": "2026-12-05T14:20:03Z",
+  "versionCode": 53,
+  "versionName": "1.5.13",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.13.apk",
+  "sha256": "c486a9acd3ab649186a84ae2edff4937fbd21b8abb85d8d8a0d809b929ad3302",
+  "sizeBytes": 2544353,
+  "publishedAt": "2026-12-05T17:31:52Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -75,6 +75,10 @@
     "52": {
       "ar": "عرض المعاملات المعلّقة في إعداد الاستقبال، مع إعادة إرسال معاملة واحدة للوارد للمراجعة.\nيدعم إظهار تنبيه التحديث داخل الدفتر لما ينزل إصدار أحدث.",
       "en": "Review pending receipts in reception settings and retry one to the inbox. Supports in-app notices for future updates."
+    },
+    "53": {
+      "ar": "تقدر تستبعد معاملة محددة من «المعاملات المعلّقة» بعد التأكيد. ده بيوقف إرسالها من الموبايل، من غير تغيير الرصيد أو المعاملات المسجّلة.",
+      "en": "Exclude a selected pending receipt on the phone without changing balances or ledger records."
     }
   }
 }

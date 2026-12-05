@@ -16,6 +16,8 @@
   const OUTCOMES = {
     sent:'المعاملة وصلت أو كانت موجودة بالفعل. راجع صندوق الوارد.',
     failed:'المعاملة ما اتبعتتش ولسه محفوظة على الموبايل. شوف آخر نتيجة تحتها.',
+    excluded:'تم استبعاد المعاملة من المعلّقات على الموبايل. الدفتر والرصيد زي ما هما.',
+    exclude_failed:'ما قدرناش نستبعد المعاملة. افتح القائمة تاني وراجع حالتها.',
     not_found:'المعاملة مش في القائمة دلوقتي. راجع صندوق الوارد.',
     unavailable:'المعاملة غير متاحة للربط الحالي.',
     busy:'في مزامنة شغّالة دلوقتي. جرّب بعد ما تخلص.'
@@ -71,7 +73,19 @@
           } catch (_) { say(OUTCOMES.unavailable); }
           render();
         };
-        line.append(info,retry); rows.append(line);
+        line.append(info,retry);
+        if (typeof bridge.confirmExcludePending==='function') {
+          const exclude=make('button','استبعاد من المعلّقات');
+          exclude.type='button'; exclude.className='btn ghost compact pending-exclude'; exclude.disabled=Boolean(busy);
+          exclude.setAttribute('aria-label','استبعاد '+title+' المضافة '+labelTime(row.queuedAt)+' من المعلّقات');
+          exclude.onclick=()=>{
+            if (active || exclude.disabled) return;
+            try { bridge.confirmExcludePending(row.id); }
+            catch (_) { say(OUTCOMES.exclude_failed); }
+          };
+          line.append(exclude);
+        }
+        rows.append(line);
       });
       prev.onclick=()=>{offset=Math.max(0,offset-step); render();};
       next.onclick=()=>{offset+=step; render();};
@@ -96,5 +110,9 @@
   else {
     root.PendingReceiptReview=mount(root,root.AndroidBridge);
     root.pendingRetryResult=status=>{if (root.PendingReceiptReview) root.PendingReceiptReview.onResult(status);};
+    root.pendingExcludeResult=status=>{
+      if (root.PendingReceiptReview) root.PendingReceiptReview.onResult(status);
+      root.document.dispatchEvent(new Event('capture-state-changed'));
+    };
   }
 })(typeof window!=='undefined' ? window : null);

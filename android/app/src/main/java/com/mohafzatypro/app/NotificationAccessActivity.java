@@ -22,6 +22,7 @@ import org.json.JSONObject;
  */
 public class NotificationAccessActivity extends Activity {
     private WebView web;
+    private android.app.AlertDialog excludeDialog;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -151,6 +152,27 @@ public class NotificationAccessActivity extends Activity {
             });
         }
 
+
+        @JavascriptInterface public void confirmExcludePending(String id) {
+            if (!PendingReview.validId(id)) return;
+            final String binding = CaptureState.binding(NotificationAccessActivity.this);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || (excludeDialog != null && excludeDialog.isShowing())) return;
+                if (binding.isEmpty() || !binding.equals(CaptureState.binding(NotificationAccessActivity.this))) {
+                    showExcludeResult("unavailable");
+                    return;
+                }
+                excludeDialog = new android.app.AlertDialog.Builder(NotificationAccessActivity.this)
+                        .setTitle("استبعاد المعاملة المعلّقة؟")
+                        .setMessage("الموبايل هيوقّف إرسال المعاملة دي للدفتر. الاستبعاد مش بيلغي التحويل نفسه، ومش بيغيّر الرصيد أو أي عملية سجّلتها قبل كده.")
+                        .setNegativeButton("رجوع", null)
+                        .setPositiveButton("استبعاد", (dialog, which) -> {
+                            String status = ConnectClient.excludePending(NotificationAccessActivity.this,binding,id,
+                                    NotificationAccessActivity.this::showExcludeResult);
+                            if (!"started".equals(status)) showExcludeResult(status);
+                        }).show();
+            });
+        }
 
         /** Ask for the Android grant once, then show its own notification settings. */
         @JavascriptInterface public void requestNotifications() {
@@ -330,7 +352,13 @@ public class NotificationAccessActivity extends Activity {
 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
 
+    private void showExcludeResult(String status) {
+        if (web != null && !isDestroyed()) web.evaluateJavascript(
+                "window.pendingExcludeResult && window.pendingExcludeResult(" + JSONObject.quote(status) + ")", null);
+    }
+
     @Override protected void onDestroy() {
+        if (excludeDialog != null) { excludeDialog.dismiss(); excludeDialog = null; }
         if (web != null) {
             web.loadUrl("about:blank");
             web.removeJavascriptInterface("AndroidBridge");

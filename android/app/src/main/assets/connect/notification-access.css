@@ -62,4 +62,5 @@ button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid
 .pending-rows strong,.pending-rows time{display:block}
 .pending-rows time,.pending-rows p{font-size:.88rem;margin:3px 0 0;overflow-wrap:anywhere}
 .pending-rows .btn{min-height:44px}
+.pending-rows .pending-exclude{color:var(--muted,#465851)}
 #pending-pages{align-items:center}

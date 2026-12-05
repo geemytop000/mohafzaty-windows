@@ -1,0 +1,48 @@
+# محفظتي برو — Mohafzaty Pro
+
+> دفتر حسابات لمحلات المحافظ الإلكترونية في مصر: تسجيل عمليات السحب والإيداع، أرصدة الخطوط، حسابات العملاء، وإقفال اليوم.
+
+محفظتي برو تطبيق ويب وتطبيق أندرويد لمحلات المحافظ الإلكترونية (فودافون كاش، اتصالات كاش، أورنج كاش، وي باي، إنستاباي). بيسجّل العمليات ويحسب الأرصدة، ومش بيحوّل فلوس بنفسه. الموقع بالعربي المصري، والتجربة متاحة في المتصفح من غير تسجيل، والبرنامج مجاني من غير اشتراك.
+
+## الصفحات الأساسية
+- [الرئيسية](https://mohafzatypro.com/): نظرة عامة على البرنامج وطريقة الاستخدام والأسئلة الشائعة.
+- [المميزات](https://mohafzatypro.com/features): وظائف الدفتر بالتفصيل.
+- [جرّب الدفتر بدون تسجيل](https://mohafzatypro.com/trial/): نسخة تجريبية في المتصفح من غير إيميل.
+- [تحميل تطبيق أندرويد](https://mohafzatypro.com/download): ملف التثبيت وإصدارات التطبيق.
+- [دليل التثبيت](https://mohafzatypro.com/install-guide): خطوات تثبيت التطبيق على أندرويد.
+
+## أدلة أكواد المحافظ والرسوم
+- [مقالات الحسابات](https://mohafzatypro.com/articles/): فهرس كل الأدلة والمقالات.
+- [كود فودافون كاش: التحويل والرسوم والحدود](https://mohafzatypro.com/articles/vodafone-cash-codes-fees-limits)
+- [كود أورنج كاش: التحويل والرسوم والحدود](https://mohafzatypro.com/articles/orange-cash-codes-fees-limits)
+- [كود اتصالات كاش: التحويل والسحب والرسوم](https://mohafzatypro.com/articles/etisalat-cash-codes-fees-limits)
+- [وي باي: الأكواد والرسوم والحدود](https://mohafzatypro.com/articles/we-pay-codes-fees-limits)
+- [إنستاباي: الرسوم والحدود والتحويل](https://mohafzatypro.com/articles/instapay-fees-limits-transfer-guide)
+- [مقارنة رسوم المحافظ الإلكترونية في مصر](https://mohafzatypro.com/articles/mobile-wallets-fees-limits-egypt)
+
+## مقالات تشغيل المحل
+- [محاسبة محل المحافظ يوم بيوم](https://mohafzatypro.com/articles/daily-wallet-shop-accounting)
+- [السحب والإيداع والعمولة](https://mohafzatypro.com/articles/withdrawal-deposit-commission)
+- [حسابات العملاء: ليك وعليك](https://mohafzatypro.com/articles/customer-credit-debit)
+- [إقفال اليوم ومطابقة الدرج](https://mohafzatypro.com/articles/daily-closing-drawer-reconciliation)
+- [تسليم الوردية](https://mohafzatypro.com/articles/wallet-shop-shift-handover)
+- [من الورق للدفتر الرقمي](https://mohafzatypro.com/articles/paper-to-digital-wallet-ledger)
+- [برنامج حسابات مجاني لمحلات المحافظ](https://mohafzatypro.com/articles/free-wallet-shop-accounting-software)
+
+## صفحات أخرى
+- [ربط الموبايل بالدفتر](https://mohafzatypro.com/connect)
+- [سياسة الخصوصية](https://mohafzatypro.com/privacy)
+- [الشروط](https://mohafzatypro.com/terms)
+
+## English
+Mohafzaty Pro is a ledger web and Android app for e-wallet shops in Egypt. It records withdrawals and deposits, tracks line balances and customer accounts, and reconciles the daily close. It records transactions only; it never moves money. The site and app are in Egyptian Arabic, and the trial runs in the browser with no signup.
+
+- [Home](https://mohafzatypro.com/)
+- [Features](https://mohafzatypro.com/features)
+- [Try without signup](https://mohafzatypro.com/trial/)
+- [Download for Android](https://mohafzatypro.com/download)
+- [Articles and wallet code guides](https://mohafzatypro.com/articles/)
+
+## ملاحظات
+- أكواد ورسوم المحافظ في الأدلة بتتحدث من المصادر الرسمية لكل محفظة. أي رقم مش مؤكد من المصدر الرسمي مش بننشره.
+- الموقع مش بيعرض بيانات عملاء ولا أرقام موبايل حقيقية.

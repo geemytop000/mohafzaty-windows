@@ -41,13 +41,23 @@ public class NotificationAccessActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.setWebViewClient(new WebViewClient());
         setContentView(web);
-        web.loadUrl("file:///android_asset/connect/notification-access.html");
+        web.loadUrl("file:///android_asset/connect/notification-access.html"
+                + (wantsUpdate(getIntent()) ? "#updcard" : ""));
         finishWalletDirect(getIntent());
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (web != null && wantsUpdate(intent)) {
+            web.evaluateJavascript("window.focusWalletUpdates && window.focusWalletUpdates()", null);
+        }
         finishWalletDirect(intent);
+    }
+
+    private static boolean wantsUpdate(Intent intent) {
+        android.net.Uri uri = intent == null ? null : intent.getData();
+        return uri != null && "mohafzatypro-capture".equals(uri.getScheme())
+                && "setup".equals(uri.getHost()) && ("update".equals(uri.getPath()) || "/update".equals(uri.getPath()));
     }
 
     @Override protected void onResume() {
@@ -60,7 +70,8 @@ public class NotificationAccessActivity extends Activity {
     /** Open the existing official wallet task at the inbox. No extra account or pairing service. */
     static Intent inboxIntent(android.content.Context context) {
         Intent intent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
-                BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=official#inbox"));
+                BuildConfig.WEB_BASE_URL + "/app/?walletAndroid=" + (BuildConfig.DEBUG ? "preview" : "official")
+                        + "&walletCode=" + BuildConfig.VERSION_CODE + "#inbox"));
         intent.addCategory(Intent.CATEGORY_BROWSABLE);
         intent.setClassName(context, "com.google.androidbrowserhelper.trusted.LauncherActivity");
         return intent;

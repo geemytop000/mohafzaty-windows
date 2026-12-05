@@ -2,6 +2,9 @@ plugins {
     id "com.android.application"
 }
 
+// Same integer in the Android package and the official wallet launch URL.
+def walletVersionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInteger()
+
 android {
     namespace "com.mohafzatypro.app"
     compileSdk 36
@@ -14,7 +17,7 @@ android {
     productFlavors {
         manual {
             dimension "notificationCapture"
-            manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/?notificationCapture=manual&walletAndroid=official"]
+            manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/?notificationCapture=manual&walletAndroid=official&walletCode=${walletVersionCode}".toString()]
             resValue "string", "app_name", "محفظتي برو"
         }
     }
@@ -25,7 +28,7 @@ android {
         minSdk 23
         targetSdk 36
         manifestPlaceholders = [webLaunchUrl: "https://mohafzatypro.com/app/"]
-        versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInteger()
+        versionCode = walletVersionCode
         versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0")
     }
 
@@ -44,7 +47,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".preview"
-            manifestPlaceholders = [webLaunchUrl: "https://codex-transfer-notification.mohafzaty-pro.pages.dev/app/?notificationCapture=manual"]
+            manifestPlaceholders = [webLaunchUrl: "https://codex-transfer-notification.mohafzaty-pro.pages.dev/app/?notificationCapture=manual&walletAndroid=preview&walletCode=${walletVersionCode}".toString()]
             buildConfigField "String", "WEB_BASE_URL", "\"https://codex-transfer-notification.mohafzaty-pro.pages.dev\""
         }
         release {

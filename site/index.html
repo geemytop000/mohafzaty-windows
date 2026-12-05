@@ -248,12 +248,15 @@ nav.l a,.btn{white-space:nowrap}
 <link rel="stylesheet" href="/attached-home.css?v=official1">
 <link rel="stylesheet" href="/home-parity.css?v=official2">
 <script src="/home-parity.js" defer></script>
+<link rel="stylesheet" href="/home-reception.css?v=1">
+<script src="/home-reception.js?v=1" defer></script>
 </head>
 <body class="reference-home">
 <a class="reference-skip" href="#main">انتقل للمحتوى</a>
 <header><div class="wrap">
   <a class="brand" href="/"><i></i>محفظتي <b>برو</b></a>
   <nav class="l" aria-label="روابط الموقع">
+    <a class="rx-nav" href="#automatic-reception">الاستقبال التلقائي</a>
     <a href="/features">المميزات</a>
     <a href="#how">طريقة الاستخدام</a>
     <a href="/articles/">مقالات الحسابات</a>
@@ -262,6 +265,7 @@ nav.l a,.btn{white-space:nowrap}
     <a href="/install-guide">دليل التثبيت</a>
     <a class="keep" href="/sign-in/">تسجيل دخول</a>
   </nav><details class="reference-mobile"><summary><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>القائمة</summary><nav aria-label="روابط الموقع على الموبايل">
+    <a class="rx-nav" href="#automatic-reception">الاستقبال التلقائي</a>
     <a href="/features">المميزات</a>
     <a href="#how">طريقة الاستخدام</a>
     <a href="/articles/">مقالات الحسابات</a>
@@ -295,7 +299,61 @@ nav.l a,.btn{white-space:nowrap}
     </div>
   </div>
 
+  <section class="rx-hero" id="automatic-reception" aria-labelledby="rx-title">
+    <div class="rx-copy">
+      <span class="rx-kicker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-7z"/></svg> الاستقبال التلقائي</span>
+      <h2 id="rx-title">التحويل يوصل على موبايلك.<br><em>وتلاقيه في الدفتر.</em></h2>
+      <p>إشعار الاستلام أو التحويل المدعوم على أندرويد يظهر تلقائيًا في وارد محفظتي برو. راجع البيانات وأكّد التسجيل من الموبايل أو الكمبيوتر، من غير ما تكتب العملية من الأول.</p>
+      <div class="rx-ctas">
+        <a href="#receive-demo" class="rx-btn rx-primary" id="rx-jump">جرّب استقبال تحويل</a>
+        <a href="#receive" class="rx-btn rx-secondary">شوف طريقة الربط</a>
+      </div>
+      <p class="rx-note">الموبايل مربوط بنفس الدفتر · التسجيل بعد مراجعتك افتراضيًا</p>
+    </div>
+    <div id="receive-demo" class="rx-stage" aria-labelledby="rx-demo-title" data-state="idle">
+      <div class="rx-stage-head">
+        <div><span class="rx-demo-tag">تجربة تفاعلية</span><h2 id="rx-demo-title">من الإشعار للدفتر</h2></div>
+        <span class="rx-sample">بيانات تجريبية</span>
+      </div>
+      <ol class="rx-path" aria-label="مسار العملية">
+        <li data-step="1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M11 17h2"/></svg> إشعار الموبايل</li>
+        <li data-step="2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 14h5l1 2h4l1-2h5"/></svg> وارد الدفتر</li>
+        <li data-step="3"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg> تأكيد التسجيل</li>
+      </ol>
+      <div class="rx-receipt">
+        <div class="rx-receipt-head">
+          <span class="rx-provider-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 8h14a3 3 0 0 1 3 3v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 1V7a2 2 0 0 1 2-2h11m4 7h-5a2 2 0 0 0 0 4h5"/></svg></span>
+          <div><strong>استلام على محفظة</strong><span>عينة · خط المتجر</span></div>
+          <b class="rx-amount">٨٥٠ <small>ج.م</small></b>
+        </div>
+        <div class="rx-receipt-foot"><span>رقم مرجعي <bdi>DEMO-0248</bdi></span><span id="rx-state" class="rx-state">جاهز للتجربة</span></div>
+      </div>
+      <p class="rx-feedback" id="rx-feedback" role="status" aria-atomic="true">ابدأ وشوف العملية وهي بتنتقل للدفتر.</p>
+      <button class="rx-btn rx-demo-action" type="button" id="rx-action" hidden>حاكِ وصول إشعار</button>
+      <noscript><p class="rx-feedback">فعّل JavaScript لتجربة المثال. <a href="#receive">شوف طريقة الربط</a>.</p></noscript>
+    </div>
+  </section>
+
   <div class="trust"><span>مجاني</span><span>تبدأ من غير إيميل</span><span>على الموبايل والكمبيوتر</span><span>بيسجّل العمليات، مش بيحوّل فلوس</span></div>
+
+  <section id="receive"><span class="parity-anchor" id="receive-title" aria-hidden="true"></span>
+    <div class="auto">
+      <span class="kick">الاستقبال التلقائي · ميزة للحسابات المسجّلة</span>
+      <h2>العملية بتوصل للدفتر من غير ما تكتبها</h2>
+      <p class="sub">لما إشعار مدعوم بعملية استلام أو تحويل يوصلك على موبايل أندرويد اللي عليه التطبيق، محفظتي برو يقرأ بيانات العملية ويبعتها تلقائيًا لصندوق الوارد. هتلاقيها على الموبايل أو الكمبيوتر لما تفتح نفس الحساب ونفس الدفتر.</p>
+      <div class="flow">
+        <div><b>الخطوة 1</b>اربط موبايل العمليات من إعداد الاستقبال على أندرويد، بحساب الدفتر أو رمز QR</div>
+        <div><b>الخطوة 2</b>فعّل إذن قراءة الإشعارات على الموبايل اللي بتوصله إشعارات التحويلات</div>
+        <div><b>الخطوة 3</b>افتح صندوق الوارد على الموبايل أو الكمبيوتر بنفس الحساب والدفتر</div>
+      </div>
+      <div class="modes">
+        <div><span class="tagm">الطريقة الافتراضية</span><h3>راجع وأكّد</h3><p>العملية بتوصل ببيانات الإشعار من غير إدخال يدوي. راجع المبلغ والخط ورقم العملية، واضغط «تأكيد وتسجيل في الدفتر» أو ارفض لو البيانات مش صحيحة.</p></div>
+        <div><span class="tagm">اختياري · مقفول افتراضيًا</span><h3>سجّل تلقائيًا من غير تأكيد</h3><p>لو فعّلت «التسجيل من غير مراجعة»، بعض عمليات الاستلام المطابقة للشروط بتتسجّل لوحدها. التحويلات الصادرة وأي عملية من غير رقم مرجعي بتفضل في الوارد للمراجعة.</p></div>
+      </div>
+      <div class="warn"><b>مهم:</b> التسجيل في الدفتر مش تأكيد إن الفلوس وصلت. اتأكد من العملية في تطبيق البنك أو المحفظة قبل ما تسلّم كاش أو بضاعة.</div>
+      <p style="margin:20px 0 0"><a class="btn sm" style="background:var(--y);border-color:var(--y);color:var(--y-ink)" href="/create-account/">شوف طريقة إنشاء الحساب</a></p>
+    </div>
+  </section>
 
   <section id="demo" style="padding-top:56px"><span class="parity-anchor" id="demo-ledger" aria-hidden="true"></span><span class="parity-anchor" id="live-demo-title" aria-hidden="true"></span>
     <span class="kick">شوف الدفتر من جوّه</span>
@@ -330,8 +388,17 @@ nav.l a,.btn{white-space:nowrap}
           <div class="fld">
             <label>الخط<select id="fLine"><option value="v">فودافون كاش</option><option value="w">WE Pay</option><option value="o">أورنج كاش</option></select></label>
             <label>المبلغ<input id="fAmt" type="number" inputmode="numeric" min="1" value="500" step="1" max="1000000"></label>
-            <label>العمولة<input id="fCom" type="number" inputmode="numeric" min="0" value="5" step="1" max="1000000"></label>
+            <label>العمولة<input id="fCom" type="number" inputmode="decimal" min="0" value="5" step="0.01" max="1000000"></label>
           </div>
+          <fieldset class="demo-commission">
+            <legend>العمولة التلقائية</legend>
+            <label class="demo-commission-toggle"><input id="fAutoCom" type="checkbox"> احسب العمولة تلقائيًا للسحب والإيداع</label>
+            <div class="fld demo-commission-settings" id="fComSettings" hidden>
+              <label>نسبة العمولة (%)<input id="fComRate" type="number" inputmode="decimal" min="0" max="100" value="0" step="0.01"></label>
+              <label>أقل عمولة (ج.م)<input id="fComMin" type="number" inputmode="decimal" min="0" max="1000000" value="0" step="0.01"></label>
+            </div>
+            <p class="hint" id="fComPreview" hidden></p>
+          </fieldset>
           <button class="go" id="fGo">سجّل في الدفتر</button>
           <p class="hint" id="demoStatus" role="status" aria-live="polite"></p><div class="rows" id="rows"></div>
         </div>
@@ -388,25 +455,6 @@ nav.l a,.btn{white-space:nowrap}
     </div>
   </section>
 
-  <section id="receive" style="padding-top:0"><span class="parity-anchor" id="receive-title" aria-hidden="true"></span>
-    <div class="auto">
-      <span class="kick">الاستقبال التلقائي · ميزة للحسابات المسجّلة</span>
-      <h2>العملية بتوصل للدفتر من غير ما تكتبها</h2>
-      <p class="sub">لما إشعار مدعوم بعملية استلام أو تحويل يوصلك على موبايل أندرويد اللي عليه التطبيق، محفظتي برو يقرأ بيانات العملية ويبعتها تلقائيًا لصندوق الوارد. هتلاقيها على الموبايل أو الكمبيوتر لما تفتح نفس الحساب ونفس الدفتر.</p>
-      <div class="flow">
-        <div><b>الخطوة 1</b>اربط موبايل العمليات من إعداد الاستقبال على أندرويد، بحساب الدفتر أو رمز QR</div>
-        <div><b>الخطوة 2</b>فعّل إذن قراءة الإشعارات على الموبايل اللي بتوصله إشعارات التحويلات</div>
-        <div><b>الخطوة 3</b>افتح صندوق الوارد على الموبايل أو الكمبيوتر بنفس الحساب والدفتر</div>
-      </div>
-      <div class="modes">
-        <div><span class="tagm">الطريقة الافتراضية</span><h3>راجع وأكّد</h3><p>العملية بتوصل ببيانات الإشعار من غير إدخال يدوي. راجع المبلغ والخط ورقم العملية، واضغط «تأكيد وتسجيل في الدفتر» أو ارفض لو البيانات مش صحيحة.</p></div>
-        <div><span class="tagm">اختياري · مقفول افتراضيًا</span><h3>سجّل تلقائيًا من غير تأكيد</h3><p>لو فعّلت «التسجيل من غير مراجعة»، بعض عمليات الاستلام المطابقة للشروط بتتسجّل لوحدها. التحويلات الصادرة وأي عملية من غير رقم مرجعي بتفضل في الوارد للمراجعة.</p></div>
-      </div>
-      <div class="warn"><b>مهم:</b> التسجيل في الدفتر مش تأكيد إن الفلوس وصلت. اتأكد من العملية في تطبيق البنك أو المحفظة قبل ما تسلّم كاش أو بضاعة.</div>
-      <p style="margin:20px 0 0"><a class="btn sm" style="background:var(--y);border-color:var(--y);color:var(--y-ink)" href="/create-account/">شوف طريقة إنشاء الحساب</a></p>
-    </div>
-  </section>
-
   <section id="codes"><span class="parity-anchor" id="wallet-guides-title" aria-hidden="true"></span><span class="parity-anchor" id="wallet-guides" aria-hidden="true"></span><span class="parity-anchor" id="guides" aria-hidden="true"></span>
     <span class="kick">أكواد المحافظ</span>
     <h2>أكواد ورسوم المحافظ اللي بتتعامل بيها</h2>
@@ -447,6 +495,6 @@ nav.l a,.btn{white-space:nowrap}
   <div><a class="brand" href="/" style="font-size:17px;margin:0"><i style="width:28px;height:28px"></i>محفظتي <b>برو</b></a><div style="margin-top:4px">دفتر حسابات لمحلات المحافظ الإلكترونية</div></div>
   <div><a href="/features">المميزات</a><a href="/articles/">مقالات الحسابات</a><a href="#faq">أسئلة شائعة</a><a href="/download">التحميل</a><a href="/install-guide">التثبيت</a><a href="https://mohafzatypro.com/privacy">الخصوصية</a><a href="https://mohafzatypro.com/terms">الشروط</a></div>
 </div></footer>
-<script src="/attached-demo.js" defer></script>
+<script src="/attached-demo.js?v=commission1" defer></script>
 </body>
 </html>

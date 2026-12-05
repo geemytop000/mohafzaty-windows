@@ -55,3 +55,11 @@ button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid
   .setting-row{grid-template-columns:1fr}
   .setting-row button{justify-self:start}
 }
+
+.pending-rows{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}
+.pending-rows li{border:1px solid var(--line,#d9e1dc);border-radius:12px;padding:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.pending-rows li>div{flex:1 1 12rem;min-width:0}
+.pending-rows strong,.pending-rows time{display:block}
+.pending-rows time,.pending-rows p{font-size:.88rem;margin:3px 0 0;overflow-wrap:anywhere}
+.pending-rows .btn{min-height:44px}
+#pending-pages{align-items:center}

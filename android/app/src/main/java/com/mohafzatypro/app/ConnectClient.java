@@ -414,7 +414,7 @@ public final class ConnectClient {
     // ---------- Submit ----------
 
     /** Returns 200 when the record is stored (or was already), or the failing status, or -1 when not paired or offline. */
-    public static synchronized int submit(Context c, JSONObject entry) {
+    private static synchronized int submit(Context c, JSONObject entry, boolean allowAuto) {
         try {
             if (!CaptureState.configured(c) || FirebaseConfig.projectId(c) == null) { lastReason = "not_paired"; return -1; }
             if ("revoked".equals(CaptureState.pairState(c))) { lastReason = "revoked"; return -1; }   // the shop removed this phone: keep the queue, send nothing
@@ -431,7 +431,7 @@ public final class ConnectClient {
             }
             // a stub for an unreadable message can never auto-commit: it always lands as needing review
             boolean stub = entry.optBoolean("stub");
-            JSONObject first = send(c, org, entry, !stub, System.currentTimeMillis());
+            JSONObject first = send(c, org, entry, allowAuto && !stub, System.currentTimeMillis());
             int code = first.optInt("status");
             JSONObject committed = first;
             if ((code == 403 || code == 409) && alreadyStored(c, org, entry.optString("key"))) code = 200;
@@ -728,8 +728,14 @@ public final class ConnectClient {
                 for (String e : PendingStore.list(app)) {
                     try {
                         JSONObject o = new JSONObject(e);
-                        if (submit(app, o) == 200) { sent++; continue; }
+                        String id = o.optString("id");
+                        if (submit(app, o, true) == 200) {
+                            PendingReview.record(app,id,"sent",System.currentTimeMillis());
+                            sent++;
+                            continue;
+                        }
                         String failure = lastReason.isEmpty() ? "network" : lastReason;
+                        PendingReview.record(app,id,failure,System.currentTimeMillis());
                         // A retained malformed or refused item must not indefinitely block the rest of the queue.
                         if ("scope_unverified".equals(failure)) {
                             if (reason.isEmpty()) reason = failure;
@@ -765,6 +771,51 @@ public final class ConnectClient {
     }
 
     private static final java.util.concurrent.atomic.AtomicBoolean syncLock = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    static JSONObject pendingReview(Context c, int offset) {
+        return PendingReview.snapshot(c, offset, syncLock.get());
+    }
+
+    interface PendingResult { void onResult(String result); }
+
+    /**
+     * Retries exactly the selected entry as review-only, with the original idempotency key.
+     * No bulk sync, contact write, housekeeping or destructive action is triggered here.
+     */
+    static String retryPending(Context c, String id, PendingResult after) {
+        final Context app = c.getApplicationContext();
+        final String binding = CaptureState.binding(app);
+        if (!PendingReview.validId(id) || binding.isEmpty() || !CaptureState.configured(app)
+                || "revoked".equals(CaptureState.pairState(app))) return "unavailable";
+        if (!syncLock.compareAndSet(false,true)) return "busy";
+        new Thread(() -> {
+            String outcome = "unavailable";
+            try {
+                JSONObject item = PendingReview.find(PendingStore.list(app),binding,id);
+                if (item == null) {
+                    outcome = "not_found";
+                } else if (binding.equals(CaptureState.binding(app)) && !"revoked".equals(CaptureState.pairState(app))) {
+                    lastReason = "";
+                    int status = submit(app,item,false);
+                    outcome = status == 200 ? "sent" : "failed";
+                    long now = System.currentTimeMillis();
+                    PendingReview.record(app,id,status == 200 ? "sent" :
+                            (lastReason.isEmpty() ? reasonFor(status) : lastReason),now);
+                    if (status == 200 && binding.equals(CaptureState.binding(app))) {
+                        app.getSharedPreferences("connect-sync", Context.MODE_PRIVATE).edit()
+                                .putLong("lastSuccessAt",now).apply();
+                    }
+                }
+            } catch (Exception ignored) {
+                outcome = "failed";
+            } finally {
+                syncLock.set(false);
+                final String result = outcome;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> after.onResult(result));
+            }
+        },"connect-retry-one").start();
+        return "started";
+    }
 
     /** The outcome of the last sync pass for the screen: when, how many went up, how many are left, and why not. */
     public static JSONObject syncStatus(Context c) {

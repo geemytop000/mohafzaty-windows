@@ -278,6 +278,7 @@
   window.focusWalletUpdates = function () {
     var card = el('updcard');
     if (!card) return;
+    load();
     card.scrollIntoView({ block: 'start' });
     card.setAttribute('tabindex', '-1');
     card.focus({ preventScroll: true });

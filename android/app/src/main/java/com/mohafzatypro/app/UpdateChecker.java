@@ -74,17 +74,22 @@ final class UpdateChecker {
         } catch (Exception e) { return null; }
     }
 
-    /** Blocks on the network: call off the UI thread. Skips when checked in the last few hours unless forced. */
-    static void check(Context c, boolean force) {
+    /** Blocks on the network: call off the UI thread. */
+    static void check(Context c, boolean force) { lookup(c, force); }
+
+    /** True only after a usable reply to this request, not after fallback to a stale cached check. */
+    static synchronized boolean lookup(Context c, boolean force) {
         SharedPreferences sp = p(c);
         long now = System.currentTimeMillis();
-        if (!force && now - sp.getLong("checkedAt", 0) < MIN_GAP_MS) return;
+        if (!force && now - sp.getLong("checkedAt", 0) < MIN_GAP_MS) return false;
         HttpURLConnection h = null;
         try {
             h = (HttpURLConnection) new URL(MANIFEST_URL).openConnection();
             h.setConnectTimeout(8000); h.setReadTimeout(10000);
+            h.setInstanceFollowRedirects(false);
+            h.setUseCaches(false);
             h.setRequestProperty("accept", "application/json");
-            if (h.getResponseCode() != 200) { sp.edit().putLong("checkedAt", now).putString("error", "http").apply(); return; }
+            if (h.getResponseCode() != 200) { sp.edit().putLong("checkedAt", now).putString("error", "http").apply(); return false; }
             InputStream in = h.getInputStream();
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             byte[] b = new byte[4096]; int n, total = 0;
@@ -96,16 +101,18 @@ final class UpdateChecker {
             } catch (Exception parse) {
                 // the site answered but not with a manifest (e.g. an HTML fallback page): a real error, not "no connection"
                 sp.edit().putLong("checkedAt", now).putString("error", "badreply").apply();
-                return;
+                return false;
             }
             JSONObject found = evaluate(manifest, installedCode(c));
             sp.edit().putLong("checkedAt", now).remove("error").putString("found", found == null ? "" : found.toString()).apply();
             if (found != null) notifyIfNew(c);
+            return true;
         } catch (java.io.IOException e) {
             sp.edit().putLong("checkedAt", now).putString("error", "network").apply();
         } catch (Exception e) {
             sp.edit().putLong("checkedAt", now).putString("error", "network").apply();
         } finally { if (h != null) h.disconnect(); }
+        return false;
     }
 
     static JSONObject statusJson(Context c) {

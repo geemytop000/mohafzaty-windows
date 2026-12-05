@@ -44,11 +44,13 @@ public class NotificationAccessActivity extends Activity {
         setContentView(web);
         web.loadUrl("file:///android_asset/connect/notification-access.html"
                 + (wantsUpdate(getIntent()) ? "#updcard" : ""));
+        if (state == null) handleUpdateDownload(getIntent());
         finishWalletDirect(getIntent());
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        handleUpdateDownload(intent);
         if (web != null && wantsUpdate(intent)) {
             web.evaluateJavascript("window.focusWalletUpdates && window.focusWalletUpdates()", null);
         }
@@ -57,8 +59,25 @@ public class NotificationAccessActivity extends Activity {
 
     private static boolean wantsUpdate(Intent intent) {
         android.net.Uri uri = intent == null ? null : intent.getData();
+        return updateHost(uri) && ("/update".equals(uri.getPath()) || "/update-download".equals(uri.getPath()));
+    }
+
+    private static boolean updateHost(android.net.Uri uri) {
         return uri != null && "mohafzatypro-capture".equals(uri.getScheme())
-                && "setup".equals(uri.getHost()) && ("update".equals(uri.getPath()) || "/update".equals(uri.getPath()));
+                && "setup".equals(uri.getEncodedAuthority());
+    }
+
+    private void handleUpdateDownload(Intent intent) {
+        android.net.Uri uri = intent == null ? null : intent.getData();
+        if (BuildConfig.DEBUG || intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())
+                || !updateHost(uri) || !"/update-download".equals(uri.getPath()) || uri.getFragment() != null) return;
+        // Only an integer version hint is accepted. Never read a URL, checksum, or installer command here.
+        String query = uri.getEncodedQuery();
+        if (query == null || !query.matches("version=[1-9][0-9]{0,9}")) return;
+        try {
+            int expected = Integer.parseInt(query.substring("version=".length()));
+            UpdateInstaller.requestFromNotice(this, expected);
+        } catch (NumberFormatException ignored) { }
     }
 
     @Override protected void onResume() {

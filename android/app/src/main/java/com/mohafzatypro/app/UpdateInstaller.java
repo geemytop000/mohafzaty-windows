@@ -34,6 +34,9 @@ final class UpdateInstaller {
     private static final String DIR = "update";
     private static final String NAME = "app.apk";
     private static volatile boolean running;
+    private static volatile String noticeState = "";
+    private static long lastNoticeCheck;
+    private static final String NOTICE_ATTEMPT = "noticeAttemptVersion";
 
     private UpdateInstaller() {}
 
@@ -62,16 +65,59 @@ final class UpdateInstaller {
             o.put("versionCode", showDownload ? sp.getInt(CODE, 0) : 0);
             o.put("message", showDownload ? sp.getString(MESSAGE, "") : "");
             o.put("busy", running);
+            o.put("noticeState", noticeState);
         } catch (Exception ignored) { }
         return o;
     }
 
     /** Starts the download of the published build. Safe to call twice: the second call does nothing. */
     static synchronized void start(final Context context) {
-        if (running) return;
+        if (running || "checking".equals(noticeState)) return;
+        noticeState = "";
         final Context app = context.getApplicationContext();
-        final JSONObject f = UpdateChecker.found(app);
-        if (f == null) return;
+        startVerified(app, UpdateChecker.found(app));
+    }
+
+    /** The notice link opens the foreground card, but can never launch the installer. */
+    static synchronized void requestFromNotice(Context context, int expected) {
+        final Context app = context.getApplicationContext();
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (expected <= UpdateChecker.installedCode(app) || running || "checking".equals(noticeState)
+                || expected <= p(app).getInt(NOTICE_ATTEMPT,0)
+                || (lastNoticeCheck != 0 && now - lastNoticeCheck < 15000)) return;
+        lastNoticeCheck = now;
+        noticeState = "checking";
+        new Thread(() -> {
+            boolean fetched = UpdateChecker.lookup(app, true);
+            synchronized (UpdateInstaller.class) {
+                JSONObject f = fetched ? UpdateChecker.found(app) : null;
+                if (!fetched) { noticeState = "check_failed"; return; }
+                if (!validNoticeRelease(f, expected)) { noticeState = "refresh"; return; }
+                SharedPreferences sp = p(app);
+                if ("ready".equals(sp.getString(STATE,"")) && sameRelease(sp,f) && target(app).isFile()) {
+                    noticeState = "";
+                    return; // Reuse the existing verified download; leave install to the person.
+                }
+                if (!sp.edit().putInt(NOTICE_ATTEMPT, expected).commit()) {
+                    noticeState = "check_failed";
+                    return;
+                }
+                startVerified(app, f);
+                noticeState = "";
+            }
+        }, "connect-update-notice").start();
+    }
+
+    private static boolean validNoticeRelease(JSONObject f, int expected) {
+        if (f == null || f.optInt("versionCode") != expected) return false;
+        String name = f.optString("versionName");
+        long size = f.optLong("sizeBytes");
+        return name.matches("[0-9][0-9A-Za-z.+-]{0,31}") && size > 0 && size <= MAX_BYTES
+                && ("https://mohafzatypro.com/app/mohafzaty-pro-" + name + ".apk").equals(f.optString("apkUrl"));
+    }
+
+    private static void startVerified(final Context app, final JSONObject f) {
+        if (running || f == null) return;
         final String url = f.optString("apkUrl", "");
         final String sha = f.optString("sha256", "").toLowerCase();
         final int code = f.optInt("versionCode", 0);
@@ -87,6 +133,7 @@ final class UpdateInstaller {
                 if (dir != null && !dir.exists()) dir.mkdirs();
                 if (out.exists()) out.delete();
                 conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(20000);
                 conn.setRequestProperty("accept", "application/vnd.android.package-archive");

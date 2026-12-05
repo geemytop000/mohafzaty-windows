@@ -43,7 +43,7 @@ window.UpdateCard = (function () {
     if (!root) return { render: function () { } };
     var bridge = (typeof AndroidBridge !== 'undefined') ? AndroidBridge : null;
     var DEFAULT_MSG = 'التحديث بيتنزل من موقع محفظتي برو بس. التطبيق بيتأكد من بصمة الملف (sha256) قبل ما يفتح المثبّت، وأندرويد بيرفض أي ملف مش موقّع بنفس مفتاح التطبيق.';
-    var checking = false, before = 0, timer = null, last = {};
+    var checking = false, before = 0, timer = null, last = {}, dismissedNotice = false;
 
     root.appendChild(node('h2', '', 'التحديثات'));
     var kv = node('div', 'kv');
@@ -59,7 +59,7 @@ window.UpdateCard = (function () {
     root.appendChild(notesWrap);
 
     var actions = node('div', 'actions');
-    var install = node('button', 'btn primary', 'نزّل التحديث وثبّته');
+    var install = node('button', 'btn primary', 'نزّل التحديث');
     install.id = rootId + '-install';
     install.hidden = true;
     var check = node('button', 'btn ghost', 'دوّر على تحديث');
@@ -75,12 +75,17 @@ window.UpdateCard = (function () {
     root.appendChild(actions);
     var msg = node('p', 'hint');
     msg.id = rootId + '-msg';
+    msg.setAttribute('role', 'status');
     root.appendChild(msg);
 
     function render(u) {
       u = u || {};
       last = u;
       var f = u.found || null, dl = u.download || {};
+      var notice = dl.noticeState || '';
+      if (notice === 'checking') dismissedNotice = false;
+      else if (dismissedNotice) notice = '';
+      var finding = checking || notice === 'checking';
       if (dl.state !== 'downloading' && (!f || dl.versionCode !== f.versionCode)) dl = {};
       kv.textContent = '';
       kv.appendChild(line('النسخة المثبتة', ltr(u.installedName || '—')));
@@ -88,7 +93,7 @@ window.UpdateCard = (function () {
         kv.appendChild(line(f.required ? 'تحديث مطلوب' : 'تحديث متاح',
           ltr(f.versionName || String(f.versionCode || '')), f.required ? 'bad' : 'warn'));
         if (f.sizeBytes) kv.appendChild(line('الحجم', ltr((f.sizeBytes / 1048576).toFixed(1) + ' MB')));
-      } else if (!dl.state) {
+      } else if (!dl.state && !finding) {
         kv.appendChild(line('آخر فحص', u.checkedAt ? when(u.checkedAt) : 'لسه ما اتفحصش'));
         kv.appendChild(line('الحالة', u.error ? (UERR[u.error] || 'تعذر الفحص')
           : u.checkedAt ? 'مفيش تحديث منشور' : '—', u.error ? 'warn' : (u.checkedAt ? 'ok' : '')));
@@ -108,23 +113,28 @@ window.UpdateCard = (function () {
       }
       notesWrap.hidden = notesList.childNodes.length === 0;
 
-      install.hidden = !f;
-      install.disabled = checking || dl.state === 'downloading';
+      install.hidden = !f && dl.state !== 'downloading';
+      install.disabled = finding || dl.state === 'downloading';
       install.textContent = dl.state === 'ready' ? 'ثبّت النسخة'
-        : dl.state === 'downloading' ? 'بينزّل… ' + (dl.progress || 0) + '%' : 'نزّل التحديث وثبّته';
-      check.disabled = checking || dl.state === 'downloading';
-      // the hint always says where things stand; it is never left on a loading word
-      msg.textContent = checking ? 'بيدوّر…'
+        : dl.state === 'downloading' ? 'بينزّل… ' + (dl.progress || 0) + '%' : 'نزّل التحديث';
+      check.disabled = finding || dl.state === 'downloading';
+      var hint = finding ? 'بنتأكد من الإصدار المتاح…'
         : dl.state === 'downloading' ? 'بيحمّل التحديث…'
+        : dl.state === 'ready' ? 'التحميل خلص. دوس «ثبّت النسخة» عشان تكمّل.'
         : dl.state === 'error' ? (DERR[dl.message] || 'تعذر التحميل')
-        : DEFAULT_MSG;   // the notes live in "ما الجديد"; the hint always returns to the standing explanation
+        : notice === 'check_failed' ? 'ما قدرناش نبدأ التحميل. راجع اتصال الإنترنت واضغط «دوّر على تحديث».'
+        : notice === 'refresh' ? (f ? 'الإصدار المعروض اتغيّر. لو حابب تحمّله دوس «نزّل التحديث».'
+          : 'الإصدار اللي فتحته مش متاح للتنزيل دلوقتي.') : DEFAULT_MSG;
+      if (msg.textContent !== hint) msg.textContent = hint;
+      if (notice === 'checking' || dl.state === 'downloading') poll(0);
     }
 
     function poll(n) {
       if (!bridge || !opts.status) return;
       if (n > 60) { checking = false; render(last); return; }
-      clearTimeout(timer);
+      if (timer !== null) return;
       timer = setTimeout(function () {
+        timer = null;
         var s = null;
         try { s = opts.status(); } catch (e) { s = null; }
         var u = (s && s.update) || {};
@@ -135,13 +145,14 @@ window.UpdateCard = (function () {
           poll(n + 1);
           return;
         }
-        if (dl.state === 'downloading') { poll(n + 1); return; }
+        if (dl.noticeState === 'checking' || dl.state === 'downloading') poll(0);
       }, 500);
     }
 
     check.onclick = function () {
       if (!bridge || checking) return;
       checking = true;
+      dismissedNotice = true;
       try { before = ((opts.status() || {}).update || {}).checkedAt || 0; } catch (e) { before = 0; }
       render(last);
       bridge.checkUpdate(true);
@@ -150,7 +161,7 @@ window.UpdateCard = (function () {
     install.onclick = function () {
       if (!bridge) return;
       var dl = (last.download || {}), found = last.found;
-      if (!found || checking || dl.state === 'downloading') return;
+      if (!found || checking || dl.noticeState === 'checking' || dl.state === 'downloading') return;
       if (dl.state === 'ready' && dl.versionCode === found.versionCode) {
         bridge.installReady();
         try { if (opts.status) render((opts.status() || {}).update); } catch (_) {}

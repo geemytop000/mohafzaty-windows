@@ -15,14 +15,14 @@ class Element {
 function setup(start, startResult='started', withExclude=false){
   const names=['pending-review','pending-feedback','pending-rows','pending-pages','pending-prev','pending-next','pending-position'];
   const map=Object.fromEntries(names.map(id=>[id,new Element()]));
-  const calls=[], offsets=[], exclusions=[];
+  const calls=[], offsets=[], exclusions=[], timers=[];
   let data=start; const bridge={pendingReview(offset){offsets.push(offset);return JSON.stringify(typeof data==='function'?data(offset):data);},
     retryPending(id){calls.push(id);return startResult;}};
   if (withExclude) bridge.confirmExcludePending=id=>exclusions.push(id);
   const doc={getElementById:id=>map[id],createElement:tag=>new Element(tag)};
-  const ui=mount({document:doc},bridge);
+  const ui=mount({document:doc,setTimeout(fn){return timers.push(fn);}},bridge);
   const open=()=>{map['pending-review'].open=true;map['pending-review'].events.toggle();};
-  return {map,calls,offsets,exclusions,ui,open,setData(v){data=v;},rows:()=>map['pending-rows'].children,feedback:()=>map['pending-feedback'].textContent};
+  return {map,calls,offsets,exclusions,timers,ui,open,setData(v){data=v;},rows:()=>map['pending-rows'].children,feedback:()=>map['pending-feedback'].textContent};
 }
 const p=(id=ID,k='receive')=>({id,kind:k,queuedAt:1760000000000,attemptAt:1760000100000,reason:'denied'});
 const page=(rows,opts={})=>({ready:true,rows,busy:false,total:rows.length,offset:0,step:20,...opts});
@@ -134,4 +134,16 @@ test('native confirm is positive-only and exclusion is local and locked to the s
   assert.doesNotMatch(excluded,/\bsubmit\(|\brequest\(|lastSuccessAt|PendingStore\.remove/);
   const js=fs.readFileSync(android+'/assets/connect/notification-access.js','utf8');
   assert.match(js,/else if \(s.pending && sy.reason\)/);
+});
+
+
+test('exclusion becomes available when a background send finishes without a screen event',()=>{
+  const t=setup(page([p()],{busy:true}),'started',true);
+  t.open();
+  assert.equal(t.rows()[0].children[2].disabled,true);
+  assert.equal(t.timers.length,1);
+  t.setData(page([p()]));
+  t.timers.shift()();
+  assert.equal(t.rows()[0].children[2].disabled,false);
+  assert.equal(t.timers.length,0);
 });

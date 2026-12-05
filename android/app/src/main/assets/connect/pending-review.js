@@ -29,7 +29,7 @@
     if (!box) return null;
     const feedback=el('pending-feedback'), rows=el('pending-rows'), pages=el('pending-pages');
     const prev=el('pending-prev'), next=el('pending-next'), pos=el('pending-position');
-    let offset=0, active=false, lastSync='', rendered='';
+    let offset=0, active=false, lastSync='', rendered='', poll=null;
     const make=(tag,text)=>{const n=d.createElement(tag); if (text) n.textContent=text; return n;};
     const labelTime=ms=> ms>0 ? new Date(ms).toLocaleString('ar-EG') : 'الوقت مش متاح';
     const say=message=>{feedback.textContent=message;};
@@ -37,6 +37,10 @@
       if (!box.open) return;
       let data;
       try { data=JSON.parse(bridge.pendingReview(offset)); } catch (_) { data={}; }
+      // Sync can finish in the background without a screen event. Re-enable the row without a tap.
+      if (data.busy && !active && poll===null && typeof w.setTimeout==='function') {
+        poll=w.setTimeout(()=>{poll=null; render();},700);
+      }
       const signature=JSON.stringify([data,active,offset]);
       if (signature===rendered) return;
       rendered=signature;

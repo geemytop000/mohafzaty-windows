@@ -1,4 +1,7 @@
-.reference-home .parity-anchor{display:block;scroll-margin-top:82px}
+/* Legacy anchors must not create grid cells or reserve vertical space.
+   The root stylesheet already accounts for the sticky header when scrolling. */
+.reference-home main,.reference-home main section{position:relative}
+.reference-home .parity-anchor{position:absolute;inset-block-start:0;inset-inline-start:0;inline-size:0;block-size:0}
 .reference-home .reference-mobile{display:none;position:relative;margin:0;flex:none}
 .reference-mobile summary{display:flex;align-items:center;gap:.32rem;min-height:42px;padding:.3rem .5rem;background:var(--card);border:1px solid var(--line);border-radius:11px;cursor:pointer;font-weight:700;list-style:none}
 .reference-mobile summary::-webkit-details-marker{display:none}
@@ -6,5 +9,6 @@
 .reference-mobile nav a{display:block;padding:.4rem .55rem;color:var(--ink);border-radius:7px}
 .reference-mobile nav a:focus-visible,.reference-mobile nav a:hover{background:var(--g-soft)}
 .reference-home button:focus-visible,.reference-home a:focus-visible,.reference-home summary:focus-visible{outline:2px solid var(--g);outline-offset:3px}
-@media(max-width:860px){.reference-home header .wrap>.l{display:none}.reference-home .reference-mobile{display:block;margin-inline-start:auto}.reference-home header .wrap>.btn.sm{display:none}}
+@media(max-width:1080px){.reference-home header .wrap>.l{display:none}.reference-home .reference-mobile{display:block;margin-inline-start:auto}.reference-home header .wrap>.btn.sm{display:none}}
+@media(min-width:1081px){.reference-home header .l a:nth-child(6){display:inline-block}}
 @media(max-width:390px){.reference-home .reference-mobile nav{inset-inline-end:0}}

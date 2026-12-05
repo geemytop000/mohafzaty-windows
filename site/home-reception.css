@@ -54,3 +54,10 @@
 .fld.demo-commission-settings label:first-child{grid-column:auto}
 .demo-commission [hidden]{display:none}
 #fCom[readonly]{background:var(--card)}
+
+/* Keep the navigation inside its own flex item, even when the links need two lines. */
+@media (min-width:1081px){
+  .reference-home header .wrap{column-gap:18px;padding-block:8px}
+  .reference-home header .wrap > nav.l{flex:1 1 0;min-inline-size:0;flex-wrap:wrap;justify-content:flex-end;row-gap:3px;margin-inline-start:0}
+  .reference-home header .wrap > .btn.sm{flex:none;margin-inline-start:0}
+}

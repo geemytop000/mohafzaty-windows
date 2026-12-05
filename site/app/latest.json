@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "versionCode": 53,
-  "versionName": "1.5.13",
-  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.13.apk",
-  "sha256": "c486a9acd3ab649186a84ae2edff4937fbd21b8abb85d8d8a0d809b929ad3302",
-  "sizeBytes": 2544353,
-  "publishedAt": "2026-12-05T17:31:52Z",
+  "versionCode": 54,
+  "versionName": "1.5.14",
+  "apkUrl": "https://mohafzatypro.com/app/mohafzaty-pro-1.5.14.apk",
+  "sha256": "0fa45768754e4e455140bbe6e3cf4ccab052ae8ada942952969a56ff3f7671ae",
+  "sizeBytes": 2545631,
+  "publishedAt": "2026-12-05T17:46:53Z",
   "minSupportedVersionCode": 0,
   "notes": {
     "3": {
@@ -79,6 +79,10 @@
     "53": {
       "ar": "تقدر تستبعد معاملة محددة من «المعاملات المعلّقة» بعد التأكيد. ده بيوقف إرسالها من الموبايل، من غير تغيير الرصيد أو المعاملات المسجّلة.",
       "en": "Exclude a selected pending receipt on the phone without changing balances or ledger records."
+    },
+    "54": {
+      "ar": "من الإصدار ده، الضغط على «نزّل التحديث» في تنبيه الدفتر هيبدأ تحميل أي إصدار أحدث ويعرض نسبة التقدّم. التثبيت لسه بتأكيدك.",
+      "en": "Starting in this version, tap the ledger notice to download a newer release and see progress. Installation still requires your confirmation."
     }
   }
 }

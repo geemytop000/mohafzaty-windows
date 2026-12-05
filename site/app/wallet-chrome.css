@@ -65,3 +65,8 @@ html body #app .wallet-nav .wallet-tab.on .glyph-fill {fill-opacity:.28}
  html body #app .wallet-controls :is(.wallet-shortcut,.trial-register){min-block-size:58px;flex-direction:row;align-items:center;justify-content:flex-start}
 }
 html body #app .wallet-shortcut-icon .wallet-glyph {width:18px;height:18px}
+
+/* More tray: one icon tile per destination, with the same visual family as the main bar. */
+html body #app .wallet-extra .wallet-tab .tab-icon{inline-size:36px;block-size:34px;background:var(--chrome-tint);color:var(--chrome-accent)}
+html body #app .wallet-extra .wallet-tab .wallet-glyph{width:22px;height:22px}
+html body #app .wallet-extra .wallet-tab small{color:var(--wallet-muted)}

@@ -1,0 +1,13 @@
+@import url("/attached-palette.css");
+:root{--ink:var(--ap-ink);--soft:var(--ap-mute);--line:var(--ap-line);--paper:var(--ap-bg);--white:var(--ap-card);--green:var(--ap-accent);--deep:var(--ap-dark)}
+body{background:var(--ap-bg);color:var(--ap-ink);font-family:"IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;font-size:17px;line-height:1.9}
+.top,.footer,.feature-grid article,.device-card,.guide-section,.auth-card,.faqs details,.reading,.how-section li,.reception-options article,.jump-links a,.mobile-site-menu summary,.nav .mobile-site-menu nav{background:var(--ap-card);color:var(--ap-ink);border-color:var(--ap-line)}
+.nav .mobile-site-menu nav a:hover,.nav .mobile-site-menu nav a:focus-visible,.nav .button[aria-current],.secondary:hover{background:var(--ap-tint);color:var(--ap-ink)}
+.button{border-radius:14px;font-weight:700}
+.primary,.nav .mobile-site-menu .mobile-trial-link{background:var(--ap-grad);color:#fff}
+.primary:hover,.nav .mobile-site-menu .mobile-trial-link:hover,.nav .mobile-site-menu .mobile-trial-link:focus-visible{background:var(--ap-grad);color:#fff;filter:brightness(1.08)}
+.secondary{background:var(--ap-card);color:var(--ap-ink);border-color:var(--ap-line)}
+.page-note,.reception-caution,.feature-grid svg,.how-section li::before{background:var(--ap-tint)}
+.auth-aside,.receive{background:linear-gradient(125deg,#0a1f3d,#0b525c);color:#fff}
+.auth-aside .eyebrow,.receive .eyebrow{color:#77e5ed}
+:focus-visible{outline-color:var(--ap-accent)}

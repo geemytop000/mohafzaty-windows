@@ -1,0 +1,126 @@
+/* Only skin: data, storage, JavaScript and authentication are untouched. */
+body.browser-ledger-trial #app {
+ --paper:#f3f8fb;--paper-raised:#fff;--line:#dde8f0;--line-soft:#e8f1f7;--border:#bacfdc;
+ --ink:#0a1f3d;--ink-soft:#53657d;--brass:#087687;--credit:#116747;--credit-bg:#e5f5ef;--debit:#a52c35;--debit-bg:#fdeff0;--warn-bg:#fff2e6;
+ font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;
+}
+body.browser-ledger-trial #app .wallet-shell,body.browser-ledger-trial #app .wallet-shell button {font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif}
+body.browser-ledger-trial {--trial-base:#f3f8fb;--trial-deep:#0a1f3d;--trial-muted:#53657d;--trial-outline:#dde8f0;--trial-paper:#fff}
+body.browser-ledger-trial.dark-mode {
+ --trial-base:#07141f;--trial-deep:#eaf4f8;--trial-muted:#9db4c2;--trial-outline:#1d3547;--trial-paper:#0e2130;
+}
+body.browser-ledger-trial #app .wallet-shell{
+ --wallet-surface:var(--paper-raised);--wallet-muted:var(--ink-soft);--wallet-border:var(--line);
+}
+body.browser-ledger-trial #app .wallet-shell .hero,body.browser-ledger-trial #app .trial-register,body.browser-ledger-trial #app .btn-save{
+ background:linear-gradient(135deg,#087987,#2457d5)!important;color:#fff;
+}
+body.browser-ledger-trial #app .trial-start-actions .btn-save:not(:first-child){background:var(--trial-paper)!important;color:var(--trial-deep)!important}
+body.browser-ledger-trial #app :is(.wallet-card,.wallet-shortcut,.trial-status,.trial-starter){border-color:var(--trial-outline)}
+body.browser-ledger-trial.dark-mode #app{
+ --paper:#07141f;--paper-raised:#0e2130;--line:#1d3547;--line-soft:#102738;--border:#29495b;
+ --ink:#eaf4f8;--ink-soft:#9db4c2;--brass:#3fd0dc;--credit:#3ddba0;--credit-bg:#12372f;--debit:#ff7a7f;--debit-bg:#462733;--warn-bg:#3a2d24;
+ background:#07141f;
+}
+body.browser-ledger-trial.dark-mode #app :is(.box,.card,.stat,.form-panel,.bot-box,.modal-card,.mdl,.tabs){
+ background:#0e2130!important;border-color:#1d3547!important;color:#eaf4f8;
+}
+body.browser-ledger-trial.dark-mode #app :is(input,select,textarea){background:#07141f!important;border-color:#29495b!important;color:#eaf4f8!important}
+body.browser-ledger-trial.dark-mode #app .tab.on{background:#3fd0dc!important;color:#07141f!important}
+body.browser-ledger-trial #app :is(button,a,input,select,textarea):focus-visible{outline:3px solid #17899b;outline-offset:3px}
+
+/* Private prototype polish: clearer hierarchy without changing DOM or ledger behavior. */
+body.browser-ledger-trial {
+ --wallet-bg:#f3f8fc;--wallet-surface:#fff;--wallet-border:#d3e3ef;
+ --wallet-text:#102644;--wallet-muted:#476079;--wallet-accent:#12679c;
+ --wallet-active:#dfedf9;--wallet-shadow:0 3px 14px #183f6710;
+ --trial-callout:#e9f6fb;--wallet-action:linear-gradient(120deg,#087787,#2357c9);
+}
+body.browser-ledger-trial.dark-mode {
+ --wallet-bg:#091722;--wallet-surface:#102331;--wallet-border:#264456;
+ --wallet-text:#ecf6fe;--wallet-muted:#a6c0d0;--wallet-accent:#75dce7;
+ --wallet-active:#14394b;--wallet-shadow:none;--trial-callout:#103040;
+}
+body.browser-ledger-trial #app {background:var(--wallet-bg)!important}
+body.browser-ledger-trial #app .wallet-shell {
+ --wallet-tile:var(--wallet-surface);--wallet-accent-ui:var(--wallet-accent);
+}
+body.browser-ledger-trial #app .wallet-head {
+ padding:.65rem .85rem;border:1px solid var(--wallet-border);border-radius:17px;
+ background:var(--wallet-surface);box-shadow:var(--wallet-shadow);
+}
+body.browser-ledger-trial #app .wallet-brand h1 {
+ font-size:clamp(1.25rem,4.3vw,1.72rem);line-height:1.25;letter-spacing:0;color:var(--wallet-text)
+}
+body.browser-ledger-trial #app .wallet-brand img {width:38px;height:38px;object-fit:contain}
+body.browser-ledger-trial #app .wallet-shortcut {
+ background:var(--wallet-surface);color:var(--wallet-text);border-color:var(--wallet-border);
+ border-radius:11px;box-shadow:none;
+}
+body.browser-ledger-trial #app .wallet-shortcut:not(.wallet-shortcut--bell) .wallet-shortcut-icon {
+ background:var(--wallet-active);color:var(--wallet-accent);border-radius:8px;
+}
+body.browser-ledger-trial #app .trial-status {
+ padding:.67rem .82rem;background:var(--trial-callout);border-color:var(--wallet-border);border-inline-start:3px solid var(--wallet-accent);
+}
+body.browser-ledger-trial #app .trial-status :is(strong,a) {color:var(--wallet-text)}
+body.browser-ledger-trial #app .wallet-shell .wallet-capital {
+ position:relative;isolation:isolate;overflow:hidden;
+ background:linear-gradient(130deg,#102746 8%,#16445d 62%,#0b6c79)!important;
+ border:1px solid #316581;border-radius:19px;padding:clamp(.95rem,3vw,1.6rem);
+}
+body.browser-ledger-trial #app .wallet-capital::after {
+ content:"";position:absolute;inset-inline-end:-2rem;inset-block-start:-3.5rem;
+ width:11rem;aspect-ratio:1;z-index:-1;border-radius:50%;pointer-events:none;
+ box-shadow:0 0 0 1px #ffffff2d,0 0 0 1.15rem #ffffff12,0 0 0 2.6rem #ffffff0b;
+}
+body.browser-ledger-trial #app .wallet-capital .label {
+ font-size:clamp(.78rem,2.4vw,.94rem);font-weight:700;line-height:1.45;max-width:36rem;color:#e1f4fa
+}
+body.browser-ledger-trial #app .wallet-capital .amount {margin:.18em 0 .05em;font-variant-numeric:tabular-nums;line-height:1.2}
+body.browser-ledger-trial #app .wallet-capital .amount.neg {color:#ffd2d2}
+body.browser-ledger-trial #app .wallet-home-grid :is(.box,.card,.stat) {
+ border:1px solid var(--wallet-border)!important;background:var(--wallet-surface)!important;box-shadow:none;color:var(--wallet-text);
+}
+body.browser-ledger-trial #app .wallet-home-grid :is(.box .l,.stat .l) {
+ color:var(--wallet-muted);font-size:clamp(.77rem,2.5vw,.9rem);line-height:1.32;
+}
+body.browser-ledger-trial #app .wallet-home-grid :is(.box .v,.stat .v) {
+ font-size:clamp(1rem,3.15vw,1.3rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.24;
+}
+body.browser-ledger-trial #app .wallet-home-grid .stat.credit .v {color:var(--credit)}
+body.browser-ledger-trial #app .wallet-home-grid .stat.debit .v {color:var(--debit)}
+body.browser-ledger-trial #app .wallet-home-today h4,.browser-ledger-trial #app .sec-title {color:var(--wallet-text);font-weight:700}
+body.browser-ledger-trial #app .wallet-shell .head-btns {
+ display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.48rem;
+ padding:.55rem;border-radius:15px;border:1px solid var(--wallet-border);background:var(--wallet-surface);
+}
+body.browser-ledger-trial #app .head-btns .btn-add {
+ min-width:0;min-block-size:46px;padding:.5rem .48rem;line-height:1.3;border:1px solid transparent;
+}
+body.browser-ledger-trial #app .head-btns .btn-add:not(.alt) {background:var(--wallet-action);color:#fff;font-weight:900}
+body.browser-ledger-trial #app .head-btns .btn-add.alt {
+ border-color:var(--wallet-border);background:var(--wallet-bg);color:var(--wallet-text);
+}
+body.browser-ledger-trial #app .head-btns .btn-add.alt.active {background:var(--wallet-active);color:var(--wallet-text);border-color:var(--wallet-accent)}
+body.browser-ledger-trial #app .wallet-shell .form-panel {border-radius:15px;border-color:var(--wallet-border)!important}
+body.browser-ledger-trial #app .form-panel .field label {font-size:.89rem;color:var(--wallet-text);font-weight:700}
+body.browser-ledger-trial #app .form-panel .field :is(input,select,textarea) {
+ min-block-size:44px;border-radius:9px;font-size:max(16px,.96rem);padding-inline:.65rem;
+}
+body.browser-ledger-trial #app .form-panel .form-actions .btn-save {min-block-size:46px;padding-inline:1rem}
+body.browser-ledger-trial #app .wallet-tab {color:var(--wallet-text)}
+body.browser-ledger-trial #app .wallet-tab.on {
+ color:var(--wallet-accent);background:var(--wallet-active);box-shadow:inset 0 0 0 1px var(--wallet-border);font-weight:900;
+}
+body.browser-ledger-trial #app .wallet-tab.on svg {stroke-width:2.2}
+body.browser-ledger-trial #app .wallet-nav {border-color:var(--wallet-border)}
+@media(max-width:690px) {
+ body.browser-ledger-trial #app .wallet-head {padding:.55rem .62rem;gap:.48rem}
+ body.browser-ledger-trial #app .wallet-shell .head-btns {grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.browser-ledger-trial #app .head-btns .btn-add:not(.alt) {grid-column:1/-1}
+ body.browser-ledger-trial #app .wallet-shell .head-btns .btn-add {font-size:.88rem}
+ body.browser-ledger-trial #app .form-panel .form-actions .btn-save {width:100%}
+ body.browser-ledger-trial #app .wallet-home-grid :is(.stat,.box) {padding:.63rem .48rem}
+ body.browser-ledger-trial #app .wallet-primary.with-reception .wallet-tab {min-block-size:46px;line-height:1.18}
+}

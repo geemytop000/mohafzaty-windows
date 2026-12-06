@@ -4693,39 +4693,60 @@ function formatCaptureAge(at, now) {
     : minutes >= 60 ? ['hour', Math.floor(minutes / 60)] : ['minute', minutes];
   return new Intl.RelativeTimeFormat('ar-EG').format(-n, unit);
 }
+function captureConnectionResult({pending,error,ready,at,fresh,linkedPhone,viaReceipt,feed,last}) {
+  if (pending) return {headline:'جارِ اختبار الاتصال…'};
+  if (error) return {headline:'تعذّر اختبار الاتصال بالخادم.', next:'اتأكد من الإنترنت وجرّب تاني. النتيجة دي ما تعنيش إن الموبايل اتفصل.'};
+  if (!ready) return {headline:'جارِ التحقق من حالة الموبايل…'};
+  return {
+    headline:fresh ? (viaReceipt ? 'آخر اتصال مؤكّد بإرسال عملية مؤخرًا' : 'الموبايل اتصل بالدفتر مؤخرًا')
+      : at ? 'آخر اتصال مسجّل قديم' : 'لسه مفيش اتصال مسجّل',
+    link:at || linkedPhone ? 'فيه موبايل مربوط بالدفتر' : 'لسه ما قدرناش نأكد وجود موبايل مربوط',
+    inbox:feed === 'ready' ? (last ? 'ظهر نشاط في الوارد' : 'الوارد متاح، بس لسه مفيش عملية ظاهرة')
+      : feed === 'loading' ? 'جارِ تحميل الوارد'
+      : feed === 'offline' ? 'الوارد لسه مش متصل بالخادم'
+      : feed === 'denied' ? 'الحساب مش مسموح له يشوف الوارد' : 'الوارد لسه مش متاح للتحقق',
+    next:fresh ? 'الاختبار قرأ الحالة بس، وما بعتش أي عملية.'
+      : 'لو الموبايل مربوط، افتح «إعداد الاستقبال» عليه واضغط «مزامنة الآن»، وبعدها جرّب الاختبار تاني.'
+  };
+}
 function viewCaptureStatusCard() {
   if (!captureStatusContext()) {
     if (!cloudUser || state.locked || getCurrentUser().role === 'cashier' || state.connect.source) return '';
     return '<section class="card connect-overview"><h3>حالة موبايل الاستقبال</h3>' +
-      '<p class="hint">' + (walletQrMode() ? 'اربط الموبايل من حساب الدفتر أو بالـQR عشان يظهر وقت آخر اتصال.' : 'اربط حساب الاستقبال عشان يظهر اسم الموبايل ووقت آخر اتصال.') + '</p></section>';
+      '<p class="hint">' + (walletQrMode() ? 'اربط الموبايل من حساب الدفتر أو بالـQR، وبعدها استخدم «اختبر الاتصال».' : 'اربط حساب الاستقبال الأول عشان يظهر اختبار الاتصال.') + '</p></section>';
   }
   return '<section class="card connect-overview capture-health" aria-labelledby="capture-health-title">' +
-    '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3><p id="capture-health-details" role="status">جارِ التحقق من حالة الموبايل…</p>' +
-    '<p class="hint">وقت آخر اتصال من الموبايل بيتسجّل حتى لو مفيش معاملات للإرسال. تفعيل قراءة الإشعارات حالة منفصلة.</p>' +
-    '<button type="button" class="btn-save" id="capture-health-refresh" data-act="refreshCaptureStatus">حدّث الحالة</button></section>';
+    '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3>' +
+    '<button type="button" class="btn-save" id="capture-health-refresh" aria-controls="capture-health-details" data-act="refreshCaptureStatus">اختبر الاتصال</button>' +
+    '<p id="capture-health-details" role="status" aria-live="polite">جارِ التحقق من حالة الموبايل…</p>' +
+    '<p class="hint">إذن قراءة الإشعارات بيتراجع من «إعداد الاستقبال» على أندرويد. الموقع ما يقدرش يتأكد من الإذن من هنا.</p></section>';
 }
 function paintCaptureStatus() {
   const el = $('capture-health-details'), scope = captureStatusContext(), check = captureStatusCheck;
   if (!el || !scope) return;
-  const ready = sameCaptureStatusScope(check?.scope, scope) && check.data;
+  const scoped = sameCaptureStatusScope(check?.scope, scope);
+  const pending = scoped && check.pending;
+  const ready = scoped && !!check.data && !pending;
   const now = ready ? check.data.serverNow + Math.max(0, performance.now() - check.received) : Date.now();
-  const at = ready ? check.data.lastContact : 0;
+  const at = ready ? check.data.lastContact || 0 : 0;
   const fresh = at > 0 && now - at <= CAPTURE_CONTACT_STALE_MS;
   const linkedPhone = qrDevicesView?.source === scope.source && qrDevicesView.rows.some(device => !device.revoked);
   const viaReceipt = at > 0 && check.data.contactSource === 'receipt';
-  const phone = at > 0 ? (viaReceipt ? (fresh ? 'الموبايل أرسل عملية مؤخرًا' : 'آخر إرسال مؤكّد مش حديث')
-    : (fresh ? 'الموبايل اتصل مؤخرًا' : 'مفيش اتصال حديث من الموبايل'))
-    : ready ? (linkedPhone ? 'الموبايل مربوط. لسه مفيش وقت اتصال مسجّل.' : 'لسه مفيش وقت اتصال مسجّل.') +
-      ' لو الموبايل مربوط، افتح «إعداد الاستقبال» واضغط «مزامنة الآن»، وبعدها حدّث الحالة هنا.'
-      : check?.error && sameCaptureStatusScope(check.scope, scope) ? 'تعذّر التحقق حاليًا.' : 'جارِ التحقق…';
   const last = latestCaptureOperation(state.connect.feed === 'ready' ? state.connect.items : [], now);
+  const result = captureConnectionResult({pending,error:scoped && check.error,ready,at,fresh,linkedPhone,viaReceipt,feed:state.connect.feed,last});
+  const button = $('capture-health-refresh');
+  if (button) {
+    button.disabled = !!pending;
+    button.textContent = pending ? 'جارِ اختبار الاتصال…' : 'اختبر الاتصال';
+  }
   const date = value => esc(new Intl.DateTimeFormat('ar-EG', {dateStyle:'medium', timeStyle:'short', timeZone:'Africa/Cairo'}).format(value)) + ' (' + esc(formatCaptureAge(value, now)) + ')';
-  el.innerHTML = '<span class="capture-health-' + (fresh ? 'recent' : 'unknown') + '">' + phone + '</span>' +
+  const detail = '<span class="capture-health-' + (fresh ? 'recent' : 'unknown') + '">' + esc(result.headline) + '</span>' +
+    (ready ? '<span><strong>الربط:</strong> ' + esc(result.link) + '</span>' +
     '<span><strong>آخر موبايل اتصل:</strong> ' + (at ? '<bdi>' + esc(check.data.label || 'Android') + '</bdi>' : 'غير معروف لسه') + '</span>' +
-    '<span><strong>' + (viaReceipt ? 'آخر اتصال مؤكّد بإرسال عملية:' : 'آخر اتصال:') + '</strong> ' +
-      (at ? date(at) : 'غير متاح') + '</span>' +
-    '<span><strong>آخر عملية وصلت للوارد:</strong> ' + (state.connect.feed !== 'ready' ? 'الوارد مش متاح للتحقق'
-      : last ? date(last) : 'مفيش عملية ظاهرة في الوارد') + '</span>';
+    '<span><strong>آخر اتصال:</strong> ' + (at ? date(at) : 'غير متاح') + '</span>' +
+    '<span><strong>المزامنة:</strong> ' + esc(result.inbox) + (last ? ' · آخر عملية: ' + date(last) : '') + '</span>' : '') +
+    (result.next ? '<span>' + esc(result.next) + '</span>' : '');
+  if (el.innerHTML !== detail) el.innerHTML = detail;
 }
 async function refreshCaptureStatus(force = false) {
   if (!$('capture-health-details') || document.hidden) return;
@@ -4737,15 +4758,21 @@ async function refreshCaptureStatus(force = false) {
   const button = $('capture-health-refresh');
   const check = captureStatusCheck = {scope, pending: true, started: performance.now(), data: sameScope ? previous.data : null, received: previous?.received};
   if (button) button.disabled = true;
+  paintCaptureStatus();
+  let timer;
   try {
     const contacts = state.connect.feed === 'ready' ? captureReceiptContacts(state.connect.items,Date.now()) : [];
-    const data = await scope.source.getCaptureHealth(contacts);
+    const data = await Promise.race([
+      scope.source.getCaptureHealth(contacts),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('capture_status_timeout')), 15000); })
+    ]);
     if (!sameCaptureStatusScope(scope, captureStatusContext()) || check !== captureStatusCheck) return;
     if (!Number.isFinite(data.serverNow) || ('lastContact' in data && (!Number.isFinite(data.lastContact) || data.lastContact > data.serverNow))) throw new Error('capture_status_invalid');
     check.data = data;
     check.received = performance.now();
   } catch (e) { check.data = null; check.error = true; }
   finally {
+    clearTimeout(timer);
     check.pending = false;
     if (button) button.disabled = false;
   }

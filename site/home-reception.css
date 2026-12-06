@@ -101,3 +101,6 @@
 .rx-setup-action[hidden]{display:none}
 .rx-stage[data-state="recorded"] .rx-demo-action{min-height:40px;background:transparent;color:#163d57;border-color:#a9c2d1}
 .rx-stage[data-state="recorded"] .rx-demo-action:hover{background:#e9f1f5}
+
+.rx-setup-note{color:#3d5871;font-size:.88rem;line-height:1.55;margin:9px 0 0}
+.rx-setup-note[hidden]{display:none}

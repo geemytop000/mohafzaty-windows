@@ -6,6 +6,7 @@
   const feedback = document.getElementById('rx-feedback');
   const jump = document.getElementById('rx-jump');
   const setup = document.getElementById('rx-setup');
+  const setupNote = document.getElementById('rx-setup-note');
   if (!area || !action || !status || !feedback) return;
   const steps = [...area.querySelectorAll('[data-step]')];
   const states = {
@@ -24,6 +25,7 @@
     action.textContent = label;
     action.disabled = next === 'sending';
     if (setup) setup.hidden = next !== 'recorded';
+    if (setupNote) setupNote.hidden = next !== 'recorded';
     steps.forEach((step, i) => {
       if (i + 1 === current) step.setAttribute('aria-current', 'step');
       else step.removeAttribute('aria-current');

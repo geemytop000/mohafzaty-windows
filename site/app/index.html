@@ -5029,7 +5029,7 @@ async function handleClick(e) {
 async function tryUnlock() {
   const inp = $('lockPw'); if (!inp) return;
   if (Date.now() < state.lockoutUntil) { $('lockErr').textContent = 'استنى شوية وحاول تاني'; return; }
-  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); maybeStartWalletTour(); }
+  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); if (location.hash === '#reception') void openWalletDeepLink(); else maybeStartWalletTour(); }
   else {
     state.failCount++;
     if (state.failCount >= 5) { state.lockoutUntil = Date.now() + 30000; state.failCount = 0; }
@@ -5371,7 +5371,7 @@ async function registerWalletCredential(method, start) {
 }
 function maybeStartWalletTour() {
   if (!captureApprovalReady || !cloudUser || state.locked || walletTourDialog ||
-      location.hash === '#inbox') return;
+      location.hash === '#inbox' || location.hash === '#reception') return;
   if (walletTourUid === cloudUser.uid || lsGet(walletTourKey(cloudUser.uid)) === 'pending') startWalletTour();
 }
 function startWalletTour() {
@@ -5797,6 +5797,17 @@ function showWalletDirectApproval(uid, profile, challenge) {
 }
 async function openWalletDeepLink() {
   if (!captureApprovalReady || !cloudUser) return;
+  if (location.hash === '#reception') {
+    // Navigation only. Pairing remains an explicit action in the existing setup screen.
+    if (state.loading || state.locked || fbAuth?.currentUser?.uid !== cloudUser.uid) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (getCurrentUser().role === 'cashier') {
+      toast('ربط موبايل الاستقبال متاح من حساب المدير فقط.');
+      return;
+    }
+    dismissWalletTour();
+    return goTab('connect');
+  }
   if (location.hash === '#inbox') {
     dismissWalletTour();
     history.replaceState(null, '', location.pathname + location.search);

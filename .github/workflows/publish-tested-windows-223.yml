@@ -1,0 +1,47 @@
+name: Publish tested Windows 2.2.3 installer
+on:
+  push:
+    branches: [codex/ship-tested-windows-223]
+    paths:
+      - '.github/workflows/publish-tested-windows-223.yml'
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-tested-windows-223
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: geemytop000/mohafzaty-windows
+    steps:
+      - name: Verify and publish the exact tested artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "$GH_REPO"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --output wallet-tested.zip \
+            "https://api.github.com/repos/$GH_REPO/actions/artifacts/16016056587/zip"
+          echo '4867598eafac4960c49f2dc3b16ff9d788b707bbbc8bff0cad6cff33bb49a821  wallet-tested.zip' | sha256sum --check
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile("wallet-tested.zip") as archive:
+              files = archive.infolist()
+              assert len(files) == 1 and not files[0].is_dir()
+              assert files[0].filename.endswith("Setup 2.2.3.exe")
+              data = archive.read(files[0])
+              pe = int.from_bytes(data[60:64], "little")
+              assert data[:2] == b"MZ" and data[pe:pe+4] == bytes.fromhex("50 45 00 00")
+              Path("Mohafzaty-Pro-Setup-2.2.3.exe").write_bytes(data)
+          PY
+          sha256sum Mohafzaty-Pro-Setup-2.2.3.exe | tee SHA256SUMS.txt
+          gh release create windows-v2.2.3 Mohafzaty-Pro-Setup-2.2.3.exe SHA256SUMS.txt \
+            --repo "$GH_REPO" --target b5127a8d0106d3d06c38911be6510eca1f582d4c \
+            --title "محفظتي برو لويندوز 2.2.3" --notes "محفظتي برو لويندوز 2.2.3 (x64)." --latest=false

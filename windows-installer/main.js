@@ -16,7 +16,7 @@ function createWindow() {
           type: 'info',
           title: 'تحديث محفظتي برو',
           message: 'في إصدار جديد لويندوز: ' + version,
-          detail: (notes ? notes + '\\n\\n' : '') + 'افتح صفحة التحميل الرسمية لما تكون جاهز للتحديث.',
+          detail: (notes ? notes + '\n\n' : '') + 'افتح صفحة التحميل الرسمية لما تكون جاهز للتحديث.',
           buttons: ['افتح صفحة التحديث', 'لاحقًا'],
           defaultId: 0, cancelId: 1, noLink: true
         });

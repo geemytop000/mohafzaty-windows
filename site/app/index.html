@@ -5056,7 +5056,7 @@ async function handleClick(e) {
 async function tryUnlock() {
   const inp = $('lockPw'); if (!inp) return;
   if (Date.now() < state.lockoutUntil) { $('lockErr').textContent = 'استنى شوية وحاول تاني'; return; }
-  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); if (location.hash === '#reception') void openWalletDeepLink(); else maybeStartWalletTour(); }
+  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); if (!maybeStartWalletTour()) void openWalletDeepLink(); }
   else {
     state.failCount++;
     if (state.failCount >= 5) { state.lockoutUntil = Date.now() + 30000; state.failCount = 0; }
@@ -5398,12 +5398,14 @@ async function registerWalletCredential(method, start) {
 }
 function maybeStartWalletTour() {
   if (!captureApprovalReady || !cloudUser || state.locked || walletTourDialog ||
-      location.hash === '#inbox' || location.hash === '#reception') return;
-  if (walletTourUid === cloudUser.uid || lsGet(walletTourKey(cloudUser.uid)) === 'pending') startWalletTour();
+      fbAuth?.currentUser?.uid !== cloudUser.uid || location.hash === '#inbox' ||
+      location.hash === '#reception' || /^#wallet-direct=[a-f0-9]{64}$/.test(location.hash)) return false;
+  if (walletTourUid !== cloudUser.uid && lsGet(walletTourKey(cloudUser.uid)) !== 'pending') return false;
+  return startWalletTour();
 }
 function startWalletTour() {
   if (state.loading || state.locked || getCurrentUser().role === 'cashier' || walletTourDialog ||
-      typeof HTMLDialogElement === 'undefined' || typeof HTMLDialogElement.prototype.showModal !== 'function') return;
+      typeof HTMLDialogElement === 'undefined' || typeof HTMLDialogElement.prototype.showModal !== 'function') return false;
   const uid = cloudUser?.uid;
   const dialog = document.createElement('dialog');
   dialog.className = 'wallet-intro noprint';
@@ -5525,6 +5527,7 @@ function startWalletTour() {
   get('[data-intro="skip"]').onclick = () => finish('skipped', false);
   dialog.addEventListener('cancel', event => { event.preventDefault(); finish('skipped', false); });
   void showStep();
+  return true;
 }
 function authOverlay(inner) {
   let o = document.getElementById('authOv');
@@ -5832,6 +5835,9 @@ async function openWalletDeepLink() {
       toast('ربط موبايل الاستقبال متاح من حساب المدير فقط.');
       return;
     }
+    // New registrations from the public demo also get the intro. Its first
+    // step opens this exact tab; opening the link alone never pairs a device.
+    if (maybeStartWalletTour()) return;
     dismissWalletTour();
     return goTab('connect');
   }

@@ -1,14 +1,15 @@
 {
   "name": "mohafzaty-pro",
   "productName": "محفظتي برو",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "description": "محفظتي برو - نسخة Windows",
   "main": "main.js",
   "author": "Mohafzaty Pro",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis"
+    "dist": "electron-builder --win nsis",
+    "test": "node --test test-update-check.js"
   },
   "devDependencies": {
     "electron": "^33.0.0",
@@ -22,6 +23,7 @@
     },
     "files": [
       "main.js",
+      "update-check.js",
       "package.json"
     ],
     "win": {

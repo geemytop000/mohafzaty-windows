@@ -4,7 +4,7 @@ name: Build Windows installer
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, codex/windows-update-notice ]
 
 jobs:
   build:
@@ -18,6 +18,10 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+        working-directory: windows-installer
+
+      - name: Test Windows update prompt
+        run: npm test
         working-directory: windows-installer
 
       - name: Build Windows installer

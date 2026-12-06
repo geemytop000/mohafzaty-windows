@@ -68,3 +68,16 @@
   .reference-home header .brand i{width:27px;height:27px}
   .reference-home header .wrap > .btn.sm.header-sign-in{font-size:.8125rem;padding-inline:.5rem}
 }
+
+/* Clear hover, keyboard focus and pressed feedback without initiating navigation. */
+.reference-home header .wrap > .btn.sm.header-sign-in{
+  border-color:var(--line);background:var(--card);
+  transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+.reference-home header .wrap > .btn.sm.header-sign-in:is(:hover,:focus-visible){
+  background:var(--g-soft);border-color:var(--g);filter:none;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--g) 24%,transparent);
+}
+.reference-home header .wrap > .btn.sm.header-sign-in:active{background:var(--g-soft);border-color:var(--g);box-shadow:inset 0 0 0 1px var(--g)}
+.reference-home .hero .ledger .tx{gap:10px;padding-block:8px}
+.reference-home .hero .ledger .tx b{white-space:nowrap}

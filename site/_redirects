@@ -6,3 +6,6 @@
 
 # Updated from the validated release manifest before publishing.
 /app/download-android /app/mohafzaty-pro-1.5.11.apk 302
+
+# Versioned Windows installer asset.
+/download/windows https://github.com/geemytop000/mohafzaty-windows/releases/download/windows-v2.2.3/Mohafzaty-Pro-Setup-2.2.3.exe 302

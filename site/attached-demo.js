@@ -1,7 +1,22 @@
 (function(){
   var $=function(i){return document.getElementById(i)};
-  var S={v:4200,w:2650,o:1600,dr:6200,cm:200,tx:[{n:'استلام · فودافون كاش',s:'صندوق الوارد',a:850},{n:'إيداع · WE Pay',s:'قيد في الدفتر',a:-400}]};
-  var N={v:'فودافون كاش',w:'WE Pay',o:'أورنج كاش'};
+  var N={v:'فودافون كاش',w:'WE Pay',o:'أورنج كاش',e:'إي آند كاش',i:'إنستا باي'};
+  var B={v:['vodafone','VF'],w:['we','WE'],o:['orange','OR'],e:['etisalat','e&amp;'],i:['instapay','IP']};
+  var keys=Object.keys(N);
+  var S={v:3800,w:2200,o:1100,e:700,i:650,dr:6200,cm:200,tx:[
+    {k:'v',n:'استلام',s:'صندوق الوارد',a:850},
+    {k:'w',n:'إيداع',s:'قيد في الدفتر',a:-400},
+    {k:'e',n:'استلام',s:'صندوق الوارد',a:320},
+    {k:'o',n:'سحب',s:'قيد في الدفتر',a:-250},
+    {k:'i',n:'استلام',s:'قيد في الدفتر',a:1200}
+  ]};
+  function logo(k){
+    var b=B[k], brand=window.WalletProviderBrands && window.WalletProviderBrands.get(b[0]);
+    var icon=brand && /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(brand.image)
+      ? '<img src="'+brand.image+'" width="22" height="22" alt="" decoding="async">'
+      : brand && k==='v' && brand.svg ? brand.svg : b[1];
+    return '<span class="demo-provider-icon" aria-hidden="true">'+icon+'</span>';
+  }
   var type='w';
   function f(n){return n.toLocaleString('en-US',{maximumFractionDigits:2})}
   var manualCommission=$('fCom').value;
@@ -33,13 +48,13 @@
   ['fAmt','fComRate','fComMin'].forEach(function(id){$(id).addEventListener('input',refreshCommission)});
   refreshCommission();
   function render(){
-    var ln=S.v+S.w+S.o;
+    var ln=keys.reduce(function(sum,k){return sum+S[k]},0);
     $('sCap').textContent=f(S.dr+ln+S.cm)+' ج.م';
     $('sDr').textContent=f(S.dr)+' ج.م';
     $('sLn').textContent=f(ln)+' ج.م';
     $('sCm').textContent=f(S.cm)+' ج.م';
-    $('rows').innerHTML='<b style="font-size:15px;display:block;margin:14px 0 4px">آخر العمليات</b>'+S.tx.slice(0,4).map(function(t){return '<div class="rw"><div>'+t.n+'<small>'+t.s+'</small></div><b class="'+(t.a>0?'pos':'neg')+'">'+(t.a>0?'+':'−')+f(Math.abs(t.a))+' ج.م</b></div>'}).join('');
-    $('lines').innerHTML=['v','w','o'].map(function(k){return '<div class="rw"><div>'+N[k]+'<small>رصيد الخط</small></div><b>'+f(S[k])+' ج.م</b></div>'}).join('');
+    $('rows').innerHTML='<b style="font-size:15px;display:block;margin:14px 0 4px">آخر العمليات</b>'+S.tx.slice(0,5).map(function(t){return '<div class="rw"><div class="demo-brand-row">'+logo(t.k)+'<div>'+t.n+' · '+N[t.k]+'<small>'+t.s+'</small></div></div><b class="'+(t.a>0?'pos':'neg')+'">'+(t.a>0?'+':'−')+f(Math.abs(t.a))+' ج.م</b></div>'}).join('');
+    $('lines').innerHTML=keys.map(function(k){return '<div class="rw"><div class="demo-brand-row">'+logo(k)+'<div>'+N[k]+'<small>رصيد الخط</small></div></div><b>'+f(S[k])+' ج.م</b></div>'}).join('');
     cl();
   }
   function cl(){
@@ -71,7 +86,7 @@
     msg.textContent='اتسجّلت الحركة في المثال.';
     if(type==='w'){S[k]+=a;S.dr-=a}else{S[k]-=a;S.dr+=a}
     S.cm=(Math.round(S.cm*100)+Math.round(c*100))/100;
-    S.tx.unshift({n:(type==='w'?'سحب':'إيداع')+' · '+N[k],s:c>0?'عمولة '+f(c)+' ج.م':'بدون عمولة',a:type==='w'?-a:a});
+    S.tx.unshift({k:k,n:(type==='w'?'سحب':'إيداع'),s:c>0?'عمولة '+f(c)+' ج.م':'بدون عمولة',a:type==='w'?-a:a});
     render();
   });
   $('cAct').addEventListener('input',cl);

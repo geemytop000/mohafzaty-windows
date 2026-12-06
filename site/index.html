@@ -248,7 +248,7 @@ nav.l a,.btn{white-space:nowrap}
 <link rel="stylesheet" href="/attached-home.css?v=official1">
 <link rel="stylesheet" href="/home-parity.css?v=official2">
 <script src="/home-parity.js" defer></script>
-<link rel="stylesheet" href="/home-reception.css?v=4">
+<link rel="stylesheet" href="/home-reception.css?v=5">
 <script src="/home-reception.js?v=2" defer></script>
 </head>
 <body class="reference-home">
@@ -384,7 +384,7 @@ nav.l a,.btn{white-space:nowrap}
         <div class="pn" id="p1" role="tabpanel" aria-labelledby="demo-tab1">
           <div class="seg"><button data-t="w" aria-pressed="true">سحب (العميل بيستلم كاش)</button><button data-t="d" aria-pressed="false">إيداع (العميل بيسلّم كاش)</button></div>
           <div class="fld">
-            <label>الخط<select id="fLine"><option value="v">فودافون كاش</option><option value="w">WE Pay</option><option value="o">أورنج كاش</option></select></label>
+            <label>الخط<select id="fLine"><option value="v">فودافون كاش</option><option value="w">WE Pay</option><option value="o">أورنج كاش</option><option value="e">إي آند كاش (اتصالات)</option><option value="i">إنستا باي</option></select></label>
             <label>المبلغ<input id="fAmt" type="number" inputmode="numeric" min="1" value="500" step="1" max="1000000"></label>
             <label>العمولة<input id="fCom" type="number" inputmode="decimal" min="0" value="5" step="0.01" max="1000000"></label>
           </div>
@@ -404,7 +404,7 @@ nav.l a,.btn{white-space:nowrap}
         <div class="pn" id="p3" role="tabpanel" aria-labelledby="demo-tab3" hidden>
           <div class="rows">
             <div class="rw"><div>أحمد سعيد<small>آخر حركة: امبارح</small></div><span class="chip">له 350 ج.م</span></div>
-            <div class="rw"><div>محمود علي<small>آخر حركة: النهارده</small></div><span class="chip o">عليه 120 ج.م</span></div>
+            <div class="rw"><div>محمود علي<small>آخر حركة: النهارده</small></div><div class="demo-customer-actions"><span class="chip o">عليه 120 ج.م</span><details class="demo-wa"><summary>تذكير واتساب</summary><p>رسالة تجريبية من محفظتي برو: أهلاً يا محمود، بنفكّرك إن المبلغ المتبقي عليك ١٢٠ جنيه. لو سدّدته بالفعل تجاهل الرسالة. شكرًا!</p><p>ده مثال من غير رقم حقيقي، ومفيش رسالة هتتبعت تلقائيًا.</p><a class="demo-wa-open" href="https://wa.me/?text=%D8%B1%D8%B3%D8%A7%D9%84%D8%A9%20%D8%AA%D8%AC%D8%B1%D9%8A%D8%A8%D9%8A%D8%A9%20%D9%85%D9%86%20%D9%85%D8%AD%D9%81%D8%B8%D8%AA%D9%8A%20%D8%A8%D8%B1%D9%88%3A%20%D8%A3%D9%87%D9%84%D8%A7%D9%8B%20%D9%8A%D8%A7%20%D9%85%D8%AD%D9%85%D9%88%D8%AF%D8%8C%20%D8%A8%D9%86%D9%81%D9%83%D9%91%D8%B1%D9%83%20%D8%A5%D9%86%20%D8%A7%D9%84%D9%85%D8%A8%D9%84%D8%BA%20%D8%A7%D9%84%D9%85%D8%AA%D8%A8%D9%82%D9%8A%20%D8%B9%D9%84%D9%8A%D9%83%20%D9%A1%D9%A2%D9%A0%20%D8%AC%D9%86%D9%8A%D9%87.%20%D9%84%D9%88%20%D8%B3%D8%AF%D9%91%D8%AF%D8%AA%D9%87%20%D8%A8%D8%A7%D9%84%D9%81%D8%B9%D9%84%20%D8%AA%D8%AC%D8%A7%D9%87%D9%84%20%D8%A7%D9%84%D8%B1%D8%B3%D8%A7%D9%84%D8%A9.%20%D8%B4%D9%83%D8%B1%D9%8B%D8%A7!" target="_blank" rel="noopener noreferrer">افتح مسودة واتساب</a></details></div></div>
             <div class="rw"><div>سارة محمد<small>آخر حركة: من 3 أيام</small></div><span class="chip">له 80 ج.م</span></div>
           </div>
           <p class="hint">لكل عميل تعرف الفلوس اللي ليه واللي عليه من غير ما تفتكر.</p>
@@ -487,6 +487,7 @@ nav.l a,.btn{white-space:nowrap}
   <div><a class="brand" href="/" style="font-size:17px;margin:0"><i style="width:28px;height:28px"></i>محفظتي <b>برو</b></a><div style="margin-top:4px">دفتر حسابات لمحلات المحافظ الإلكترونية</div></div>
   <div><a href="/features">المميزات</a><a href="/articles/">مقالات الحسابات</a><a href="#faq">أسئلة شائعة</a><a href="/download">التحميل</a><a href="/install-guide">التثبيت</a><a href="https://mohafzatypro.com/privacy">الخصوصية</a><a href="https://mohafzatypro.com/terms">الشروط</a></div>
 </div></footer>
-<script src="/attached-demo.js?v=commission1" defer></script>
+<script src="/app/wallet-provider-brands.js?v=mobile-20261204" defer></script>
+<script src="/attached-demo.js?v=wallets1" defer></script>
 </body>
 </html>

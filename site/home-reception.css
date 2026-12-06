@@ -94,3 +94,10 @@
 .demo-wa-toggle:focus-visible,.demo-wa-open:focus-visible{outline:2px solid var(--g);outline-offset:2px}
 .demo-wa-panel{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:4px 0 8px;background:var(--card)}
 .demo-wa-panel p{margin:0 0 8px;color:var(--mute);line-height:1.55}
+
+/* A real next step after demonstrating a fictional transaction. */
+.rx-setup-action{width:100%;margin-block-start:8px;background:#163d57;border-color:#163d57;color:#fff}
+.rx-setup-action:hover{background:#22536b}
+.rx-setup-action[hidden]{display:none}
+.rx-stage[data-state="recorded"] .rx-demo-action{min-height:40px;background:transparent;color:#163d57;border-color:#a9c2d1}
+.rx-stage[data-state="recorded"] .rx-demo-action:hover{background:#e9f1f5}

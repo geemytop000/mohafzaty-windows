@@ -5,9 +5,9 @@
   var keys=Object.keys(N);
   var S={v:3800,w:2200,o:1100,e:700,i:650,dr:6200,cm:200,tx:[
     {k:'v',n:'استلام',s:'صندوق الوارد',a:850},
-    {k:'w',n:'إيداع',s:'قيد في الدفتر',a:-400},
+    {k:'w',n:'تحويل',s:'قيد في الدفتر',a:-400},
     {k:'e',n:'استلام',s:'صندوق الوارد',a:320},
-    {k:'o',n:'سحب',s:'قيد في الدفتر',a:-250},
+    {k:'o',n:'تحويل',s:'قيد في الدفتر',a:-250},
     {k:'i',n:'استلام',s:'قيد في الدفتر',a:1200}
   ]};
   function logo(k){
@@ -81,13 +81,18 @@
   $('fGo').addEventListener('click',function(){
     var k=$('fLine').value,a=Number($('fAmt').value),c=commission(a),msg=$('demoStatus');
     if(!Object.prototype.hasOwnProperty.call(N,k)||!validAmount(a)||!Number.isFinite(c)||c<0||c>1000000){msg.textContent='راجع مبلغ العملية وإعدادات العمولة قبل التسجيل.';return}
-    if(type==='w'&&a>S.dr){msg.textContent='كاش الدرج مش كفاية للسحب ده.';return}
-    if(type==='d'&&a>S[k]){msg.textContent='رصيد الخط مش كفاية للإيداع ده.';return}
+    if(type==='w'&&a>S.dr){msg.textContent='كاش الدرج مش كفاية للحركة دي.';return}
+    if(type==='d'&&a>S[k]){msg.textContent='رصيد الخط مش كفاية للتحويل ده.';return}
     msg.textContent='اتسجّلت الحركة في المثال.';
     if(type==='w'){S[k]+=a;S.dr-=a}else{S[k]-=a;S.dr+=a}
     S.cm=(Math.round(S.cm*100)+Math.round(c*100))/100;
-    S.tx.unshift({k:k,n:(type==='w'?'سحب':'إيداع'),s:c>0?'عمولة '+f(c)+' ج.م':'بدون عمولة',a:type==='w'?-a:a});
+    S.tx.unshift({k:k,n:(type==='w'?'استلام':'تحويل'),s:c>0?'عمولة '+f(c)+' ج.م':'بدون عمولة',a:type==='w'?a:-a});
     render();
+  });
+  var remind=$('demoWaToggle'), draft=$('demoWaPanel');
+  if(remind && draft)remind.addEventListener('click',function(){
+    draft.hidden=!draft.hidden;
+    this.setAttribute('aria-expanded',String(!draft.hidden));
   });
   $('cAct').addEventListener('input',cl);
   render();

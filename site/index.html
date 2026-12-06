@@ -99,9 +99,7 @@ a{color:inherit}
 header{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
 header .wrap{height:68px;display:flex;align-items:center;gap:22px}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:700;font-size:20px}
-.brand i{width:34px;height:34px;border-radius:11px;background:var(--grad);position:relative;display:block}
-.brand i::before{content:"";position:absolute;inset:9px 8px 9px 8px;border:2.5px solid #fff;border-radius:4px}
-.brand i::after{content:"";position:absolute;right:8px;left:8px;top:15px;height:2.5px;background:#fff}
+.brand .brand-mark{display:block;flex:none;object-fit:contain}
 .brand b{color:var(--g)}
 nav.l{display:flex;gap:2px;margin-inline-start:auto}
 nav.l a{text-decoration:none;font-size:15px;padding:6px 12px;border-radius:99px;color:var(--mute)}
@@ -241,7 +239,7 @@ nav.l a,.btn{white-space:nowrap}
 .hint{font-size:13.5px;color:var(--mute);margin:10px 0 0}
 .trust{display:flex;flex-wrap:wrap;gap:8px 30px;justify-content:center;padding:18px 0;border-block:1px solid var(--line);color:var(--mute);font-size:15px}.trust span::before{content:"✓";color:var(--pos);font-weight:700;margin-left:8px}
 @media(max-width:1100px){nav.l a:nth-child(6){display:none}}
-@media(max-width:520px){header .wrap{gap:10px}.brand{font-size:18px}.brand i{width:30px;height:30px}.btn.sm{padding:7px 12px;font-size:14px}nav.l a.keep{padding:6px 6px;font-size:14px}.cta .btn{width:100%;text-align:center}.hero h1{font-size:40px}}
+@media(max-width:520px){header .wrap{gap:10px}.brand{font-size:18px}header .brand .brand-mark{width:30px;height:30px}.btn.sm{padding:7px 12px;font-size:14px}nav.l a.keep{padding:6px 6px;font-size:14px}.cta .btn{width:100%;text-align:center}.hero h1{font-size:40px}}
 @media(max-width:440px){nav.l{display:none}header .btn.sm{margin-inline-start:auto}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
@@ -254,7 +252,7 @@ nav.l a,.btn{white-space:nowrap}
 <body class="reference-home">
 <a class="reference-skip" href="#main">انتقل للمحتوى</a>
 <header><div class="wrap">
-  <a class="brand" href="/"><i></i>محفظتي <b>برو</b></a>
+  <a class="brand" href="/"><img class="brand-mark" src="/assets/brand-64.webp" alt="" width="34" height="34">محفظتي <b>برو</b></a>
   <nav class="l" aria-label="روابط الموقع">
     <a class="rx-nav" href="#automatic-reception">الاستقبال التلقائي</a>
     <a href="/features">المميزات</a>
@@ -485,7 +483,7 @@ nav.l a,.btn{white-space:nowrap}
 </main>
 
 <footer><div class="wrap">
-  <div><a class="brand" href="/" style="font-size:17px;margin:0"><i style="width:28px;height:28px"></i>محفظتي <b>برو</b></a><div style="margin-top:4px">دفتر حسابات لمحلات المحافظ الإلكترونية</div></div>
+  <div><a class="brand" href="/" style="font-size:17px;margin:0"><img class="brand-mark" src="/assets/brand-64.webp" alt="" width="28" height="28">محفظتي <b>برو</b></a><div style="margin-top:4px">دفتر حسابات لمحلات المحافظ الإلكترونية</div></div>
   <div><a href="/features">المميزات</a><a href="/articles/">مقالات الحسابات</a><a href="#faq">أسئلة شائعة</a><a href="/download">التحميل</a><a href="/install-guide">التثبيت</a><a href="https://mohafzatypro.com/privacy">الخصوصية</a><a href="https://mohafzatypro.com/terms">الشروط</a></div>
 </div></footer>
 <script src="/app/wallet-provider-brands.js?v=mobile-20261204" defer></script>

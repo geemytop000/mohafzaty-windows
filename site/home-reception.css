@@ -81,3 +81,17 @@
 .reference-home header .wrap > .btn.sm.header-sign-in:active{background:var(--g-soft);border-color:var(--g);box-shadow:inset 0 0 0 1px var(--g)}
 .reference-home .hero .ledger .tx{gap:10px;padding-block:8px}
 .reference-home .hero .ledger .tx b{white-space:nowrap}
+
+/* Demo-only provider marks and a WhatsApp draft for the fictional customer. */
+.reference-home #app .rw{gap:8px}
+.demo-brand-row{display:flex;align-items:center;gap:8px;min-inline-size:0}
+.demo-provider-icon{display:grid;place-items:center;inline-size:30px;block-size:30px;flex:none;border-radius:8px;background:#fff;border:1px solid #d4e3ee;color:#19334c;font-size:.72rem;font-weight:700}
+.demo-provider-icon img,.demo-provider-icon svg{inline-size:22px;block-size:22px;object-fit:contain}
+.reference-home #app .rw>b{white-space:nowrap}
+.demo-customer-actions{display:flex;align-items:flex-start;justify-content:flex-end;gap:6px;flex-wrap:wrap;min-inline-size:0}
+.demo-wa{max-inline-size:18rem}
+.demo-wa summary,.demo-wa-open{display:inline-flex;align-items:center;justify-content:center;min-block-size:34px;border:1px solid var(--g);border-radius:8px;background:var(--g-soft);color:var(--ink);padding:4px 9px;font-weight:700;cursor:pointer;text-decoration:none}
+.demo-wa summary::-webkit-details-marker{display:none}
+.demo-wa summary:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.demo-wa p{margin:7px 0;color:var(--mute);line-height:1.55}
+.demo-wa[open]{flex-basis:100%}

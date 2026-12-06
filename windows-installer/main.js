@@ -1,10 +1,30 @@
 // نسخة Windows: بتفتح برنامج محفظتي برو المنشور على الإنترنت في نافذة مستقلة.
 // غيّر APP_URL لرابط موقعك بعد النشر (مثال: https://mohafzaty.netlify.app/app/)
 const APP_URL = 'https://mohafzatypro.com/app/';
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, net } = require('electron');
+const { checkForWindowsUpdate } = require('./update-check');
 function createWindow() {
   const win = new BrowserWindow({ width: 1200, height: 820, minWidth: 380, minHeight: 600, autoHideMenuBar: true, title: 'محفظتي برو', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
   Menu.setApplicationMenu(null);
+  win.webContents.once('did-finish-load', () => {
+    void checkForWindowsUpdate({
+      installed: app.getVersion(),
+      fetch: (url, options) => net.fetch(url, options),
+      show: async ({ version, notes }) => {
+        if (win.isDestroyed()) return false;
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'info',
+          title: 'تحديث محفظتي برو',
+          message: 'في إصدار جديد لويندوز: ' + version,
+          detail: (notes ? notes + '\\n\\n' : '') + 'افتح صفحة التحميل الرسمية لما تكون جاهز للتحديث.',
+          buttons: ['افتح صفحة التحديث', 'لاحقًا'],
+          defaultId: 0, cancelId: 1, noLink: true
+        });
+        return response === 0;
+      },
+      open: (url) => shell.openExternal(url)
+    }).catch(() => {});
+  });
   win.loadURL(APP_URL);
   win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => {
     if (!isMain) return;

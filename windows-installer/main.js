@@ -2,9 +2,12 @@
 // غيّر APP_URL لرابط موقعك بعد النشر (مثال: https://mohafzaty.netlify.app/app/)
 const APP_URL = 'https://mohafzatypro.com/app/';
 const { app, BrowserWindow, Menu, shell, dialog, net } = require('electron');
+const path = require('node:path');
 const { checkForWindowsUpdate } = require('./update-check');
+if (process.platform === 'win32') app.setAppUserModelId('pro.mohafzaty.app');
+
 function createWindow() {
-  const win = new BrowserWindow({ width: 1200, height: 820, minWidth: 380, minHeight: 600, autoHideMenuBar: true, title: 'محفظتي برو', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const win = new BrowserWindow({ width: 1200, height: 820, minWidth: 380, minHeight: 600, autoHideMenuBar: true, icon: path.join(__dirname, 'assets', 'mohafzaty.ico'), title: 'محفظتي برو', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
   Menu.setApplicationMenu(null);
   win.webContents.once('did-finish-load', () => {
     void checkForWindowsUpdate({

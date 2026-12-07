@@ -1,7 +1,7 @@
 {
   "name": "mohafzaty-pro",
   "productName": "محفظتي برو",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "محفظتي برو - نسخة Windows",
   "main": "main.js",
   "author": "Mohafzaty Pro",
@@ -24,16 +24,20 @@
     "files": [
       "main.js",
       "update-check.js",
-      "package.json"
+      "package.json",
+      "assets/mohafzaty.ico"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "assets/mohafzaty.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "assets/mohafzaty.ico",
+      "uninstallerIcon": "assets/mohafzaty.ico"
     }
   }
 }

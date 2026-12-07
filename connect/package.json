@@ -5,7 +5,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:firebase": "cd firebase && npx firebase emulators:exec --only firestore --project demo-mohafzaty 'node --test ../test/firebase-rules.test.js'",
-    "build:hosting": "rm -rf firebase/public && mkdir -p firebase/public && cp -r ui/. firebase/public/ && cp config/firebase.client.json firebase/public/",
+    "build:hosting": "rm -rf firebase/public && mkdir -p firebase/public && cp -r ui/. firebase/public/ && node -e \"require('fs').writeFileSync('firebase/public/firebase.client.json', JSON.stringify(require('./src/firebaseConfig').load(), null, 2))\"",
     "test:stability": "node scripts/test-stability.cjs"
   },
   "engines": {

@@ -1,0 +1,47 @@
+name: Publish tested Windows 2.2.5 installer
+on:
+  push:
+    branches: [codex/ship-tested-windows-225]
+    paths:
+      - '.github/workflows/publish-tested-windows-225.yml'
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-tested-windows-225
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: geemytop000/mohafzaty-windows
+    steps:
+      - name: Verify and publish the exact tested artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "$GH_REPO"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --output wallet-tested.zip \
+            "https://api.github.com/repos/$GH_REPO/actions/artifacts/16060625916/zip"
+          echo 'a6752106ba950f246b21854a6df50e72dfbd289fb389e33b8dce220445db1e5b  wallet-tested.zip' | sha256sum --check
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile("wallet-tested.zip") as archive:
+              files = archive.infolist()
+              assert len(files) == 1 and not files[0].is_dir()
+              assert files[0].filename.endswith("Setup 2.2.5.exe")
+              data = archive.read(files[0])
+              pe = int.from_bytes(data[60:64], "little")
+              assert data[:2] == b"MZ" and data[pe:pe+4] == bytes.fromhex("50 45 00 00")
+              Path("Mohafzaty-Pro-Setup-2.2.5.exe").write_bytes(data)
+          PY
+          sha256sum Mohafzaty-Pro-Setup-2.2.5.exe | tee SHA256SUMS.txt
+          gh release create windows-v2.2.5 Mohafzaty-Pro-Setup-2.2.5.exe SHA256SUMS.txt \
+            --repo "$GH_REPO" --target d4dd1962d8f86be1db71e1e7e591fd40008e864b \
+            --title "محفظتي برو لويندوز 2.2.5" --notes "شعار محفظتي برو على ويندوز وتنبيهات العمليات الجديدة جنب الساعة." --latest=false

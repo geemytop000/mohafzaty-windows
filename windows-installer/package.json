@@ -1,7 +1,7 @@
 {
   "name": "mohafzaty-pro",
   "productName": "محفظتي برو",
-  "version": "2.2.4",
+  "version": "2.2.5",
   "description": "محفظتي برو - نسخة Windows",
   "main": "main.js",
   "author": "Mohafzaty Pro",
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis",
-    "test": "node --test test-update-check.js"
+    "test": "node --test test-*.js"
   },
   "devDependencies": {
     "electron": "^33.0.0",
@@ -25,7 +25,9 @@
       "main.js",
       "update-check.js",
       "package.json",
-      "assets/mohafzaty.ico"
+      "assets/mohafzaty.ico",
+      "preload.js",
+      "reception-shell.js"
     ],
     "win": {
       "target": "nsis",

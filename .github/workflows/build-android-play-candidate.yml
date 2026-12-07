@@ -1,0 +1,55 @@
+name: Build Google Play candidate
+
+on:
+  push:
+    branches: [codex/android-play-candidate]
+    paths:
+      - 'android-play/**'
+      - '.github/workflows/build-android-play-candidate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  play-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build isolated Play bundle and a device-test APK
+        working-directory: android-play
+        run: gradle --no-daemon :app:bundleRelease :app:assembleDebug
+      - name: Verify release manifest and bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(find android-play/app/build/intermediates/merged_manifests/release -name AndroidManifest.xml -print -quit)
+          test -n "$manifest"
+          python3 android-play/verify_manifest.py "$manifest"
+          out="$RUNNER_TEMP/mohafzaty-play"
+          mkdir -p "$out"
+          cp android-play/app/build/outputs/bundle/release/app-release.aab "$out/Mohafzaty-Pro-Play-1.0.0-unsigned.aab"
+          cp android-play/app/build/outputs/apk/debug/app-debug.apk "$out/Mohafzaty-Pro-Play-1.0.0-test.apk"
+          cp "$manifest" "$out/play-merged-manifest.xml"
+          unzip -t "$out/Mohafzaty-Pro-Play-1.0.0-unsigned.aab"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$out/Mohafzaty-Pro-Play-1.0.0-test.apk"
+          cd "$out"
+          sha256sum ./*.aab ./*.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mohafzaty-pro-google-play-candidate
+          path: ${{ runner.temp }}/mohafzaty-play/
+          retention-days: 30
+          if-no-files-found: error

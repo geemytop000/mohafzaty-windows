@@ -1,0 +1,39 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.mohafzatypro.app.play"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.mohafzatypro.app.play"
+        minSdk 23
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    buildTypes {
+        debug { applicationIdSuffix ".test" }
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+}
+
+// Use the same brand artwork, but do not import any website APK source or permissions.
+def preparePlayIcon = tasks.register("preparePlayIcon") {
+    def encoded = rootProject.file("../android/assets/mohafzatypro-icon-192.png.base64")
+    def logo = layout.buildDirectory.file("generated/playBrand/res/mipmap-nodpi/ic_launcher.png")
+    inputs.file encoded
+    outputs.file logo
+    doLast {
+        def target = logo.get().asFile
+        target.parentFile.mkdirs()
+        target.bytes = Base64.mimeDecoder.decode(encoded.getText("UTF-8"))
+    }
+}
+android.sourceSets.main.res.srcDir(layout.buildDirectory.dir("generated/playBrand/res"))
+tasks.named("preBuild").configure { dependsOn preparePlayIcon }

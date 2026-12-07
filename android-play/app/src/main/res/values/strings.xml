@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">محفظتي برو</string>
+    <string name="wallet_launch_url" translatable="false">https://mohafzatypro.com/app/?walletAndroid=play</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://mohafzatypro.com\"}}]</string>
+    <color name="splash_background">#EDE7D8</color>
+</resources>

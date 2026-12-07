@@ -17,7 +17,7 @@ final class CaptureNotice {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) return;
         NotificationManager mgr = c.getSystemService(NotificationManager.class);
-        if (mgr == null || !mgr.areNotificationsEnabled()) return;
+        if (mgr == null || !androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) return;
         String channel = "wallet-reception";
         if (Build.VERSION.SDK_INT >= 26) mgr.createNotificationChannel(
                 new NotificationChannel(channel, "عمليات محفظتي برو", NotificationManager.IMPORTANCE_DEFAULT));

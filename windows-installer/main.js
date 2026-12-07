@@ -1,10 +1,24 @@
 // نسخة Windows: بتفتح برنامج محفظتي برو المنشور على الإنترنت في نافذة مستقلة.
 // غيّر APP_URL لرابط موقعك بعد النشر (مثال: https://mohafzaty.netlify.app/app/)
 const APP_URL = 'https://mohafzatypro.com/app/';
-const { app, BrowserWindow, Menu, shell, dialog, net } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, net, Tray, Notification, ipcMain } = require('electron');
+const path = require('node:path');
 const { checkForWindowsUpdate } = require('./update-check');
+const { CHANNEL, isOfficialLedger, allowsReceptionNotice, shouldHideOnClose } = require('./reception-shell');
+const iconPath = path.join(__dirname, 'assets', 'mohafzaty.ico');
+let walletWindow, tray, currentNotice, pendingNotice;
+let quitting = false, nextNoticeAt = 0;
+if (process.platform === 'win32') app.setAppUserModelId('pro.mohafzaty.app');
+
 function createWindow() {
-  const win = new BrowserWindow({ width: 1200, height: 820, minWidth: 380, minHeight: 600, autoHideMenuBar: true, title: 'محفظتي برو', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const win = new BrowserWindow({ width: 1200, height: 820, minWidth: 380, minHeight: 600, autoHideMenuBar: true, icon: iconPath, title: 'محفظتي برو', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
+  walletWindow = win;
+  win.on('close', event => {
+    if (!shouldHideOnClose(tray, quitting)) return;
+    event.preventDefault();
+    win.hide();
+  });
+  win.on('closed', () => { if (walletWindow === win) walletWindow = null; });
   Menu.setApplicationMenu(null);
   win.webContents.once('did-finish-load', () => {
     void checkForWindowsUpdate({
@@ -33,5 +47,82 @@ function createWindow() {
   // الروابط الخارجية تفتح في المتصفح العادي
   win.webContents.setWindowOpenHandler(({ url }) => { if (!url.startsWith(APP_URL.split('/app/')[0])) shell.openExternal(url); return { action: 'deny' }; });
 }
+function showWallet(openInbox = false) {
+  const win = walletWindow;
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (openInbox) {
+    // The app already handles this specific deep link, including the login flow.
+    const url = new URL(APP_URL);
+    if (isOfficialLedger(win.webContents.getURL())) {
+      const current = new URL(win.webContents.getURL());
+      url.pathname = current.pathname;
+      url.search = current.search;
+    }
+    url.hash = 'inbox';
+    void win.loadURL(url.href).catch(() => {});
+  }
+}
+function createTray() {
+  try {
+    tray = new Tray(iconPath);
+    tray.setToolTip('محفظتي برو');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'افتح محفظتي برو', click: () => showWallet() },
+      { label: 'صندوق الوارد', click: () => showWallet(true) },
+      { type: 'separator' },
+      { label: 'خروج', click: () => app.quit() }
+    ]));
+    tray.on('click', () => showWallet());
+  } catch {
+    if (tray && !tray.isDestroyed()) tray.destroy();
+    tray = null;
+  }
+}
+function queueReceptionNotice() {
+  if (pendingNotice || !Notification.isSupported()) return;
+  pendingNotice = setTimeout(() => {
+    pendingNotice = null;
+    const win = walletWindow;
+    if (quitting || !win || win.isDestroyed() || (win.isVisible() && !win.isMinimized()) ||
+        !isOfficialLedger(win.webContents.getURL())) return;
+    // Fixed Arabic copy: no balances, phone numbers or transaction details on the lock screen.
+    currentNotice?.close();
+    const notice = new Notification({
+      title: 'محفظتي برو',
+      body: 'وصل إشعار عملية جديدة. افتح صندوق الوارد للمراجعة.'
+    });
+    currentNotice = notice;
+    nextNoticeAt = Date.now() + 5000;
+    notice.on('click', () => showWallet(true));
+    notice.on('close', () => { if (currentNotice === notice) currentNotice = null; });
+    notice.on('failed', () => { if (currentNotice === notice) currentNotice = null; });
+    notice.show();
+  }, Math.max(0, nextNoticeAt - Date.now()));
+}
 const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) app.quit(); else { app.whenReady().then(createWindow); app.on('window-all-closed', () => app.quit()); }
+if (!gotLock) app.quit();
+else {
+  ipcMain.on(CHANNEL, (event, ...payload) => {
+    const win = walletWindow;
+    if (quitting || process.platform !== 'win32' || !win || win.isDestroyed()) return;
+    if (allowsReceptionNotice({
+      sender: event.sender, frame: event.senderFrame, expectedContents: win.webContents,
+      payloadCount: payload.length, windowVisible: win.isVisible(), minimized: win.isMinimized()
+    })) queueReceptionNotice();
+  });
+  app.on('second-instance', () => showWallet());
+  app.on('before-quit', () => {
+    quitting = true;
+    clearTimeout(pendingNotice);
+    currentNotice?.close();
+    if (tray && !tray.isDestroyed()) tray.destroy();
+  });
+  app.whenReady().then(() => {
+    createWindow();
+    if (process.platform === 'win32') createTray();
+  });
+  app.on('window-all-closed', () => app.quit());
+}

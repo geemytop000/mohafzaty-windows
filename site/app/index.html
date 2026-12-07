@@ -16,6 +16,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="wallet-shell.css?v=icons1">
 <script src="wallet-provider-brands.js?v=mobile-20261204"></script>
+<script src="windows-reception-notices.js?v=1"></script>
 
 <title>محفظتي برو</title>
 <meta name="wallet-qr-only" content="on">
@@ -3523,6 +3524,7 @@ function connectAttach(source) {
   render();
 }
 function connectDetach() {
+  window.walletWindowsReception?.reset();
   captureStatusCheck = null;
   qrDevicesView = null;
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
@@ -3693,13 +3695,15 @@ function renderConnectNotice() {
   const old = $('connBanner');
   const c = state.connect, scope = c.noticeScope;
   if (!scope || !cloudUser || !c.source || scope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source.noticeOrg) ||
-      document.hidden || state.loading || state.locked || $('authOv') || getCurrentUser().role === 'cashier' ||
+      state.loading || state.locked || $('authOv') || getCurrentUser().role === 'cashier' ||
       walletTourDialog?.open) {
     old?.remove();
     return;
   }
   const unread = unreadConnectNotices(c.noticeItems, readConnectNoticeSeen(scope),
     item => ConnectLedger.alreadyPosted(state.txns, item));
+  if (c.feed === 'ready') window.walletWindowsReception?.observe(scope, unread);
+  if (document.hidden) { old?.remove(); return; }
   if (!unread.length || state.tab === 'bell') {
     if (unread.length) acknowledgeConnectNotices(scope, unread);
     old?.remove();

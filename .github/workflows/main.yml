@@ -3,6 +3,10 @@ name: Build Windows installer
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'windows-installer/**'
+      - '.github/workflows/main.yml'
   push:
     branches: [ main, codex/windows-update-notice ]
 
@@ -26,6 +30,10 @@ jobs:
 
       - name: Build Windows installer
         run: npm run dist
+        working-directory: windows-installer
+
+      - name: Verify installed Windows shortcuts and icon
+        run: ./test-installed-icon.ps1
         working-directory: windows-installer
 
       - uses: actions/upload-artifact@v4

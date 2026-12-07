@@ -27,20 +27,25 @@ $defaultIcon = Get-IconFingerprint $defaultExe
 if ((Get-IconFingerprint $installer[0].FullName) -eq $defaultIcon) {
     throw 'Installer still uses the default Electron icon'
 }
-$p = Start-Process -FilePath $installer[0].FullName -ArgumentList '/S' -PassThru -Wait
-if ($p.ExitCode -ne 0) { throw "Installation failed with exit code $($p.ExitCode)" }
-
 $product = (Get-Content -Raw -Encoding UTF8 package.json | ConvertFrom-Json).productName
-$wsh = New-Object -ComObject WScript.Shell
-$installed = @()
+$installDir = Join-Path $env:LOCALAPPDATA 'MohafzatyIconSmoke'
+$target = Join-Path $installDir "$product.exe"
+# NSIS requires /D last and without quotes, even when the chosen path has spaces.
+$p = Start-Process -FilePath $installer[0].FullName -ArgumentList "/S /D=$installDir" -PassThru -Wait
+if ($p.ExitCode -ne 0) { throw "Installation failed with exit code $($p.ExitCode)" }
+if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing installed EXE: $target" }
+if ((Get-IconFingerprint $target) -eq $defaultIcon) { throw 'Installed EXE still uses the default Electron icon' }
+
 foreach ($folder in @('DesktopDirectory', 'Programs')) {
     $root = [Environment]::GetFolderPath($folder)
     $shortcut = Join-Path $root "$product.lnk"
-    if (-not (Test-Path -LiteralPath $shortcut)) { throw "Missing shortcut: $shortcut" }
-    $target = $wsh.CreateShortcut($shortcut).TargetPath
-    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Invalid shortcut target: $target" }
-    if ((Get-IconFingerprint $target) -eq $defaultIcon) { throw 'Installed EXE still uses the default Electron icon' }
-    $installed += $target
+    if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw "Missing shortcut: $shortcut" }
+    $bytes = [IO.File]::ReadAllBytes($shortcut)
+    # Inspect the Unicode link data; WScript.Shell can return an empty TargetPath on hosted runners.
+    $even = [Text.Encoding]::Unicode.GetString($bytes)
+    $odd = [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
+    if (-not ($even.Contains($target) -or $odd.Contains($target))) {
+        throw "Shortcut does not reference the installed EXE: $shortcut"
+    }
 }
-if ($installed[0] -ne $installed[1]) { throw 'The two shortcuts target different executables' }
 Write-Host 'Verified the installed desktop and Start Menu shortcuts and executable icon.'

@@ -1,8 +1,8 @@
-name: Build Google Play candidate
+name: Build Google Play SMS review candidate
 
 on:
   push:
-    branches: [codex/android-play-candidate]
+    branches: [codex/android-play-sms-review]
     paths:
       - 'android-play/**'
       - '.github/workflows/build-android-play-candidate.yml'
@@ -40,16 +40,16 @@ jobs:
           python3 android-play/verify_manifest.py "$manifest"
           out="$RUNNER_TEMP/mohafzaty-play"
           mkdir -p "$out"
-          cp android-play/app/build/outputs/bundle/release/app-release.aab "$out/Mohafzaty-Pro-Play-1.0.0-unsigned.aab"
-          cp android-play/app/build/outputs/apk/debug/app-debug.apk "$out/Mohafzaty-Pro-Play-1.0.0-test.apk"
+          cp android-play/app/build/outputs/bundle/release/app-release.aab "$out/Mohafzaty-Pro-Play-1.0.1-unsigned.aab"
+          cp android-play/app/build/outputs/apk/debug/app-debug.apk "$out/Mohafzaty-Pro-Play-1.0.1-test.apk"
           cp "$manifest" "$out/play-merged-manifest.xml"
-          unzip -t "$out/Mohafzaty-Pro-Play-1.0.0-unsigned.aab"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$out/Mohafzaty-Pro-Play-1.0.0-test.apk"
+          unzip -t "$out/Mohafzaty-Pro-Play-1.0.1-unsigned.aab"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$out/Mohafzaty-Pro-Play-1.0.1-test.apk"
           cd "$out"
           sha256sum ./*.aab ./*.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: mohafzaty-pro-google-play-candidate
+          name: mohafzaty-pro-play-sms-review
           path: ${{ runner.temp }}/mohafzaty-play/
           retention-days: 30
           if-no-files-found: error

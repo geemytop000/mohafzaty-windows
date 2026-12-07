@@ -3,19 +3,19 @@ plugins {
 }
 
 android {
-    namespace "com.mohafzatypro.app.play"
+    namespace "com.mohafzatypro.app"
     compileSdk 36
 
     defaultConfig {
         applicationId "com.mohafzatypro.app.play"
         minSdk 23
         targetSdk 36
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 2
+        versionName "1.0.1"
     }
 
     buildTypes {
-        debug { applicationIdSuffix ".test" }
+        debug { applicationIdSuffix ".sms.test" }
     }
 }
 
@@ -37,3 +37,29 @@ def preparePlayIcon = tasks.register("preparePlayIcon") {
 }
 android.sourceSets.main.res.srcDir(layout.buildDirectory.dir("generated/playBrand/res"))
 tasks.named("preBuild").configure { dependsOn preparePlayIcon }
+
+// Shared capture core only. No APK updater, old SMS-history reader or notification listener.
+dependencies {
+    implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+    implementation "androidx.core:core:1.13.1"
+}
+def sharedApp = rootProject.file("../android/app/src/main")
+def playCore = tasks.register("preparePlayCaptureCore", Sync) {
+    into layout.buildDirectory.dir("generated/playCapture")
+    from(new File(sharedApp, "java")) {
+        include "com/mohafzatypro/app/store/*.java"
+        ["CaptureArrival", "CaptureContactRetry", "CaptureSink", "CaptureState", "ConnectClient",
+         "FirebaseConfig", "NetworkMonitor", "ParseBridge", "PendingReview", "SyncJobService", "WalletSenders"].each {
+            include "com/mohafzatypro/app/${it}.java"
+        }
+        into "java"
+    }
+    from(new File(sharedApp, "assets")) {
+        include "connect/parse.html", "connect/parse-bundle.js", "connect/parse-worker.js",
+            "connect/trusted-senders.json", "connect/wallet-qr-firebase.json", "connect/firebase-config.json"
+        into "assets"
+    }
+}
+android.sourceSets.main.java.srcDir(layout.buildDirectory.dir("generated/playCapture/java"))
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir("generated/playCapture/assets"))
+tasks.named("preBuild").configure { dependsOn playCore }

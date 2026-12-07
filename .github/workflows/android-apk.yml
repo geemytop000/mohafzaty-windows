@@ -23,6 +23,21 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # The Firebase client config is not committed: it is generated here from repository secrets.
+      - name: Generate Firebase client config
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+        run: |
+          test -n "$FIREBASE_PROJECT_ID" || (echo "::error::Missing FIREBASE_PROJECT_ID repository secret" && exit 1)
+          test -n "$FIREBASE_API_KEY" || (echo "::error::Missing FIREBASE_API_KEY repository secret" && exit 1)
+          test -n "$FIREBASE_APP_ID" || (echo "::error::Missing FIREBASE_APP_ID repository secret" && exit 1)
+          node -e "const fs=require('fs');const {load}=require('./connect/src/firebaseConfig');fs.writeFileSync('android/app/src/main/assets/connect/firebase-config.json', JSON.stringify(load(), null, 2))"
+
       - name: Install the square Android launcher icon
         run: |
           mkdir -p android/app/src/main/res/mipmap-nodpi

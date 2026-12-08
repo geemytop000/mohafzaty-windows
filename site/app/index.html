@@ -4520,8 +4520,8 @@ function viewDevicePairing() {
     '<div><h3 id="wallet-pairing-title">ربط موبايل بالـQR</h3><p class="hint">اعرض الكود هنا وامسحه من الموبايل اللي عليه التحويلات.</p></div></div>' +
     '<div class="wallet-pairing-body' + (showQr?' is-visible':'') + '">' +
     (showQr ? '<div class="wallet-pairing-qr" role="img" aria-label="رمز QR لربط موبايل الاستقبال">' + devicePairing.qr + '</div>' : '') +
-    '<div><ol class="wallet-pairing-steps"><li>افتح <strong>إعداد الاستقبال</strong> على أندرويد.</li>' +
-    '<li>اختار <strong>مسح كود الربط</strong> ووجّه الكاميرا للكود.</li></ol>' +
+    '<div><ol class="wallet-pairing-steps"><li>لو نسخة الموقع، افتح <strong>إعداد الاستقبال</strong>. لو نسخة Google Play، افتح الصفحة الرئيسية للتطبيق.</li>' +
+    '<li>اختار <strong>مسح كود الربط</strong> أو <strong>امسح كود الربط</strong> ووجّه الكاميرا للكود.</li></ol>' +
     '<button type="button" class="btn-save green" data-act="issueDevicePairing"' + (devicePairing.busy?' disabled':'') + '>' +
     (devicePairing.busy?'جارِ تجهيز الكود…':showQr?'اعرض كود جديد':'اعرض رمز الربط') + '</button>' +
     (showQr ? '<p class="wallet-pairing-expiry" role="status">صالح ٨ دقائق ولمرة واحدة.</p>' : '') +
@@ -4542,19 +4542,24 @@ var CAPTURE_PREVIEW_LINK = 'intent://setup#Intent;scheme=mohafzatypro-capture;pa
 function appShellVariant() {
   // This is presentation only. Android still controls permissions and device pairing.
   const marker = new URLSearchParams(location.search).get('walletAndroid');
-  const referrer = /^android-app:\/\/com\.mohafzatypro\.app(\.preview)?(?:\/|$)/.exec(document.referrer || '');
-  const current = referrer ? (referrer[1] ? 'preview' : 'official')
-    : (marker === 'official' || marker === 'preview' ? marker : '');
+  const variants = ['official', 'preview', 'play'];
+  const referrer = /^android-app:\/\/com\.mohafzatypro\.app(\.preview|\.play(?:\.sms\.test)?)?(?:\/|$)/.exec(document.referrer || '');
+  // This only chooses copy, never grants permissions or authorizes pairing.
+  const current = marker === 'play' ? 'play'
+    : referrer ? (referrer[1]?.startsWith('.play') ? 'play' : referrer[1] ? 'preview' : 'official')
+    : (variants.includes(marker) ? marker : '');
   try {
     if (current) sessionStorage.setItem('wl:android-shell', current);
     const saved = sessionStorage.getItem('wl:android-shell');
-    return saved === 'official' || saved === 'preview' ? saved : current;
+    return current || (variants.includes(saved) ? saved : '');
   } catch (e) { return current; }
 }
 function inAppShell() { return Boolean(appShellVariant()); }
 function viewCaptureSetupCard() {
   const variant = appShellVariant();
   if (!variant) return '';
+  if (variant === 'play') return '<section class="card connect-device"><h3>الاستقبال على نسخة Google Play</h3>' +
+    '<p class="hint">' + PLAY_RECEPTION_GUIDE.activate + '</p></section>';
   const link = variant === 'preview' ? CAPTURE_PREVIEW_LINK : CAPTURE_SETUP_LINK;
   return '<section class="card connect-device"><h3>الاستقبال على التليفون ده</h3>' +
     '<p class="hint">اربط الموبايل، وراجع إذن القراءة وحالة الإرسال.</p>' +
@@ -4568,6 +4573,15 @@ const WALLET_RECEPTION_GUIDE = Object.freeze({
   review: 'راجع العملية واضغط «تأكيد وتسجيل في الدفتر» لو البيانات صح.',
   warning: 'الاستقبال لازم يتفعّل على نفس الموبايل اللي بتوصله إشعارات التحويلات.',
 });
+const PLAY_RECEPTION_GUIDE = Object.freeze({
+  ...WALLET_RECEPTION_GUIDE,
+  phone: 'نسخة Google Play تلتقط رسائل SMS الجديدة للعمليات المدعومة بعد موافقتك. التسجيل اليدوي متاح من غير تفعيل الالتقاط.',
+  activate: 'اعرض كود الربط من الدفتر على شاشة تانية. ارجع للصفحة الرئيسية في تطبيق محفظتي برو على موبايل العمليات، واضغط «امسح كود الربط»، وبعد الربط اضغط «فعّل التقاط الرسائل».',
+  warning: 'فعّل الالتقاط على الموبايل اللي بتوصله رسائل العمليات. نسخة Play ما بتطلبش إذن قراءة إشعارات التطبيقات التانية.',
+});
+function receptionGuide() {
+  return appShellVariant() === 'play' ? PLAY_RECEPTION_GUIDE : WALLET_RECEPTION_GUIDE;
+}
 const WALLET_AUTO_POST_WARNING = 'الإشعار ممكن يكون مزوّر. اتأكد من وصول الفلوس في تطبيق البنك أو المحفظة قبل تسليم كاش أو بضاعة.';
 function viewWalletAutoPost() {
   const owner = getCurrentUser().role === 'admin' && Boolean(state.connect.source?.autoPostManagement);
@@ -4710,7 +4724,7 @@ function captureConnectionResult({pending,error,ready,at,fresh,linkedPhone,viaRe
       : feed === 'offline' ? 'الوارد لسه مش متصل بالخادم'
       : feed === 'denied' ? 'الحساب مش مسموح له يشوف الوارد' : 'الوارد لسه مش متاح للتحقق',
     next:fresh ? 'الاختبار قرأ الحالة بس، وما بعتش أي عملية.'
-      : 'لو الموبايل مربوط، افتح «إعداد الاستقبال» عليه واضغط «مزامنة الآن»، وبعدها جرّب الاختبار تاني.'
+      : 'لو الموبايل مربوط، شغّل المزامنة من شاشة الاستقبال عليه، وبعدها جرّب الاختبار تاني.'
   };
 }
 function viewCaptureStatusCard() {
@@ -4723,7 +4737,10 @@ function viewCaptureStatusCard() {
     '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3>' +
     '<button type="button" class="btn-save" id="capture-health-refresh" aria-controls="capture-health-details" data-act="refreshCaptureStatus">اختبر الاتصال</button>' +
     '<p id="capture-health-details" role="status" aria-live="polite">جارِ التحقق من حالة الموبايل…</p>' +
-    '<p class="hint">إذن قراءة الإشعارات بيتراجع من «إعداد الاستقبال» على أندرويد. الموقع ما يقدرش يتأكد من الإذن من هنا.</p></section>';
+    '<p class="hint">' + (appShellVariant() === 'play'
+      ? 'راجع حالة التقاط رسائل SMS من الصفحة الرئيسية في تطبيق محفظتي برو.'
+      : 'إذن قراءة الإشعارات بيتراجع من «إعداد الاستقبال» على أندرويد.') +
+    ' الموقع ما يقدرش يتأكد من الإذن من هنا.</p></section>';
 }
 function paintCaptureStatus() {
   const el = $('capture-health-details'), scope = captureStatusContext(), check = captureStatusCheck;
@@ -4787,6 +4804,7 @@ if (typeof setInterval === 'function') {
   document.addEventListener('visibilitychange', refreshCaptureStatus);
 }
 function viewConnectLink() {
+  const guide = receptionGuide(), play = appShellVariant() === 'play';
   const f = state.connectForm;
   const awaitingSms = connectPhoneRequest?.walletUid === cloudUser?.uid && Boolean(connectPhoneRequest);
   const disabled = f.busy ? ' disabled' : '';
@@ -4800,18 +4818,18 @@ function viewConnectLink() {
   };
   const inboxStatus = linked ? feedLabels[state.connect.feed] || 'حالة صندوق الوارد غير متاحة' : walletQrMode() ? 'اربط موبايلك عشان تبدأ' : 'اربط حساب الاستقبال عشان تفتح الوارد';
   const head = '<section class="card connect-overview"><h2>الاستقبال التلقائي</h2>' +
-    '<div class="connect-getting-started"><p>' + WALLET_RECEPTION_GUIDE.phone + '</p>' +
-    '<details><summary>إزاي تبدأ؟</summary><ol><li>' + WALLET_RECEPTION_GUIDE.activate + '</li><li>' +
-    WALLET_RECEPTION_GUIDE.desktop + '</li><li>' + WALLET_RECEPTION_GUIDE.review + '</li></ol></details>' +
-    '<details><summary>لو وقفت معاك خطوة</summary><p>لو العملية مش في الوارد، راجع ربط الموبايل والنت. اضغط «مزامنة الآن» من شاشة الاستقبال على الموبايل لإرسال العمليات المعلّقة.</p>' +
+    '<div class="connect-getting-started"><p>' + guide.phone + '</p>' +
+    '<details><summary>إزاي تبدأ؟</summary><ol><li>' + guide.activate + '</li><li>' +
+    guide.desktop + '</li><li>' + guide.review + '</li></ol></details>' +
+    '<details><summary>لو وقفت معاك خطوة</summary><p>لو العملية مش في الوارد، راجع ربط الموبايل والنت. اضغط «' + (play ? 'مزامنة العمليات الواردة' : 'مزامنة الآن') + '» من شاشة الاستقبال على الموبايل لإرسال العمليات المعلّقة.</p>' +
     '<p>«مزامنة الدفتر الآن» من «حسابي» بتحدّث الدفتر، مش بتربط الموبايل.</p></details>' +
-    '<p class="wallet-intro-tip"><strong>مهم: </strong>' + WALLET_RECEPTION_GUIDE.warning + '</p>' + '</div>' +
+    '<p class="wallet-intro-tip"><strong>مهم: </strong>' + guide.warning + '</p>' + '</div>' +
     '<dl><div><dt>الدفتر المفتوح</dt><dd>' + esc(currentTenant().name) + '</dd></div>' +
     '<div><dt>صندوق الوارد</dt><dd role="status">' + inboxStatus + '</dd></div></dl>' +
     '<button type="button" class="btn-save green" data-act="tab" data-tab="bell" aria-label="افتح صندوق الوارد">افتح صندوق الوارد</button></section>';
   const devices = viewCaptureSetupCard(), autoPost = viewWalletAutoPost(), health = viewCaptureStatusCard();
   if (walletQrMode()) return devices + health + head + autoPost + viewReceiptBalanceSetting() + viewDevicePairing() + viewWalletQrDevices() +
-    '<section class="card"><h3>ربط من نفس الدفتر</h3><p class="hint">من غير إيميل أو باسورد إضافي. اعرض الكود على الكمبيوتر وامسحه بالأندرويد، وبعدها فعّل إذن قراءة الإشعارات.</p>' +
+    '<section class="card"><h3>ربط من نفس الدفتر</h3><p class="hint">من غير إيميل أو باسورد إضافي. اعرض الكود على الكمبيوتر وامسحه بالأندرويد، وبعدها ' + (play ? 'فعّل التقاط رسائل SMS من تطبيق Play.' : 'فعّل إذن قراءة الإشعارات.') + '</p>' +
     (f.err ? '<p role="status">' + esc(f.err) + '</p>' : '') + '</section>';
   if (linked) return devices + health + head + autoPost + viewDevicePairing() + '<section class="card"><h3>حساب الاستقبال</h3>' +
     '<p class="hint">الحساب ده بيفتح صندوق الوارد بس.</p>' +
@@ -5478,7 +5496,10 @@ function startWalletTour() {
     else focusTab();
   };
   const showStep = async () => {
-    const [tab, title, description, tip, settingsId] = WALLET_TOUR_STEPS[step];
+    const [tab, title, originalDescription, originalTip, settingsId] = WALLET_TOUR_STEPS[step];
+    const playGuide = step < 2 && typeof receptionGuide === 'function' && receptionGuide() === PLAY_RECEPTION_GUIDE;
+    const description = playGuide && step === 0 ? PLAY_RECEPTION_GUIDE.phone : originalDescription;
+    const tip = playGuide ? (step === 0 ? PLAY_RECEPTION_GUIDE.activate : 'مهم: ' + PLAY_RECEPTION_GUIDE.warning) : originalTip;
     if (tab === 'set') {
       if (state.tab !== 'set' && !settingsDenied) {
         // The password prompt must not sit behind the tour's modal dialog.
@@ -5681,7 +5702,8 @@ function accountDialog() {
     (hasPassword ? '<button id="acReset" style="' + bs + 'background:#E3DCC7">إرسال رابط تغيير كلمة المرور</button>' : '') +
     '<button id="acOut" style="' + bs + 'background:#E3DCC7">تسجيل الخروج</button>' +
     (hasPassword ? '<button id="acDel" style="' + bs + 'background:#F1E2DC;color:#8C3A2E">🗑️ حذف الحساب نهائيًا</button>'
-      : '<button id="acDeleteHelp" style="' + bs + 'background:#E3DCC7">مساعدة في حذف الحساب</button>') +
+      : '') +
+    '<div style="margin:8px 0;text-align:center"><a href="/privacy#delete-account" target="_blank" rel="noopener" style="color:#8C3A2E">طلب حذف الحساب والبيانات</a></div>' +
     '<button id="acX" style="' + bs + 'background:#E3DCC7">إغلاق</button>' +
     '<div style="font-size:12px;margin-top:10px;text-align:center"><a href="/privacy" target="_blank" style="color:#2F6F4E">سياسة الخصوصية</a> · <a href="/terms" target="_blank" style="color:#2F6F4E">شروط الاستخدام</a></div>'
   );
@@ -5696,9 +5718,8 @@ function accountDialog() {
   const reset = q('#acReset');
   if (reset) reset.onclick = async function () { try { await fbAuth.sendPasswordResetEmail(u.email); msg('بعتنا رابط تغيير كلمة المرور على بريدك', true); } catch (e) { msg(authMsg(e)); } };
   q('#acOut').onclick = function () { ov.remove(); logoutFlow(); };
-  const del = q('#acDel'), help = q('#acDeleteHelp');
+  const del = q('#acDel');
   if (del) del.onclick = function () { ov.remove(); deleteAccountFlow(); };
-  if (help) help.onclick = function () { ov.remove(); void goTab('support'); toast('تواصل مع الدعم لو عايز تحذف الحساب.'); };
 }
 async function logoutFlow() {
   if (!confirm('تسجيل الخروج هيمسح بيانات الدفتر من الجهاز ده (بياناتك محفوظة في حسابك). متأكد؟')) return;
@@ -6598,7 +6619,7 @@ function botAppHelp(n) {
   }
   const receptionQuestion = botHasAny(n, ['الاستقبال التلقائي', 'حاله الاستقبال', 'صندوق الوارد', 'اذن الاشعارات', 'صلاحية الاشعارات', 'التقاط', 'اشعارات التحويلات', 'تفعيل الاشعارات', 'ربط الاستقبال', 'ربط التليفون', 'مش مربوط']);
   if (receptionQuestion) {
-    if (getCurrentUser().role === 'cashier') return botHelpReply('إعداد الاستقبال التلقائي بيتم من حساب المدير. اطلب منه يراجع الربط وإذن قراءة الإشعارات على تليفون الاستقبال.', []);
+    if (getCurrentUser().role === 'cashier') return botHelpReply('إعداد الاستقبال التلقائي بيتم من حساب المدير. اطلب منه يراجع الربط وإذن الالتقاط على تليفون الاستقبال.', []);
     const conn = state.connect;
     const inbox = !conn.source ? (walletQrMode() ? 'لسه مفيش موبايل مربوط بالدفتر ده.' : 'حساب الاستقبال مش مربوط بالدفتر ده.') : ({
       loading: 'صندوق الوارد بيحمّل دلوقتي.',
@@ -6607,10 +6628,12 @@ function botAppHelp(n) {
       unavailable: 'تعذّر تحميل صندوق الوارد. اتأكد من الاتصال وحاول تفتحه تاني.',
       ready: 'صندوق الوارد متاح للدفتر ده.'
     }[conn.feed] || 'حالة صندوق الوارد مش متاحة دلوقتي.');
-    const handset = inAppShell()
-      ? 'من شاشة **الاستقبال التلقائي** افتح **إعداد الاستقبال على الموبايل** عشان تراجع إذن القراءة وربط التليفون.'
-      : 'راجع إذن قراءة الإشعارات وربط الجهاز من تطبيق أندرويد على تليفون الاستقبال.';
-    return botHelpReply(inbox + '\n\n' + handset + ' حالة الصندوق لوحدها مش معناها إن تليفون الاستقبال مربوط أو مسموح له يقرأ الإشعارات.', ['reception'].concat(conn.source ? ['inbox'] : []));
+    const handset = appShellVariant() === 'play'
+      ? PLAY_RECEPTION_GUIDE.activate
+      : inAppShell()
+        ? 'من شاشة **الاستقبال التلقائي** افتح **إعداد الاستقبال على الموبايل** عشان تراجع إذن القراءة وربط التليفون.'
+        : 'راجع إذن قراءة الإشعارات وربط الجهاز من تطبيق أندرويد على تليفون الاستقبال.';
+    return botHelpReply(inbox + '\n\n' + handset + ' حالة الصندوق لوحدها مش كفاية عشان تتأكد من الربط أو إذن الالتقاط على الموبايل.', ['reception'].concat(conn.source ? ['inbox'] : []));
   }
   if (botHasAny(n, ['مزامنه', 'مش بيتزامن', 'مش بتتزامن', 'البيانات مش ظاهره على الجهاز'])) {
     const cfg = getSyncCfg();

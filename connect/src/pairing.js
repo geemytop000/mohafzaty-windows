@@ -64,11 +64,15 @@ class Pairing {
   _fail(uid) { const l = this.fails.get(uid) || []; l.push(this.now()); this.fails.set(uid, l); }
 
   // The phone redeems the scanned code. One code, one device, once.
-  redeem({ code, uid, label }) {
+  redeem({ code, uid, label, expectedOrgId }) {
     if (!uid) throw new Denied('unauthenticated');
     this._guard(uid);
     const h = hashCode(code);
     const rec = this.codes.get(h);
+    if (expectedOrgId !== undefined && (!rec || rec.orgId !== expectedOrgId)) {
+      this._fail(uid);
+      throw new Denied('pairing_not_allowed');
+    }
     if (!rec) { this._fail(uid); throw new Denied('unknown_code'); }
     if (rec.revokedAt) { this._fail(uid); throw new Denied('code_revoked'); }
     if (rec.usedAt) { this._fail(uid); throw new Denied('code_used'); }

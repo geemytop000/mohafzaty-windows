@@ -7,7 +7,7 @@ const path = require('path');
 const { Inbox, Denied, DEFAULT_RETENTION_DAYS } = require('../src/inbox');
 const { Flags } = require('../src/flags');
 const { AutoSave } = require('../src/autoSave');
-const { Pairing } = require('../src/pairing');
+const { Pairing, parsePayload } = require('../src/pairing');
 
 const CODES = {
   not_a_member: 403, feature_disabled: 403, role_cannot_submit: 403, role_cannot_review: 403,
@@ -17,7 +17,7 @@ const CODES = {
   phase_not_approved: 403, role_cannot_configure: 403, acceptance_required: 400,
   policy_version_mismatch: 400, bad_setting: 400, bad_reason_code: 400,
   role_cannot_pair: 403, unknown_code: 404, code_expired: 410, code_used: 409, code_revoked: 410,
-  too_many_attempts: 429, unauthenticated: 401,
+  too_many_attempts: 429, unauthenticated: 401, pairing_not_allowed: 403,
 };
 
 function send(res, code, payload, type) {
@@ -36,7 +36,7 @@ function readBody(req, limit = 65536) {
 }
 
 // members: uid -> { orgId, role }. tokens: token -> uid. Both come from the caller's config, never from a request.
-function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgNames = {}, now = () => Date.now(), log = () => {} }) {
+function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgNames = {}, ledgerPairing, now = () => Date.now(), log = () => {} }) {
   const flags = new Flags({ orgs, privateExportOrgs });
   const pairing = new Pairing({ now });
   const autoSave = new AutoSave({ flags });
@@ -48,6 +48,28 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
     const uid = m ? tokens.get(m[1]) : null;
     const member = uid ? members[uid] : null;
     return member ? { uid, orgId: member.orgId, role: member.role } : null;
+  }
+
+  async function redeemForLedger(req, res) {
+    const body = await readBody(req, 4096);
+    if (!body || typeof body.ledgerId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.ledgerId) ||
+        typeof body.qr !== 'string') return send(res, 400, { error: 'bad_pairing_request' });
+
+    const wallet = await ledgerPairing.verifyWallet(req.headers.authorization);
+    const device = await ledgerPairing.verifyDevice(req.headers['x-connect-device-authorization']);
+    if (!wallet || typeof wallet.uid !== 'string' || !wallet.uid || !device ||
+        typeof device.uid !== 'string' || !device.uid) return send(res, 401, { error: 'unauthenticated' });
+
+    // Resolve the requested ledger in the verified user's scope. Only the trusted mapping picks the shop.
+    const scope = await ledgerPairing.findMembership(wallet.uid, body.ledgerId);
+    const qr = parsePayload(body.qr);
+    if (!scope || scope.revoked || !['owner', 'reviewer'].includes(scope.role) ||
+        typeof scope.orgId !== 'string' || !scope.orgId || !flags.connectEnabled(scope.orgId) ||
+        !qr || qr.projectId !== ledgerPairing.projectId || qr.orgId !== scope.orgId) {
+      return send(res, 403, { error: 'pairing_not_allowed' });
+    }
+    const receipt = pairing.redeem({ code: qr.code, uid: device.uid, expectedOrgId: scope.orgId });
+    return send(res, 200, { paired: true, pairedAt: receipt.pairedAt });
   }
 
   // The UI is served from the same origin, so the token never has to cross a CORS boundary.
@@ -69,6 +91,7 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
     // shop session and asks for its own binding status afterwards. In the Firebase backend the same two
     // calls run behind a Firebase Auth device account.
     if (req.method === 'POST' && url.pathname === '/api/pair/redeem') {
+      if (ledgerPairing) return redeemForLedger(req, res);
       const body = await readBody(req);
       const deviceId = String(body.deviceId || '').slice(0, 64);
       if (!deviceId) return send(res, 400, { error: 'device_required' });

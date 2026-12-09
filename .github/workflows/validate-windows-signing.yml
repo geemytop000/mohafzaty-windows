@@ -1,0 +1,17 @@
+name: Validate Windows signing gate
+on:
+  pull_request:
+    paths:
+      - 'scripts/verify-windows-installer.ps1'
+      - 'scripts/test-verify-windows-installer.ps1'
+      - '.github/workflows/validate-windows-signing.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check release signature policy
+        shell: pwsh
+        run: ./scripts/test-verify-windows-installer.ps1

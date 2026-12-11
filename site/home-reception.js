@@ -11,10 +11,10 @@
   const steps = [...area.querySelectorAll('[data-step]')];
   const scenarios = [...area.querySelectorAll('[data-rx-scenario]')];
   const examples = {
-    in: ['استلام على محفظة', 'عميل تجريبي', '٨٥٠', '٢٬٣٥٠', 'DEMO-0248', '000‑0000‑0001', '000‑0000‑0002'],
-    out: ['تحويل من المحفظة', 'خط المتجر التجريبي', '٣٠٠', '١٬٢٠٠', 'DEMO-0249', '000‑0000‑0002', '000‑0000‑0001'],
+    in: ['استلام على محفظة', 'عميل تجريبي', '٨٥٠', '٢٬٣٥٠', 'DEMO-0248', '010 2278 9336', '011 4776 8949', 'فودافون', 'اتصالات'],
+    out: ['تحويل من المحفظة', 'خط المتجر التجريبي', '٣٠٠', '١٬٢٠٠', 'DEMO-0249', '010 2278 9336', '011 4776 8949', 'فودافون', 'اتصالات'],
   };
-  const fields = ['rx-kind','rx-sender-name','rx-amount-number','rx-balance-number','rx-reference','rx-sender','rx-recipient'];
+  const fields = ['rx-kind','rx-sender-name','rx-amount-number','rx-balance-number','rx-reference','rx-sender','rx-recipient','rx-sender-network','rx-recipient-network'];
   const states = {
     idle: ['جاهز للتجربة', 'ابدأ وشوف العملية وهي بتنتقل للدفتر.', 'ابدأ تجربة الإشعار', 0],
     sending: ['جارٍ الاستقبال', 'بنحاكي وصول إشعار للموبايل وإرساله للدفتر.', 'جارٍ وصول الإشعار…', 1],

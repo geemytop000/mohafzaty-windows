@@ -11,8 +11,8 @@
   const steps = [...area.querySelectorAll('[data-step]')];
   const scenarios = [...area.querySelectorAll('[data-rx-scenario]')];
   const examples = {
-    in: ['استلام على محفظة', 'عميل تجريبي', '٨٥٠', '٢٬٣٥٠', 'DEMO-0248', '010 2278 9336', '011 4776 8949', 'فودافون', 'اتصالات'],
-    out: ['تحويل من المحفظة', 'خط المتجر التجريبي', '٣٠٠', '١٬٢٠٠', 'DEMO-0249', '010 2278 9336', '011 4776 8949', 'فودافون', 'اتصالات'],
+    in: ['استلام على محفظة', 'عميل تجريبي', '٨٥٠', '٢٬٣٥٠', 'DEMO-0248', '01022789336', '01147768949', 'فودافون', 'اتصالات'],
+    out: ['تحويل من المحفظة', 'خط المتجر التجريبي', '٣٠٠', '١٬٢٠٠', 'DEMO-0249', '01022789336', '01147768949', 'فودافون', 'اتصالات'],
   };
   const fields = ['rx-kind','rx-sender-name','rx-amount-number','rx-balance-number','rx-reference','rx-sender','rx-recipient','rx-sender-network','rx-recipient-network'];
   const states = {

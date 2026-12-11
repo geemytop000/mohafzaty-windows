@@ -9,6 +9,12 @@
   const setupNote = document.getElementById('rx-setup-note');
   if (!area || !action || !status || !feedback) return;
   const steps = [...area.querySelectorAll('[data-step]')];
+  const scenarios = [...area.querySelectorAll('[data-rx-scenario]')];
+  const examples = {
+    in: ['استلام على محفظة', 'عميل تجريبي', '٨٥٠', '٢٬٣٥٠', 'DEMO-0248', '000‑0000‑0001', '000‑0000‑0002'],
+    out: ['تحويل من المحفظة', 'خط المتجر التجريبي', '٣٠٠', '١٬٢٠٠', 'DEMO-0249', '000‑0000‑0002', '000‑0000‑0001'],
+  };
+  const fields = ['rx-kind','rx-sender-name','rx-amount-number','rx-balance-number','rx-reference','rx-sender','rx-recipient'];
   const states = {
     idle: ['جاهز للتجربة', 'ابدأ وشوف العملية وهي بتنتقل للدفتر.', 'ابدأ تجربة الإشعار', 0],
     sending: ['جارٍ الاستقبال', 'بنحاكي وصول إشعار للموبايل وإرساله للدفتر.', 'جارٍ وصول الإشعار…', 1],
@@ -24,6 +30,7 @@
     feedback.textContent = text;
     action.textContent = label;
     action.disabled = next === 'sending';
+    scenarios.forEach(button => { button.disabled = next === 'sending' || next === 'review'; });
     if (setup) setup.hidden = next !== 'recorded';
     if (setupNote) setupNote.hidden = next !== 'recorded';
     steps.forEach((step, i) => {
@@ -50,5 +57,17 @@
     area.focus({preventScroll:true});
     start();
   });
+  scenarios.forEach(button => button.addEventListener('click', () => {
+    const values = examples[button.dataset.rxScenario];
+    if (!values || state === 'sending' || state === 'review') return;
+    fields.forEach((id,i) => {
+      const field = document.getElementById(id);
+      if (!field) return;
+      field.textContent = values[i];
+      if (id === 'rx-sender' || id === 'rx-recipient') field.setAttribute('aria-label', values[i].replace(/[^0-9]/g, ''));
+    });
+    scenarios.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+    show('idle');
+  }));
   show('idle');
 })();

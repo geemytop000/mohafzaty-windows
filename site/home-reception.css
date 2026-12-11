@@ -40,6 +40,7 @@
 .rx-receipt-details dt{color:#3d5871;font-size:.78rem;line-height:1.4}
 .rx-receipt-details dd{margin:2px 0 0;color:#173a51;font-size:.9rem;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
 .rx-receipt-details bdi{font-variant-numeric:tabular-nums}
+.rx-network{display:block;width:max-content;max-width:100%;margin-top:3px;color:#3d5871;font-size:.73rem;font-weight:600}
 .rx-phone{display:inline-block;direction:ltr;unicode-bidi:isolate;white-space:nowrap;font-size:clamp(.78rem,2.7vw,.95rem);letter-spacing:.015em}
 .rx-receipt-details .rx-balance{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#e2f4ed;padding:8px}
 .rx-balance small{display:block;color:#3d5871;font-size:.71rem;margin-top:1px}

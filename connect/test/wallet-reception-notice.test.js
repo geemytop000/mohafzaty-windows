@@ -250,3 +250,49 @@ test('an authentication or source change during save never displays a prior-acco
   await c.connectApply([autoFixture('stale')],{fromCache:false});
   assert.equal(views.connBanner,undefined);
 });
+
+test('cross-device success requires matching confirmed cloud provenance, persisted active entry, and live receipt scope',()=>{
+  const {c,views}=autoSetup();
+  const now=Date.now(), id='a'.repeat(64), importId='connect:'+id;
+  const receipt=autoFixture(id);
+  const ledger={id:importId, sourceImportId:importId, automaticReceiptId:id, amount:95, at:now-1, type:'سحب'};
+  c.ConnectLedger.alreadyPosted=([entry],it)=>entry?.sourceImportId==='connect:'+it.id;
+  c.state.connect.noticeItems=[receipt];
+  c.active=()=>[ledger];
+  const queue=(row,args={})=>c.queueSyncedAutoPosts({txns:[row]},args.source || c.state.connect.source,
+    args.scope || c.state.connect.noticeScope,args.uid || c.cloudUser.uid,now);
+  assert.equal(queue({...ledger, automaticReceiptId:undefined}),false); // manual
+  assert.equal(queue({...ledger, amount:96}),false);
+  assert.equal(queue({...ledger, amount:96},{uid:'another-account'}),false);
+  assert.equal(queue(ledger,{scope:'another-ledger'}),false);
+  c.state.connect.feed='offline';
+  assert.equal(queue(ledger),false);
+  c.state.connect.feed='ready';
+  c.active=()=>[];
+  assert.equal(queue(ledger),false); // disappeared or was rolled back in local merge
+  c.active=()=>[ledger];
+  assert.equal(queue(ledger),true);
+  c.renderConnectNotice();
+  assert.match(views.connBanner.innerHTML,/٩٥٫٠٠/);
+  views.connBanner.querySelector('[data-auto-dismiss]').onclick();
+  assert.equal(queue(ledger),false); // repeated sync is not a second notification
+});
+
+test('ledger cloud evidence requires non-cached server metadata and complete non-pending chunks',async()=>{
+  const tests=[
+    [{fromCache:false,hasPendingWrites:false},{fromCache:false,hasPendingWrites:false},true],
+    [{fromCache:true,hasPendingWrites:false},{fromCache:false,hasPendingWrites:false},false],
+    [{fromCache:false,hasPendingWrites:false},{fromCache:false,hasPendingWrites:true},false]
+  ];
+  for(const [meta,chunk,expected] of tests) {
+    const snapshot=(metadata,data)=>({exists:true,metadata,data:()=>data});
+    const source={doc:id=>({read:()=>id.endsWith('_meta')?snapshot(meta,{n:1,t:11}):
+      snapshot(chunk,{t:11,s:JSON.stringify({txns:[{id:'fixture'}]})})})};
+    const c=vm.createContext({PROFILE:'main',cloudCache:{t:0,str:''},ledgerCol:()=>source,firestoreGet:async ref=>ref.read()});
+    vm.runInContext(html.slice(html.indexOf('async function readCloudLedger('), html.indexOf('async function cloudPush(')),c);
+    let evidence;
+    const data=await c.cloudFetch(false, value=>{evidence=value;});
+    assert.equal(data.txns[0].id,'fixture');
+    assert.equal(evidence,expected);
+  }
+});

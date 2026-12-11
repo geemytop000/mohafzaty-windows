@@ -1972,7 +1972,7 @@ function walletsOverviewHtml(ws = getWallets()) {
     '</div></div>';
 }
 
-async function addMainTxn(manualDraft, receiptBalance = null) {
+async function addMainTxn(manualDraft, receiptBalance = null, automaticReceiptId = null) {
   if (!canWrite()) return;
   const d = manualDraft || state.draftMain;
   const amt = parseFloat(d.amount);
@@ -2029,6 +2029,9 @@ async function addMainTxn(manualDraft, receiptBalance = null) {
     acct: td.secId ? { [td.secId]: round2(td.sec * amt) } : undefined, sec: td.secId,
     ref: (d.ref || '').trim() || undefined
   }];
+  if (importId && typeof automaticReceiptId === 'string' && /^[a-f0-9]{64}$/.test(automaticReceiptId)) {
+    recs[0].automaticReceiptId = automaticReceiptId;
+  }
   if (td.rate !== 0) {
     const cc = calcCommission(td, amt);
     if (cc.c !== 0) {
@@ -2866,7 +2869,7 @@ function limitBar(label, used, limit) {
 
 // Connect bridge: post one Reviewed Connect item to the ledger through the normal main-transaction path
 // (same limits, same balance checks, same audit). Returns {ok:true} or {ok:false, reason, message}.
-async function postConnectItem(item, overrides, receiptBalance = null) {
+async function postConnectItem(item, overrides, receiptBalance = null, automatic = false) {
   const pl = ConnectLedger.plan(item, getWallets(), state.txns, overrides);
   if (pl.action === 'skip') return { ok: pl.reason === 'already_posted', skipped: true, reason: pl.reason };
   if (pl.action === 'hold') return { ok: false, reason: pl.reason, message: pl.message };
@@ -2875,7 +2878,11 @@ async function postConnectItem(item, overrides, receiptBalance = null) {
   state.importingId = dm.sourceImportId;
   state.draftMain = { date: dm.date, type: dm.type, secDir: 'w', name: '', amount: String(dm.amount), notes: 'من رسالة وصلت عن طريق ربط الإشعارات', walletId: dm.walletId, ref: '' };
   let refused, saved;
-  try { saved = await addMainTxn(undefined, receiptBalance) === true; refused = state.err; }
+  try {
+    const receiptId = automatic && item.autoCommitted === true && !item.conflict && !item.duplicateOf && !item.autoReversedAt ? item.id : null;
+    saved = await addMainTxn(undefined, receiptBalance, receiptId) === true;
+    refused = state.err;
+  }
   finally {
     state.err = '';
     state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
@@ -3710,6 +3717,31 @@ function queueSuccessfulAutoPost(item, result, source, scope, now = Date.now()) 
   return true;
 }
 
+// Only a verified server snapshot from the ledger sync participates, and only
+// if that exact automatic entry remains in the successfully persisted local ledger.
+function queueSyncedAutoPosts(remote, source, scope, uid, now = Date.now()) {
+  const c = state.connect;
+  if (!source || !scope || c.source !== source || c.noticeScope !== scope || c.feed !== 'ready' ||
+      !uid || cloudUser?.uid !== uid || fbAuth?.currentUser?.uid !== uid ||
+      getCurrentUser().role === 'cashier' || state.loading || state.locked || state.restoring ||
+      scope !== makeConnectNoticeScope(uid, PROFILE, source.noticeOrg) || !Array.isArray(remote?.txns)) return false;
+  const byId = new Map((c.noticeItems || []).filter(item => item?.autoCommitted === true).map(item => [item.id, item]));
+  const committed = new Map(active().filter(t => t?.automaticReceiptId && !t.auto && !t.voidedAt).map(t => [t.id, t]));
+  let queued = false;
+  for (const row of remote.txns) {
+    if (!row || !/^[a-f0-9]{64}$/.test(row.automaticReceiptId || '') || !Number.isFinite(row.at) ||
+        row.at > now || row.at < now - 24 * 60 * 60000) continue;
+    const txn = committed.get(row.id), item = byId.get(row.automaticReceiptId);
+    if (!txn || !item || txn.automaticReceiptId !== row.automaticReceiptId || row.id !== row.sourceImportId ||
+        txn.sourceImportId !== row.sourceImportId || txn.amount !== row.amount || txn.at !== row.at || txn.type !== row.type ||
+        !Number.isFinite(row.amount) || Math.round(row.amount * 100) !== item.summary?.amountMinor ||
+        row.type !== (item.summary.direction === 'in' ? 'سحب' : 'ايداع') ||
+        !ConnectLedger.alreadyPosted([txn], item)) continue;
+    if (queueSuccessfulAutoPost(item, {ok:true,saved:true}, source, scope, now)) queued = true;
+  }
+  return queued;
+}
+
 function renderSuccessfulAutoPosts(old, scope) {
   const c = state.connect;
   if (!c.autoNotices?.length && !old?.autoNoticeScope) return false;
@@ -3868,7 +3900,7 @@ async function connectApply(items, meta) {
       let posted = 0, generic = 0;
       for (const x of connectBellCount().toPost) {
         if (state.connect.source !== source || state.connect.noticeScope !== scope) break;
-        const r = await postConnectItem(x.item);
+        const r = await postConnectItem(x.item, undefined, null, true);
         if (state.connect.source !== source || state.connect.noticeScope !== scope) break;
         if (r.ok && !r.skipped) {
           posted++;
@@ -5237,15 +5269,24 @@ async function readCloudLedger(col, md, get) {
     return s.data().s;
   }).join('');
 }
-async function cloudFetch(serverOnly = false) {
+async function cloudFetch(serverOnly = false, onEvidence = null) {
   const col = ledgerCol();
-  const get = serverOnly ? ref => ref.get({source:'server'}) : firestoreGet;
+  let confirmed = true;
+  const get = async ref => {
+    const snap = await (serverOnly ? ref.get({source:'server'}) : firestoreGet(ref));
+    confirmed = confirmed && snap.metadata?.fromCache === false && snap.metadata?.hasPendingWrites === false;
+    return snap;
+  };
   const m = await get(col.doc(PROFILE + '_meta'));
   if (!m.exists || !m.data().n) return null;
   const md = m.data();
-  if (!serverOnly && cloudCache.t === md.t && cloudCache.str) return JSON.parse(cloudCache.str);
+  if (!serverOnly && cloudCache.t === md.t && cloudCache.str && (!onEvidence || cloudCache.confirmed)) {
+    if (onEvidence) onEvidence(confirmed && cloudCache.confirmed === true);
+    return JSON.parse(cloudCache.str);
+  }
   const str = await readCloudLedger(col, md, get);
-  cloudCache = { t: md.t, str };
+  cloudCache = { t: md.t, str, confirmed };
+  if (onEvidence) onEvidence(confirmed);
   return JSON.parse(str);
 }
 async function cloudPush(obj) {
@@ -5263,7 +5304,7 @@ async function cloudPush(obj) {
     tx.set(ref, { n: chunks.length, t, v: APP_VERSION, size: str.length });
     return { t, str };
   });
-  cloudCache = result;
+  cloudCache = {...result, confirmed:true};
 }
 async function cloudPushTenants(list) {
   try { if (!cloudUser || !fbDb) return; await ledgerCol().doc('_tenants').set({ list: JSON.stringify(list), t: Date.now() }); } catch (e) { console.warn(e); }
@@ -6380,8 +6421,8 @@ function friendlySyncError(e) {
   if (raw.startsWith('تعذر حفظ بيانات المزامنة محليًا')) return 'الدفتر ما اتحفظش على الجهاز. بياناتك الحالية زي ما هي.';
   return 'مزامنة الدفتر ما تمّتش. جرّب تاني من «حسابي».';
 }
-async function syncFetch(cfg) {
-  if (cfg.cloud) return cloudFetch();
+async function syncFetch(cfg, onEvidence = null) {
+  if (cfg.cloud) return cloudFetch(false, onEvidence);
   const id = await syncPathId(cfg.code);
   const r = await fetch(cfg.url + '/wl/' + id + '.json', { cache: 'no-store' });
   if (!r.ok) throw new Error('خطأ ' + r.status);
@@ -6403,7 +6444,9 @@ async function syncNow() {
   if (syncSt.busy) { syncSt.again = true; return; }
   syncSt.busy = true; setSyncBtn();
   try {
-    const R = await syncFetch(cfg), L = syncLocal();
+    const source = state.connect.source, scope = state.connect.noticeScope;
+    let confirmedRemote = false;
+    const R = await syncFetch(cfg, cfg.cloud && source && scope ? ok => { confirmedRemote = ok; } : null), L = syncLocal();
     const M = R ? mergeData(L, R) : L;
     const olds = { txns: state.txns, closings: state.closings, audit: state.audit, opening: state.opening, settings: state.settings }, oldSn = { txns: snaps.txns, closings: snaps.closings };
     const news = {};
@@ -6424,6 +6467,7 @@ async function syncNow() {
       throw new Error('تعذر حفظ بيانات المزامنة محليًا (' + failedName + ') — لم يتغير شيء');
     }
     const changed = names.some(function (n) { return n !== 'audit'; });
+    if (confirmedRemote && queueSyncedAutoPosts(R, source, scope, cfg.uid)) renderConnectNotice();
     meta.del = M.del; meta.openingAt = M.openingAt; meta.settingsAt = M.settingsAt; saveMeta();
     const core = function (o) { const c = Object.assign({}, o); return JSON.stringify(c); };
     if (!R || core(mergeData(syncLocal(), R)) !== core(R)) await syncPush(cfg, syncLocal());

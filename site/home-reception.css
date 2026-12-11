@@ -31,6 +31,11 @@
 .rx-provider-icon{display:grid;place-items:center;background:#d9f2ed;color:#1a645a;width:35px;height:35px;border-radius:8px;flex:none}
 .rx-amount{color:#12634d;font-size:clamp(1rem,2.2vw,1.62rem);white-space:nowrap}
 .rx-amount small{font-size:.66em}
+.rx-receipt-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:11px 0 0}
+.rx-receipt-details>div{padding:6px 8px;border-radius:7px;background:#eef4f8;min-width:0}
+.rx-receipt-details dt{color:#3d5871;font-size:.78rem;line-height:1.4}
+.rx-receipt-details dd{margin:2px 0 0;color:#173a51;font-size:.9rem;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
+.rx-receipt-details bdi{font-variant-numeric:tabular-nums}
 .rx-receipt-foot{border-top:1px solid #e0e9ef;margin-top:11px;padding-top:9px;line-height:1.35;color:#4a6276;font-size:.83rem;flex-wrap:wrap}
 .rx-state{border-radius:6px;background:#edf2f6;color:#3b566b;padding:4px 7px;font-weight:700}
 .rx-stage[data-state="review"] .rx-state{background:#fff0cc;color:#634602}

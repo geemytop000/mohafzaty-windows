@@ -3589,9 +3589,21 @@ function connectNoticeTime(value) {
   const stamp = Date.parse(value);
   return Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
 }
+function formatConnectReceiptPhone(value) {
+  const text = typeof value === 'string' ? value.trim().replace(/^＋/, '+') : '';
+  if (!text || text.length > 28 || !/^\+?\d[\d ()-]*$/.test(text.replace(/[٠-٩۰-۹]/g,'0'))) return '';
+  const number = text.replace(/[٠-٩۰-۹]/g, ch =>
+    String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(ch) % 10)).replace(/[ ()-]/g,'');
+  if (!/^\+?\d{8,15}$/.test(number)) return '';
+  const local = /^(01[0125])(\d{4})(\d{4})$/.exec(number);
+  if (local) return local.slice(1).join(' ');
+  const international = /^((?:\+|00)20)(1[0125])(\d{4})(\d{4})$/.exec(number);
+  if (international) return international.slice(1).join(' ');
+  return number;
+}
 function connectReceiptFields(item, withBalance = false) {
   const c = state.connect, summary = item.summary || {};
-  if (!cloudUser || state.loading || state.locked || !c.source || c.feed !== 'ready' ||
+  if (!cloudUser || fbAuth?.currentUser?.uid !== cloudUser.uid || state.loading || state.locked || state.restoring || !c.source || c.feed !== 'ready' ||
       c.noticeScope !== makeConnectNoticeScope(cloudUser.uid, PROFILE, c.source.noticeOrg) ||
       getCurrentUser().role === 'cashier' || !(item.expiresAt > Date.now())) return [];
   const direction = summary.direction;
@@ -3600,24 +3612,21 @@ function connectReceiptFields(item, withBalance = false) {
   const partyLabel = inwards ? 'رقم المُرسِل' : outwards ? 'رقم المستلِم' : 'رقم الطرف الآخر';
   const canRead = item.hasPrivate && !item.privateErasedAt;
   const receipt = canRead ? c.priv?.[item.id] : null;
-  const fullPhone = value => {
-    const normalized = String(value || '').trim();
-    return /^[+＋]?[0-9٠-٩۰-۹][0-9٠-٩۰-۹ ()-]{6,19}$/.test(normalized) &&
-      normalized.replace(/[^0-9٠-٩۰-۹]/g, '').length >= 8 ? normalized : '';
-  };
-  let walletPhone = fullPhone(receipt?.walletPhone);
+  let walletPhone = formatConnectReceiptPhone(receipt?.walletPhone);
   if (!walletPhone && !item.privateErasedAt && typeof getWallets === 'function') {
     const wallets = getWallets();
     const matched = typeof ConnectLedger.matchWallet === 'function' && ConnectLedger.matchWallet(summary.walletLast4, wallets);
-    walletPhone = matched?.walletId ? fullPhone(wallets.find(w => w.id === matched.walletId)?.phone) : '';
+    walletPhone = matched?.walletId ? formatConnectReceiptPhone(wallets.find(w => w.id === matched.walletId)?.phone) : '';
   }
   const placeholder = canRead && receipt == null ? 'جارِ تحميل التفاصيل…' :
     item.privateErasedAt ? 'البيانات الخاصة اتمسحت' : 'غير متاح في الإشعار';
-  const fields = [[walletLabel, walletPhone, 'ltr'], [partyLabel, fullPhone(receipt?.phone), 'ltr']];
+  const fields = [[walletLabel, walletPhone, 'ltr'], [partyLabel, formatConnectReceiptPhone(receipt?.phone), 'ltr']];
   if (inwards) fields.push(['اسم الراسل', receipt?.name, 'auto']);
   fields.push(['رقم العملية', receipt?.reference, 'auto']);
-  if (withBalance && Number.isSafeInteger(receipt?.balanceAfterMinor)) {
-    fields.push(['الرصيد المذكور في الإشعار', fmt(receipt.balanceAfterMinor / 100) + ' ' + CUR, 'auto']);
+  if (withBalance && (inwards || outwards)) {
+    const balance = receipt?.balanceAfterMinor;
+    const fromMessage = Number.isSafeInteger(balance) && balance >= 0 && balance <= 100000000000;
+    fields.push(['رصيد الخط بعد العملية (من الإشعار)', fromMessage ? fmt(balance / 100) + ' ' + CUR : '', 'auto']);
   }
   return fields.map(([label,value,dir]) => [label, value || '', dir, placeholder]);
 }
@@ -3635,7 +3644,7 @@ function connectNoticeDetails(items) {
   const at = connectNoticeTime(s.occurredAt);
   const fallback = connectNoticeTime(s.receivedAt) || connectNoticeTime(latest.createdAt);
   const formatter = new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'});
-  const receipt = connectReceiptFields(latest);
+  const receipt = connectReceiptFields(latest, true);
   const rows = [
     ['نوع العملية',type],
     ['المزوّد', provider || 'غير محدد'],

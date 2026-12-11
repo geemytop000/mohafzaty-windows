@@ -2627,6 +2627,7 @@ async function switchUser(userId) {
   audit('user-switch', 'تبديل المستخدم إلى: ' + target.name + ' (' + roleLabel(target.role) + ')');
   toast('تم تبديل المستخدم إلى: ' + target.name);
   render();
+  if (target.role === 'admin' && state.tab === 'connect') ensureWalletQrReception(true);
 }
 function canViewCapital() {
   const u = getCurrentUser();
@@ -4284,7 +4285,18 @@ function connectFirestoreSource(app, ident, walletQr = false) {
           label:typeof member.label === 'string' ? member.label.slice(0,40) : 'Android'};
       }
       if (!validRead && readError) throw readError;
-      return {serverNow:Date.now()};
+      // A pairing can exist before the first heartbeat or receipt. Verify it
+      // against server membership instead of relying on the locally opened list.
+      let linkedPhone = null;
+      if (walletQr) {
+        try {
+          const devices = await org.collection('members').orderBy('joinedAt','desc').limit(30).get({source:'server'});
+          linkedPhone = devices.docs.some(row => row.data().role === 'device' && row.data().revoked !== true)
+            ? true : devices.docs.length < 30 ? false : null;
+        } catch (_) { /* A blocked lookup is not evidence that there is no link. */ }
+      }
+      if (!allowed()) throw new Error('capture_account_changed');
+      return {serverNow:Date.now(),linkedPhone};
     },
     subscribe(cb, onError) {
       return org.collection('items').where('expiresAt', '>', firebase.firestore.Timestamp.now()).orderBy('expiresAt', 'desc').limit(100)
@@ -4444,8 +4456,44 @@ async function walletQrSource(uid, profile, create) {
 }
 
 // Restore only a binding for the current signed-in wallet and the same Connect account.
+let walletQrRestore = null;
+function ensureWalletQrReception(force = false) {
+  const uid = cloudUser?.uid, profile = PROFILE;
+  if (state.loading || state.restoring || state.connect.source || !currentWalletQrOwner(uid,profile)) return;
+  const prior = walletQrRestore;
+  if (prior?.uid === uid && prior.profile === profile &&
+      (prior.status === 'loading' || (!force && performance.now() - prior.started < 30000))) return;
+  const attempt = walletQrRestore = {uid,profile,status:'loading',started:performance.now()};
+  const current = () => walletQrRestore === attempt && currentWalletQrOwner(uid,profile);
+  render();
+  void (async () => {
+    let timer;
+    try {
+      const source = await Promise.race([
+        walletQrSource(uid,profile,false),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('reception_restore_timeout')), 12000); })
+      ]);
+      if (!current() || state.connect.source) return;
+      attempt.status = source ? 'ready' : 'not-found';
+      if (source) connectAttach(source);
+    } catch (_) {
+      if (current() && !state.connect.source) attempt.status = 'unavailable';
+    } finally {
+      clearTimeout(timer);
+      if (attempt.status === 'loading') attempt.status = 'idle';
+      if (current() && !state.connect.source) render();
+    }
+  })();
+}
+function retryWalletQrReception() {
+  if (state.tab === 'connect' && !document.hidden) ensureWalletQrReception();
+}
+document.addEventListener('visibilitychange', retryWalletQrReception);
+window.addEventListener('focus', retryWalletQrReception);
+
 async function connectBoot() {
   inAppShell();
+  if (walletQrMode()) return ensureWalletQrReception();
   const f = state.connectForm;
   const walletUid = cloudUser && cloudUser.uid;
   if (!walletUid || f.busy || state.connect.source) return;
@@ -4453,11 +4501,6 @@ async function connectBoot() {
   const legacy = walletUid === legacyConnectWallet && lsGet('wl:connect') === '1';
   f.busy = true; f.err = ''; render();
   try {
-    if (walletQrMode()) {
-      const source = await walletQrSource(walletUid,PROFILE,false);
-      if (source && currentWalletQrOwner(walletUid,PROFILE) && !state.connect.source) connectAttach(source);
-      return;
-    }
     if (!boundUid && !legacy) return;
     const app = connectApp(); if (!app) return;
     const auth = app.auth();
@@ -4703,8 +4746,9 @@ function viewWalletAutoPost() {
   return '<section class="card wallet-auto-post" aria-labelledby="wallet-auto-post-title"><h3 id="wallet-auto-post-title">القيد التلقائي: تسجيل من غير مراجعة</h3>' +
     '<p>يسجّل بعض عمليات الاستلام في الدفتر من غير تأكيد منك. مقفول افتراضيًا، ومش بيحوّل فلوس.</p>' +
     '<p class="wallet-auto-post-warning"><strong>المراجعة اليدوية أأمن.</strong> ' + WALLET_AUTO_POST_WARNING + '</p>' +
-    (owner ? '<button type="button" class="btn-save" data-act="autoPostSettings">إعداد التسجيل من غير مراجعة</button>'
-      : '<p class="hint">تغيير الإعداد متاح من حساب مالك الدفتر بس.</p>') +
+    (owner ? '<button type="button" class="btn-save" data-act="autoPostSettings">إعداد القيد التلقائي</button>'
+      : '<p class="hint">' + (walletQrMode() && getCurrentUser().role === 'admin'
+        ? 'زر التفعيل هيظهر بعد ما نتأكد من ربط الدفتر.' : 'تغيير الإعداد متاح من حساب مالك الدفتر بس.') + '</p>') +
     '</section>';
 }
 function viewReceiptBalanceSetting() {
@@ -4833,7 +4877,7 @@ function captureConnectionResult({pending,error,ready,at,fresh,linkedPhone,viaRe
   return {
     headline:fresh ? (viaReceipt ? 'آخر اتصال مؤكّد بإرسال عملية مؤخرًا' : 'الموبايل اتصل بالدفتر مؤخرًا')
       : at ? 'آخر اتصال مسجّل قديم' : 'لسه مفيش اتصال مسجّل',
-    link:at || linkedPhone ? 'فيه موبايل مربوط بالدفتر' : 'لسه ما قدرناش نأكد وجود موبايل مربوط',
+    link:at || linkedPhone === true ? 'فيه موبايل مربوط بالدفتر' : linkedPhone === false ? 'مفيش موبايل مربوط بالدفتر' : 'لسه ما قدرناش نأكد وجود موبايل مربوط',
     inbox:feed === 'ready' ? (last ? 'ظهر نشاط في الوارد' : 'الوارد متاح، بس لسه مفيش عملية ظاهرة')
       : feed === 'loading' ? 'جارِ تحميل الوارد'
       : feed === 'offline' ? 'الوارد لسه مش متصل بالخادم'
@@ -4842,11 +4886,23 @@ function captureConnectionResult({pending,error,ready,at,fresh,linkedPhone,viaRe
       : 'لو الموبايل مربوط، افتح «إعداد الاستقبال» عليه واضغط «مزامنة الآن»، وبعدها جرّب الاختبار تاني.'
   };
 }
+function viewWalletQrStatusFallback() {
+  if (!currentWalletQrOwner(cloudUser?.uid, PROFILE)) return '<p class="hint">عرض الحالة وتغيير إعدادات الاستقبال متاحين لمالك الدفتر.</p>';
+  const attempt = walletQrRestore?.uid === cloudUser.uid && walletQrRestore.profile === PROFILE ? walletQrRestore : null;
+  const status = attempt?.status;
+  const message = status === 'unavailable'
+    ? 'ما قدرناش نقرأ حالة الدفتر دلوقتي. ده مش معناه إن الموبايل اتفصل.'
+    : status === 'not-found'
+    ? 'مفيش ربط مسجّل للدفتر المفتوح. لو الموبايل بيقول إنه مربوط، اتأكد إن ده نفس الحساب ونفس الدفتر.'
+    : 'جارِ التحقق من ربط الموبايل بالدفتر…';
+  return '<p role="status">' + message + '</p>' +
+    '<button type="button" class="btn-save" data-act="retryWalletQrReception"' + (status === 'loading' ? ' disabled' : '') + '>حدّث حالة الربط</button>';
+}
 function viewCaptureStatusCard() {
   if (!captureStatusContext()) {
     if (!cloudUser || state.locked || getCurrentUser().role === 'cashier' || state.connect.source) return '';
     return '<section class="card connect-overview"><h3>حالة موبايل الاستقبال</h3>' +
-      '<p class="hint">' + (walletQrMode() ? 'اربط الموبايل من حساب الدفتر أو بالـQR، وبعدها استخدم «اختبر الاتصال».' : 'اربط حساب الاستقبال الأول عشان يظهر اختبار الاتصال.') + '</p></section>';
+      (walletQrMode() ? viewWalletQrStatusFallback() : '<p class="hint">اربط حساب الاستقبال الأول عشان يظهر اختبار الاتصال.</p>') + '</section>';
   }
   return '<section class="card connect-overview capture-health" aria-labelledby="capture-health-title">' +
     '<h3 id="capture-health-title">حالة موبايل الاستقبال</h3>' +
@@ -4863,7 +4919,7 @@ function paintCaptureStatus() {
   const now = ready ? check.data.serverNow + Math.max(0, performance.now() - check.received) : Date.now();
   const at = ready ? check.data.lastContact || 0 : 0;
   const fresh = at > 0 && now - at <= CAPTURE_CONTACT_STALE_MS;
-  const linkedPhone = qrDevicesView?.source === scope.source && qrDevicesView.rows.some(device => !device.revoked);
+  const linkedPhone = (qrDevicesView?.source === scope.source && qrDevicesView.rows.some(device => !device.revoked)) || (ready ? check.data.linkedPhone : null);
   const viaReceipt = at > 0 && check.data.contactSource === 'receipt';
   const last = latestCaptureOperation(state.connect.feed === 'ready' ? state.connect.items : [], now);
   const result = captureConnectionResult({pending,error:scoped && check.error,ready,at,fresh,linkedPhone,viaReceipt,feed:state.connect.feed,last});
@@ -4877,7 +4933,8 @@ function paintCaptureStatus() {
     (ready ? '<span><strong>الربط:</strong> ' + esc(result.link) + '</span>' +
     '<span><strong>آخر موبايل اتصل:</strong> ' + (at ? '<bdi>' + esc(check.data.label || 'Android') + '</bdi>' : 'غير معروف لسه') + '</span>' +
     '<span><strong>آخر اتصال:</strong> ' + (at ? date(at) : 'غير متاح') + '</span>' +
-    '<span><strong>المزامنة:</strong> ' + esc(result.inbox) + (last ? ' · آخر عملية: ' + date(last) : '') + '</span>' : '') +
+    '<span><strong>المزامنة:</strong> ' + esc(result.inbox) + '</span>' +
+    '<span><strong>آخر عملية اتزامنت:</strong> ' + (last ? date(last) : 'لسه مفيش عملية ظاهرة') + '</span>' : '') +
     (result.next ? '<span>' + esc(result.next) + '</span>' : '');
   if (el.innerHTML !== detail) el.innerHTML = detail;
 }
@@ -5070,6 +5127,7 @@ async function goTab(t, stillWanted = () => true, reveal = true) {
   state.tab = t; state.panel = null; state.err = ''; state.mobileMenuOpen = false;
   if (t === 'set') initSetDrafts();
   render();
+  if (t === 'connect') ensureWalletQrReception();
   if (reveal) revealWalletSection(t);
   return true;
 }
@@ -5091,6 +5149,7 @@ async function handleClick(e) {
     case 'openAssistant': return $('fabBot').click();
     case 'panel': state.panel = state.panel === v ? null : v; state.err = ''; return render();
     case 'bell': return goTab('bell');
+    case 'retryWalletQrReception': return ensureWalletQrReception(true);
     case 'connectRestore': return connectBoot();
     case 'connectRetry': if (state.connect.source) connectAttach(state.connect.source); return;
     case 'connectLink': return connectLink();
@@ -5189,7 +5248,7 @@ async function handleClick(e) {
 async function tryUnlock() {
   const inp = $('lockPw'); if (!inp) return;
   if (Date.now() < state.lockoutUntil) { $('lockErr').textContent = 'استنى شوية وحاول تاني'; return; }
-  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); if (!maybeStartWalletTour()) void openWalletDeepLink(); }
+  if (await verifyPw(inp.value)) { state.locked = false; state.authUntil = Date.now() + 5 * 60 * 1000; render(); void connectBoot(); if (!maybeStartWalletTour()) void openWalletDeepLink(); }
   else {
     state.failCount++;
     if (state.failCount >= 5) { state.lockoutUntil = Date.now() + 30000; state.failCount = 0; }
@@ -5944,8 +6003,12 @@ function showWalletDirectApproval(uid, profile, challenge) {
         const orgId = walletQrOrgId(uid,profile);
         if (!orgId || !active()) return close();
         const source = state.connect.source;
-        if (!(source?.walletQr && source.noticeOrg === orgId) &&
-            !(await walletQrSource(uid,profile,true))) throw new Error('ledger_unavailable');
+        if (!(source?.walletQr && source.noticeOrg === orgId)) {
+          const linked = await walletQrSource(uid,profile,true);
+          if (!active()) return close();
+          if (!linked) throw new Error('ledger_unavailable');
+          if (!state.connect.source) connectAttach(linked);
+        }
         const pair = await prepareWalletPairing(uid,orgId,challenge,active);
         if (!pair || !active()) return close();
         const href = walletDirectIntent(pair.payload,challenge);

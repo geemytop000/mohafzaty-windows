@@ -3515,7 +3515,7 @@ function printShiftReport() {
 state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, priv: {}, noticeItems: [], noticeScope: '', autoNotices: [] };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [], autoNotices: [], drafts:{},
+  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [], autoNotices: [], drafts:{}, windowsRecordedBaseline:null,
     noticeScope: makeConnectNoticeScope(cloudUser?.uid, PROFILE, source.noticeOrg)});
   state.connect.unsub = source.subscribe(function (items, meta) {
     if (state.connect.source !== source) return;
@@ -3525,6 +3525,7 @@ function connectAttach(source) {
     if (state.connect.source !== source) return;
     state.connect.feed = error && error.code === 'permission-denied' ? 'denied' : 'unavailable';
     state.connect.items = []; state.connect.priv = {}; state.connect.noticeItems = []; state.connect.autoNotices = [];
+    state.connect.windowsRecordedBaseline = null;
     captureStatusCheck = null;
     render();
   });
@@ -3537,7 +3538,7 @@ function connectDetach() {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
   clearTimeout(devicePairing.timer);
   Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
-  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], autoNotices:[], drafts:{}, noticeScope:''});
+  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], autoNotices:[], drafts:{}, windowsRecordedBaseline:null, noticeScope:''});
   render();
 }
 function connectBellCount() {
@@ -3723,6 +3724,17 @@ function queueSuccessfulAutoPost(item, result, source, scope, now = Date.now()) 
   // Keep only the amount and direction. Private receipt fields don't belong in a success notification.
   c.autoNotices = pending.slice(-39).concat({id:item.id, scope, amountMinor:s.amountMinor,
     direction:s.direction, expiresAt:Math.min(item.expiresAt, now + 10 * 60000)});
+  // The native shell receives a zero-data signal, not the amount or any receipt fields.
+  // Use the authoritative connection's live window; don't notify for first-load or reconnect backlog.
+  const baseline = c.windowsRecordedBaseline, arrived = connectNoticeTime(item.createdAt);
+  const nativeKey = scope + ':windows-auto-posted';
+  if (c.feed === 'ready' && baseline?.source === source && baseline.scope === scope &&
+      arrived > baseline.started && arrived <= now && arrived >= now - 2 * 60000 &&
+      typeof window.mohafzatyWindows?.receptionRecorded === 'function' &&
+      !readConnectNoticeSeen(nativeKey).has(item.id)) {
+    acknowledgeConnectNotices(nativeKey, [item]);
+    try { window.mohafzatyWindows.receptionRecorded(); } catch {}
+  }
   return true;
 }
 
@@ -3895,6 +3907,11 @@ async function connectLoadPrivate(items) {
 async function connectApply(items, meta) {
   state.connect.items = Array.isArray(items) ? items : [];
   const accepted = !(meta && meta.fromCache);
+  const c = state.connect, desktopBaseline = c.windowsRecordedBaseline;
+  if (!accepted) c.windowsRecordedBaseline = null;
+  else if (!desktopBaseline || desktopBaseline.source !== c.source || desktopBaseline.scope !== c.noticeScope) {
+    c.windowsRecordedBaseline = {source:c.source, scope:c.noticeScope, started:Date.now()};
+  }
   paintCaptureStatus();
   if (accepted) {
     state.connect.noticeItems = state.connect.items;

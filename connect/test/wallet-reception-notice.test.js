@@ -335,3 +335,22 @@ test('authenticated inbox and detailed app receipt show only a verified message 
   assert.equal(row(incoming),undefined);
   assert.doesNotMatch(c.connectNoticeDetails([incoming]),/100\.05|رصيد الخط بعد العملية/);
 });
+
+test('Windows receives a payload-free recorded signal only for a new saved operation after the live baseline', async () => {
+  const {c}=autoSetup();
+  const calls=[];
+  c.window.mohafzatyWindows={receptionRecorded:(...args)=>calls.push(args)};
+  c.document.hidden=true;
+  c.postConnectItem=async()=>({ok:true,saved:true});
+  const now=Date.now();
+  await c.connectApply([autoFixture('initial',{createdAt:now-2000})],{fromCache:false});
+  assert.deepEqual(calls,[]);
+  c.state.connect.windowsRecordedBaseline.started=now-1000;
+  const current=autoFixture('live',{createdAt:now});
+  await c.connectApply([current],{fromCache:false});
+  await c.connectApply([current],{fromCache:false});
+  assert.deepEqual(calls,[[]]);
+  await c.connectApply([autoFixture('cached',{createdAt:now})],{fromCache:true});
+  await c.connectApply([autoFixture('reconnect',{createdAt:now})],{fromCache:false});
+  assert.deepEqual(calls,[[]]);
+});

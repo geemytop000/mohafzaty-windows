@@ -83,6 +83,16 @@ test('close hides to tray, minimized/hidden reception produces native notice and
   win.emit('close',{preventDefault(){prevented=true}});
   assert.equal(prevented,true); assert.equal(win.visible,false);
   send(); timers.shift()(); assert.ok(toast);
+  const event={sender:win.webContents,senderFrame:win.webContents.mainFrame};
+  ipcMain.emit(shellPolicy.RECORDED_CHANNEL,event,'not allowed');
+  assert.equal(timers.length,0);
+  send();
+  ipcMain.emit(shellPolicy.RECORDED_CHANNEL,event);
+  assert.equal(timers.length,1,'recorded signal upgrades the pending toast without another timer');
+  timers.shift()();
+  assert.equal(toast.data.body,'اتسجّلت عملية تلقائيًا في الدفتر. افتح محفظتي برو للتفاصيل.');
+  toast.emit('click');
+  assert.equal(win.visible,true);
   tray.menu.at(-1).click(); assert.equal(stopped,true);
   prevented=false; win.emit('close',{preventDefault(){prevented=true}});
   assert.equal(prevented,false);

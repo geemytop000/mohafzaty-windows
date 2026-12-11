@@ -4,10 +4,10 @@ const APP_URL = 'https://mohafzatypro.com/app/';
 const { app, BrowserWindow, Menu, shell, dialog, net, Tray, Notification, ipcMain } = require('electron');
 const path = require('node:path');
 const { checkForWindowsUpdate } = require('./update-check');
-const { CHANNEL, isOfficialLedger, allowsReceptionNotice, shouldHideOnClose } = require('./reception-shell');
+const { CHANNEL, RECORDED_CHANNEL, isOfficialLedger, allowsReceptionNotice, shouldHideOnClose } = require('./reception-shell');
 const iconPath = path.join(__dirname, 'assets', 'mohafzaty.ico');
 let walletWindow, tray, currentNotice, pendingNotice;
-let quitting = false, nextNoticeAt = 0;
+let quitting = false, nextNoticeAt = 0, noticeKind;
 if (process.platform === 'win32') app.setAppUserModelId('pro.mohafzaty.app');
 
 function createWindow() {
@@ -81,10 +81,16 @@ function createTray() {
     tray = null;
   }
 }
-function queueReceptionNotice() {
-  if (pendingNotice || !Notification.isSupported()) return;
+function queueReceptionNotice(kind) {
+  if (!Notification.isSupported()) return;
+  if (pendingNotice) {
+    if (kind === 'recorded') noticeKind = kind;
+    return;
+  }
+  noticeKind = kind;
   pendingNotice = setTimeout(() => {
     pendingNotice = null;
+    const recorded = noticeKind === 'recorded';
     const win = walletWindow;
     if (quitting || !win || win.isDestroyed() || (win.isVisible() && !win.isMinimized()) ||
         !isOfficialLedger(win.webContents.getURL())) return;
@@ -92,11 +98,12 @@ function queueReceptionNotice() {
     currentNotice?.close();
     const notice = new Notification({
       title: 'محفظتي برو',
-      body: 'وصل إشعار عملية جديدة. افتح صندوق الوارد للمراجعة.'
+      body: recorded ? 'اتسجّلت عملية تلقائيًا في الدفتر. افتح محفظتي برو للتفاصيل.'
+        : 'وصل إشعار عملية جديدة. افتح صندوق الوارد للمراجعة.'
     });
     currentNotice = notice;
     nextNoticeAt = Date.now() + 5000;
-    notice.on('click', () => showWallet(true));
+    notice.on('click', () => showWallet(!recorded));
     notice.on('close', () => { if (currentNotice === notice) currentNotice = null; });
     notice.on('failed', () => { if (currentNotice === notice) currentNotice = null; });
     notice.show();
@@ -105,14 +112,16 @@ function queueReceptionNotice() {
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 else {
-  ipcMain.on(CHANNEL, (event, ...payload) => {
+  const bindNotice = (channel, kind) => ipcMain.on(channel, (event, ...payload) => {
     const win = walletWindow;
     if (quitting || process.platform !== 'win32' || !win || win.isDestroyed()) return;
     if (allowsReceptionNotice({
       sender: event.sender, frame: event.senderFrame, expectedContents: win.webContents,
       payloadCount: payload.length, windowVisible: win.isVisible(), minimized: win.isMinimized()
-    })) queueReceptionNotice();
+    })) queueReceptionNotice(kind);
   });
+  bindNotice(CHANNEL, 'arrived');
+  bindNotice(RECORDED_CHANNEL, 'recorded');
   app.on('second-instance', () => showWallet());
   app.on('before-quit', () => {
     quitting = true;

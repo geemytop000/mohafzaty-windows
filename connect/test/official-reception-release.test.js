@@ -54,7 +54,7 @@ test('refreshing the desktop status bypasses the cache but never overlaps a pend
   const elements={'capture-health-details':{}, 'capture-health-refresh':{}};
   let reads=0, finish;
   const source={getCaptureHealth:()=>{reads++; return new Promise(r=>{finish=r;});}};
-  const ctx=vm.createContext({performance:{now:()=>1000},document:{hidden:false},state:{connect:{feed:'ready',items:[]}},$:id=>elements[id]});
+  const ctx=vm.createContext({setTimeout,clearTimeout,performance:{now:()=>1000},document:{hidden:false},state:{connect:{feed:'ready',items:[]}},$:id=>elements[id]});
   vm.runInContext(body,ctx);
   ctx.scope={source,uid:'test-owner',ledger:'main'};
   ctx.paintCaptureStatus=()=>{};

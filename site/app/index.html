@@ -1972,7 +1972,7 @@ function walletsOverviewHtml(ws = getWallets()) {
     '</div></div>';
 }
 
-async function addMainTxn(manualDraft, receiptBalance = null) {
+async function addMainTxn(manualDraft, receiptBalance = null, automaticReceiptId = null) {
   if (!canWrite()) return;
   const d = manualDraft || state.draftMain;
   const amt = parseFloat(d.amount);
@@ -2029,6 +2029,9 @@ async function addMainTxn(manualDraft, receiptBalance = null) {
     acct: td.secId ? { [td.secId]: round2(td.sec * amt) } : undefined, sec: td.secId,
     ref: (d.ref || '').trim() || undefined
   }];
+  if (importId && typeof automaticReceiptId === 'string' && /^[a-f0-9]{64}$/.test(automaticReceiptId)) {
+    recs[0].automaticReceiptId = automaticReceiptId;
+  }
   if (td.rate !== 0) {
     const cc = calcCommission(td, amt);
     if (cc.c !== 0) {
@@ -2866,7 +2869,7 @@ function limitBar(label, used, limit) {
 
 // Connect bridge: post one Reviewed Connect item to the ledger through the normal main-transaction path
 // (same limits, same balance checks, same audit). Returns {ok:true} or {ok:false, reason, message}.
-async function postConnectItem(item, overrides, receiptBalance = null) {
+async function postConnectItem(item, overrides, receiptBalance = null, automatic = false) {
   const pl = ConnectLedger.plan(item, getWallets(), state.txns, overrides);
   if (pl.action === 'skip') return { ok: pl.reason === 'already_posted', skipped: true, reason: pl.reason };
   if (pl.action === 'hold') return { ok: false, reason: pl.reason, message: pl.message };
@@ -2874,8 +2877,12 @@ async function postConnectItem(item, overrides, receiptBalance = null) {
   state.err = '';
   state.importingId = dm.sourceImportId;
   state.draftMain = { date: dm.date, type: dm.type, secDir: 'w', name: '', amount: String(dm.amount), notes: 'من رسالة وصلت عن طريق ربط الإشعارات', walletId: dm.walletId, ref: '' };
-  let refused;
-  try { await addMainTxn(undefined, receiptBalance); refused = state.err; }
+  let refused, saved;
+  try {
+    const receiptId = automatic && item.autoCommitted === true && !item.conflict && !item.duplicateOf && !item.autoReversedAt ? item.id : null;
+    saved = await addMainTxn(undefined, receiptBalance, receiptId) === true;
+    refused = state.err;
+  }
   finally {
     state.err = '';
     state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
@@ -2883,7 +2890,7 @@ async function postConnectItem(item, overrides, receiptBalance = null) {
   if (ConnectLedger.alreadyPosted(state.txns, item)) {
     audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type);
     const adjusted = Boolean(receiptBalance && state.txns.some(t => t.id === dm.sourceImportId + ':balance' && t.receiptBalanceAdjustment && !isVoided(t)));
-    return { ok: true, adjusted };
+    return { ok: true, adjusted, saved };
   }
   return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
@@ -3505,10 +3512,10 @@ function printShiftReport() {
 
 // ===== Connect bell: pending Connect items shown inside the wallet (phase 2) =====
 // A source is {subscribe(cb)->unsub, decide(item, 'Reviewed'|'Rejected', note)->Promise}. Phase 3 supplies the real one.
-state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, priv: {}, noticeItems: [], noticeScope: '' };
+state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, priv: {}, noticeItems: [], noticeScope: '', autoNotices: [] };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [], drafts:{},
+  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [], autoNotices: [], drafts:{},
     noticeScope: makeConnectNoticeScope(cloudUser?.uid, PROFILE, source.noticeOrg)});
   state.connect.unsub = source.subscribe(function (items, meta) {
     if (state.connect.source !== source) return;
@@ -3517,7 +3524,7 @@ function connectAttach(source) {
   }, function (error) {
     if (state.connect.source !== source) return;
     state.connect.feed = error && error.code === 'permission-denied' ? 'denied' : 'unavailable';
-    state.connect.items = []; state.connect.priv = {}; state.connect.noticeItems = [];
+    state.connect.items = []; state.connect.priv = {}; state.connect.noticeItems = []; state.connect.autoNotices = [];
     captureStatusCheck = null;
     render();
   });
@@ -3530,7 +3537,7 @@ function connectDetach() {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
   clearTimeout(devicePairing.timer);
   Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
-  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], drafts:{}, noticeScope:''});
+  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], autoNotices:[], drafts:{}, noticeScope:''});
   render();
 }
 function connectBellCount() {
@@ -3691,6 +3698,87 @@ async function confirmConnectFromNotice(id, expected, button) {
     await bellConfirm(id, expected);
   } finally { noticeConfirmBusy = false; button.disabled = false; }
 }
+function queueSuccessfulAutoPost(item, result, source, scope, now = Date.now()) {
+  const c = state.connect, s = item?.summary;
+  if (!result?.saved || !result.ok || result.skipped || item?.status !== 'Reviewed' || item.autoCommitted !== true ||
+      item.duplicateOf || item.conflict || item.autoReversedAt || !(item.expiresAt > now) ||
+      s?.currency !== 'EGP' || !Number.isSafeInteger(s.amountMinor) || s.amountMinor <= 0 ||
+      !['in','out'].includes(s.direction) || typeof item.id !== 'string' || !item.id ||
+      !source || !scope || c.source !== source || c.noticeScope !== scope ||
+      scope !== makeConnectNoticeScope(cloudUser?.uid, PROFILE, source.noticeOrg) ||
+      fbAuth?.currentUser?.uid !== cloudUser.uid || state.loading || state.locked || state.restoring ||
+      getCurrentUser().role === 'cashier') return false;
+  const key = scope + ':auto-posted';
+  const pending = c.autoNotices || [];
+  if (pending.some(n => n.id === item.id) || readConnectNoticeSeen(key).has(item.id)) return false;
+  // Keep only the amount and direction. Private receipt fields don't belong in a success notification.
+  c.autoNotices = pending.slice(-39).concat({id:item.id, scope, amountMinor:s.amountMinor,
+    direction:s.direction, expiresAt:Math.min(item.expiresAt, now + 10 * 60000)});
+  return true;
+}
+
+// Only a verified server snapshot from the ledger sync participates, and only
+// if that exact automatic entry remains in the successfully persisted local ledger.
+function queueSyncedAutoPosts(remote, source, scope, uid, now = Date.now()) {
+  const c = state.connect;
+  if (!source || !scope || c.source !== source || c.noticeScope !== scope || c.feed !== 'ready' ||
+      !uid || cloudUser?.uid !== uid || fbAuth?.currentUser?.uid !== uid ||
+      getCurrentUser().role === 'cashier' || state.loading || state.locked || state.restoring ||
+      scope !== makeConnectNoticeScope(uid, PROFILE, source.noticeOrg) || !Array.isArray(remote?.txns)) return false;
+  const byId = new Map((c.noticeItems || []).filter(item => item?.autoCommitted === true).map(item => [item.id, item]));
+  const committed = new Map(active().filter(t => t?.automaticReceiptId && !t.auto && !t.voidedAt).map(t => [t.id, t]));
+  let queued = false;
+  for (const row of remote.txns) {
+    if (!row || !/^[a-f0-9]{64}$/.test(row.automaticReceiptId || '') || !Number.isFinite(row.at) ||
+        row.at > now || row.at < now - 24 * 60 * 60000) continue;
+    const txn = committed.get(row.id), item = byId.get(row.automaticReceiptId);
+    if (!txn || !item || txn.automaticReceiptId !== row.automaticReceiptId || row.id !== row.sourceImportId ||
+        txn.sourceImportId !== row.sourceImportId || txn.amount !== row.amount || txn.at !== row.at || txn.type !== row.type ||
+        !Number.isFinite(row.amount) || Math.round(row.amount * 100) !== item.summary?.amountMinor ||
+        row.type !== (item.summary.direction === 'in' ? 'سحب' : 'ايداع') ||
+        !ConnectLedger.alreadyPosted([txn], item)) continue;
+    if (queueSuccessfulAutoPost(item, {ok:true,saved:true}, source, scope, now)) queued = true;
+  }
+  return queued;
+}
+
+function renderSuccessfulAutoPosts(old, scope) {
+  const c = state.connect;
+  if (!c.autoNotices?.length && !old?.autoNoticeScope) return false;
+  if (fbAuth?.currentUser?.uid !== cloudUser?.uid || state.restoring || c.feed !== 'ready') return false;
+  const key = scope + ':auto-posted';
+  const seen = readConnectNoticeSeen(key);
+  const now = Date.now();
+  c.autoNotices = c.autoNotices.filter(n => n.scope === scope && n.expiresAt > now && !seen.has(n.id));
+  if (old?.autoNoticeScope === scope) return true; // Never steal focus from the current successful notice.
+  if (!c.autoNotices.length) return false;
+  const batch = c.autoNotices.splice(0, 4);
+  const fmtAmount = new Intl.NumberFormat('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2});
+  old?.remove();
+  const banner = document.createElement('aside');
+  banner.id = 'connBanner'; banner.dir = 'rtl'; banner.className = 'wallet-reception-notice noprint';
+  banner.setAttribute('aria-label', 'عمليات اتسجّلت تلقائيًا');
+  banner.autoNoticeScope = scope;
+  banner.innerHTML = '<div class="wallet-reception-copy" role="status"><strong>' +
+    (batch.length === 1 ? 'العملية اتسجّلت تلقائيًا في الدفتر' : 'عمليات اتسجّلت تلقائيًا في الدفتر') +
+    '</strong><ul>' + batch.map(n => '<li>' + (n.direction === 'in' ? 'استلام' : 'تحويل صادر') +
+      ': <bdi>' + esc(fmtAmount.format(n.amountMinor / 100)) + '</bdi> جنيه</li>').join('') +
+    '</ul></div><div class="wallet-reception-actions"><button type="button" data-auto-open>افتح العمليات</button>' +
+    '<button type="button" data-auto-dismiss>إغلاق</button></div>';
+  const dismiss = () => {
+    if (banner !== $('connBanner') || c.noticeScope !== scope) return false;
+    banner.remove();
+    return true;
+  };
+  banner.querySelector('[data-auto-dismiss]').onclick = () => { if (dismiss()) renderConnectNotice(); };
+  banner.querySelector('[data-auto-open]').onclick = () => {
+    if (dismiss()) { void goTab('ops'); renderConnectNotice(); }
+  };
+  document.body.appendChild(banner);
+  acknowledgeConnectNotices(key, batch);
+  return true;
+}
+
 function renderConnectNotice() {
   const old = $('connBanner');
   const c = state.connect, scope = c.noticeScope;
@@ -3704,6 +3792,7 @@ function renderConnectNotice() {
     item => ConnectLedger.alreadyPosted(state.txns, item));
   if (c.feed === 'ready') window.walletWindowsReception?.observe(scope, unread);
   if (document.hidden) { old?.remove(); return; }
+  if (renderSuccessfulAutoPosts(old, scope)) return;
   if (!unread.length || state.tab === 'bell') {
     if (unread.length) acknowledgeConnectNotices(scope, unread);
     old?.remove();
@@ -3755,7 +3844,7 @@ function renderConnectNotice() {
 }
 document.addEventListener('visibilitychange', renderConnectNotice);
 window.addEventListener('storage', event => {
-  if (event.key === state.connect.noticeScope) {
+  if (event.key === state.connect.noticeScope || event.key === state.connect.noticeScope + ':auto-posted') {
     connectNoticeSeen.delete(event.key);
     renderConnectNotice();
   }
@@ -3807,13 +3896,20 @@ async function connectApply(items, meta) {
   if (!state.connect.busy && accepted) {
     state.connect.busy = true;
     try {
-      let posted = 0;
+      const source = state.connect.source, scope = state.connect.noticeScope;
+      let posted = 0, generic = 0;
       for (const x of connectBellCount().toPost) {
-        const r = await postConnectItem(x.item);
-        if (r.ok && !r.skipped) posted++;
-        else if (!r.ok) state.connect.refused[x.item.id] = r.message || 'تعذر تسجيل العملية';
+        if (state.connect.source !== source || state.connect.noticeScope !== scope) break;
+        const r = await postConnectItem(x.item, undefined, null, true);
+        if (state.connect.source !== source || state.connect.noticeScope !== scope) break;
+        if (r.ok && !r.skipped) {
+          posted++;
+          if (x.item.autoCommitted === true) queueSuccessfulAutoPost(x.item, r, source, scope);
+          else generic++;
+        } else if (!r.ok) state.connect.refused[x.item.id] = r.message || 'تعذر تسجيل العملية';
       }
-      if (posted) { state.connect.justPosted += posted; toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
+      if (posted) state.connect.justPosted += posted;
+      if (generic) toast('اترحّل ' + generic + ' عملية من الإشعارات للدفتر');
     } finally { state.connect.busy = false; }
   }
   renderConnectNotice();
@@ -5173,15 +5269,24 @@ async function readCloudLedger(col, md, get) {
     return s.data().s;
   }).join('');
 }
-async function cloudFetch(serverOnly = false) {
+async function cloudFetch(serverOnly = false, onEvidence = null) {
   const col = ledgerCol();
-  const get = serverOnly ? ref => ref.get({source:'server'}) : firestoreGet;
+  let confirmed = true;
+  const get = async ref => {
+    const snap = await (serverOnly ? ref.get({source:'server'}) : firestoreGet(ref));
+    confirmed = confirmed && snap.metadata?.fromCache === false && snap.metadata?.hasPendingWrites === false;
+    return snap;
+  };
   const m = await get(col.doc(PROFILE + '_meta'));
   if (!m.exists || !m.data().n) return null;
   const md = m.data();
-  if (!serverOnly && cloudCache.t === md.t && cloudCache.str) return JSON.parse(cloudCache.str);
+  if (!serverOnly && cloudCache.t === md.t && cloudCache.str && (!onEvidence || cloudCache.confirmed)) {
+    if (onEvidence) onEvidence(confirmed && cloudCache.confirmed === true);
+    return JSON.parse(cloudCache.str);
+  }
   const str = await readCloudLedger(col, md, get);
-  cloudCache = { t: md.t, str };
+  cloudCache = { t: md.t, str, confirmed };
+  if (onEvidence) onEvidence(confirmed);
   return JSON.parse(str);
 }
 async function cloudPush(obj) {
@@ -5199,7 +5304,7 @@ async function cloudPush(obj) {
     tx.set(ref, { n: chunks.length, t, v: APP_VERSION, size: str.length });
     return { t, str };
   });
-  cloudCache = result;
+  cloudCache = {...result, confirmed:true};
 }
 async function cloudPushTenants(list) {
   try { if (!cloudUser || !fbDb) return; await ledgerCol().doc('_tenants').set({ list: JSON.stringify(list), t: Date.now() }); } catch (e) { console.warn(e); }
@@ -6316,8 +6421,8 @@ function friendlySyncError(e) {
   if (raw.startsWith('تعذر حفظ بيانات المزامنة محليًا')) return 'الدفتر ما اتحفظش على الجهاز. بياناتك الحالية زي ما هي.';
   return 'مزامنة الدفتر ما تمّتش. جرّب تاني من «حسابي».';
 }
-async function syncFetch(cfg) {
-  if (cfg.cloud) return cloudFetch();
+async function syncFetch(cfg, onEvidence = null) {
+  if (cfg.cloud) return cloudFetch(false, onEvidence);
   const id = await syncPathId(cfg.code);
   const r = await fetch(cfg.url + '/wl/' + id + '.json', { cache: 'no-store' });
   if (!r.ok) throw new Error('خطأ ' + r.status);
@@ -6339,7 +6444,9 @@ async function syncNow() {
   if (syncSt.busy) { syncSt.again = true; return; }
   syncSt.busy = true; setSyncBtn();
   try {
-    const R = await syncFetch(cfg), L = syncLocal();
+    const source = state.connect.source, scope = state.connect.noticeScope;
+    let confirmedRemote = false;
+    const R = await syncFetch(cfg, cfg.cloud && source && scope ? ok => { confirmedRemote = ok; } : null), L = syncLocal();
     const M = R ? mergeData(L, R) : L;
     const olds = { txns: state.txns, closings: state.closings, audit: state.audit, opening: state.opening, settings: state.settings }, oldSn = { txns: snaps.txns, closings: snaps.closings };
     const news = {};
@@ -6360,6 +6467,7 @@ async function syncNow() {
       throw new Error('تعذر حفظ بيانات المزامنة محليًا (' + failedName + ') — لم يتغير شيء');
     }
     const changed = names.some(function (n) { return n !== 'audit'; });
+    if (confirmedRemote && queueSyncedAutoPosts(R, source, scope, cfg.uid)) renderConnectNotice();
     meta.del = M.del; meta.openingAt = M.openingAt; meta.settingsAt = M.settingsAt; saveMeta();
     const core = function (o) { const c = Object.assign({}, o); return JSON.stringify(c); };
     if (!R || core(mergeData(syncLocal(), R)) !== core(R)) await syncPush(cfg, syncLocal());

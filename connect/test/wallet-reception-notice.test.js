@@ -171,3 +171,128 @@ test('authorized private receipt fields keep the correct sender and recipient ro
   c.cloudUser={uid:'first'}; c.state.locked=true;
   assert.doesNotMatch(c.connectNoticeDetails([incoming]),/01000001111|REF-111/);
 });
+
+function autoFixture(id, overrides = {}) {
+  return record(id, {status:'Reviewed', autoCommitted:true, summary:{kind:'receive', direction:'in', amountMinor:9500, currency:'EGP'},...overrides});
+}
+function autoSetup(store) {
+  const h=setup(store);
+  const c=h.c;
+  c.fbAuth={currentUser:c.cloudUser};
+  c.state.connect.feed='ready';
+  c.state.connect.refused={};
+  c.state.connect.justPosted=0;
+  c.toast=()=>{};
+  c.connectBellCount=()=>({toPost:c.state.connect.items.map(item=>({item}))});
+  return h;
+}
+test('only a verified successful automatic ledger write displays the amount, never pending or unsuccessful writes',async()=>{
+  const {c,views}=autoSetup();
+  for (const [item,result] of [
+    [autoFixture('failed'),{ok:false,saved:false}],
+    [autoFixture('already'),{ok:true,skipped:true,saved:false}],
+    [autoFixture('in-memory'),{ok:true,saved:false}],
+    [autoFixture('conflict',{conflict:{resolved:true}}),{ok:true,saved:true}],
+    [autoFixture('not-reviewed',{status:'Pending Review'}),{ok:true,saved:true}],
+    [autoFixture('manual',{autoCommitted:false}),{ok:true,saved:true}]
+  ]) {
+    c.postConnectItem=async()=>result;
+    await c.connectApply([item],{fromCache:false});
+    assert.doesNotMatch(views.connBanner?.innerHTML || '',/اتسجّلت تلقائيًا/);
+  }
+  c.postConnectItem=async()=>({ok:true,saved:true});
+  await c.connectApply([autoFixture('new')],{fromCache:true});
+  assert.equal(views.connBanner,undefined);
+  await c.connectApply([autoFixture('new')],{fromCache:false});
+  const markup=views.connBanner.innerHTML;
+  assert.match(markup,/العملية اتسجّلت تلقائيًا في الدفتر/);
+  assert.match(markup,/استلام: <bdi>٩٥٫٠٠<\/bdi> جنيه/);
+  assert.doesNotMatch(markup,/تأكيد وتسجيل|افتح الوارد/);
+  views.connBanner.querySelector('[data-auto-open]').onclick();
+  assert.equal(views.connBanner,undefined);
+});
+
+test('automatic success notices wait for an open page and deduplicate per account and ledger across reloads',async()=>{
+  const h=autoSetup(), {c,views,events}=h;
+  c.document.hidden=true;
+  c.postConnectItem=async()=>({ok:true,saved:true});
+  await c.connectApply([autoFixture('one')],{fromCache:false});
+  assert.equal(views.connBanner,undefined);
+  c.document.hidden=false; events.visibilitychange();
+  assert.match(views.connBanner.innerHTML,/٩٥٫٠٠/);
+  const first=views.connBanner;
+  await c.connectApply([autoFixture('one')],{fromCache:false});
+  assert.equal(views.connBanner,first);
+  first.querySelector('[data-auto-dismiss]').onclick();
+  const r=autoSetup(h.storage);
+  r.c.postConnectItem=async()=>({ok:true,saved:true});
+  await r.c.connectApply([autoFixture('one')],{fromCache:false});
+  assert.equal(r.views.connBanner,undefined);
+  r.c.PROFILE='ledger-two';
+  r.c.state.connect.noticeScope=r.c.makeConnectNoticeScope(r.c.cloudUser.uid,r.c.PROFILE,'shop');
+  await r.c.connectApply([autoFixture('one')],{fromCache:false});
+  assert.match(r.views.connBanner.innerHTML,/٩٥٫٠٠/);
+});
+
+test('an authentication or source change during save never displays a prior-account notice',async()=>{
+  const {c,views}=autoSetup();
+  c.postConnectItem=async()=>{
+    c.fbAuth.currentUser={uid:'elsewhere'};
+    return {ok:true,saved:true};
+  };
+  await c.connectApply([autoFixture('sensitive')],{fromCache:false});
+  assert.equal(views.connBanner,undefined);
+  c.fbAuth.currentUser=c.cloudUser;
+  c.postConnectItem=async()=>{
+    c.state.connect.source={noticeOrg:'other-shop'};
+    return {ok:true,saved:true};
+  };
+  await c.connectApply([autoFixture('stale')],{fromCache:false});
+  assert.equal(views.connBanner,undefined);
+});
+
+test('cross-device success requires matching confirmed cloud provenance, persisted active entry, and live receipt scope',()=>{
+  const {c,views}=autoSetup();
+  const now=Date.now(), id='a'.repeat(64), importId='connect:'+id;
+  const receipt=autoFixture(id);
+  const ledger={id:importId, sourceImportId:importId, automaticReceiptId:id, amount:95, at:now-1, type:'سحب'};
+  c.ConnectLedger.alreadyPosted=([entry],it)=>entry?.sourceImportId==='connect:'+it.id;
+  c.state.connect.noticeItems=[receipt];
+  c.active=()=>[ledger];
+  const queue=(row,args={})=>c.queueSyncedAutoPosts({txns:[row]},args.source || c.state.connect.source,
+    args.scope || c.state.connect.noticeScope,args.uid || c.cloudUser.uid,now);
+  assert.equal(queue({...ledger, automaticReceiptId:undefined}),false); // manual
+  assert.equal(queue({...ledger, amount:96}),false);
+  assert.equal(queue({...ledger, amount:96},{uid:'another-account'}),false);
+  assert.equal(queue(ledger,{scope:'another-ledger'}),false);
+  c.state.connect.feed='offline';
+  assert.equal(queue(ledger),false);
+  c.state.connect.feed='ready';
+  c.active=()=>[];
+  assert.equal(queue(ledger),false); // disappeared or was rolled back in local merge
+  c.active=()=>[ledger];
+  assert.equal(queue(ledger),true);
+  c.renderConnectNotice();
+  assert.match(views.connBanner.innerHTML,/٩٥٫٠٠/);
+  views.connBanner.querySelector('[data-auto-dismiss]').onclick();
+  assert.equal(queue(ledger),false); // repeated sync is not a second notification
+});
+
+test('ledger cloud evidence requires non-cached server metadata and complete non-pending chunks',async()=>{
+  const tests=[
+    [{fromCache:false,hasPendingWrites:false},{fromCache:false,hasPendingWrites:false},true],
+    [{fromCache:true,hasPendingWrites:false},{fromCache:false,hasPendingWrites:false},false],
+    [{fromCache:false,hasPendingWrites:false},{fromCache:false,hasPendingWrites:true},false]
+  ];
+  for(const [meta,chunk,expected] of tests) {
+    const snapshot=(metadata,data)=>({exists:true,metadata,data:()=>data});
+    const source={doc:id=>({read:()=>id.endsWith('_meta')?snapshot(meta,{n:1,t:11}):
+      snapshot(chunk,{t:11,s:JSON.stringify({txns:[{id:'fixture'}]})})})};
+    const c=vm.createContext({PROFILE:'main',cloudCache:{t:0,str:''},ledgerCol:()=>source,firestoreGet:async ref=>ref.read()});
+    vm.runInContext(html.slice(html.indexOf('async function readCloudLedger('), html.indexOf('async function cloudPush(')),c);
+    let evidence;
+    const data=await c.cloudFetch(false, value=>{evidence=value;});
+    assert.equal(data.txns[0].id,'fixture');
+    assert.equal(evidence,expected);
+  }
+});

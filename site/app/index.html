@@ -2874,8 +2874,8 @@ async function postConnectItem(item, overrides, receiptBalance = null) {
   state.err = '';
   state.importingId = dm.sourceImportId;
   state.draftMain = { date: dm.date, type: dm.type, secDir: 'w', name: '', amount: String(dm.amount), notes: 'من رسالة وصلت عن طريق ربط الإشعارات', walletId: dm.walletId, ref: '' };
-  let refused;
-  try { await addMainTxn(undefined, receiptBalance); refused = state.err; }
+  let refused, saved;
+  try { saved = await addMainTxn(undefined, receiptBalance) === true; refused = state.err; }
   finally {
     state.err = '';
     state.importingId = savedImp; state.draftMain = savedDraft; state.panel = savedPanel; state.tab = savedTab;
@@ -2883,7 +2883,7 @@ async function postConnectItem(item, overrides, receiptBalance = null) {
   if (ConnectLedger.alreadyPosted(state.txns, item)) {
     audit('connect_posted', 'ترحيل عملية من الإشعارات | ' + fmt(dm.amount) + ' | ' + dm.type);
     const adjusted = Boolean(receiptBalance && state.txns.some(t => t.id === dm.sourceImportId + ':balance' && t.receiptBalanceAdjustment && !isVoided(t)));
-    return { ok: true, adjusted };
+    return { ok: true, adjusted, saved };
   }
   return { ok: false, reason: 'ledger_refused', message: refused || 'تعذر تسجيل العملية' };
 }
@@ -3505,10 +3505,10 @@ function printShiftReport() {
 
 // ===== Connect bell: pending Connect items shown inside the wallet (phase 2) =====
 // A source is {subscribe(cb)->unsub, decide(item, 'Reviewed'|'Rejected', note)->Promise}. Phase 3 supplies the real one.
-state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, priv: {}, noticeItems: [], noticeScope: '' };
+state.connect = { source: null, items: [], busy: false, drafts: {}, refused: {}, justPosted: 0, priv: {}, noticeItems: [], noticeScope: '', autoNotices: [] };
 function connectAttach(source) {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
-  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [], drafts:{},
+  Object.assign(state.connect, {source, items: [], feed: 'loading', priv: {}, noticeItems: [], autoNotices: [], drafts:{},
     noticeScope: makeConnectNoticeScope(cloudUser?.uid, PROFILE, source.noticeOrg)});
   state.connect.unsub = source.subscribe(function (items, meta) {
     if (state.connect.source !== source) return;
@@ -3517,7 +3517,7 @@ function connectAttach(source) {
   }, function (error) {
     if (state.connect.source !== source) return;
     state.connect.feed = error && error.code === 'permission-denied' ? 'denied' : 'unavailable';
-    state.connect.items = []; state.connect.priv = {}; state.connect.noticeItems = [];
+    state.connect.items = []; state.connect.priv = {}; state.connect.noticeItems = []; state.connect.autoNotices = [];
     captureStatusCheck = null;
     render();
   });
@@ -3530,7 +3530,7 @@ function connectDetach() {
   if (state.connect.unsub) { try { state.connect.unsub(); } catch (e) {} }
   clearTimeout(devicePairing.timer);
   Object.assign(devicePairing, { qr: '', code: '', orgId: '', busy: false, error: '' });
-  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], drafts:{}, noticeScope:''});
+  Object.assign(state.connect, {source:null, items:[], unsub:null, priv:{}, noticeItems:[], autoNotices:[], drafts:{}, noticeScope:''});
   render();
 }
 function connectBellCount() {
@@ -3691,6 +3691,62 @@ async function confirmConnectFromNotice(id, expected, button) {
     await bellConfirm(id, expected);
   } finally { noticeConfirmBusy = false; button.disabled = false; }
 }
+function queueSuccessfulAutoPost(item, result, source, scope, now = Date.now()) {
+  const c = state.connect, s = item?.summary;
+  if (!result?.saved || !result.ok || result.skipped || item?.status !== 'Reviewed' || item.autoCommitted !== true ||
+      item.duplicateOf || item.conflict || item.autoReversedAt || !(item.expiresAt > now) ||
+      s?.currency !== 'EGP' || !Number.isSafeInteger(s.amountMinor) || s.amountMinor <= 0 ||
+      !['in','out'].includes(s.direction) || typeof item.id !== 'string' || !item.id ||
+      !source || !scope || c.source !== source || c.noticeScope !== scope ||
+      scope !== makeConnectNoticeScope(cloudUser?.uid, PROFILE, source.noticeOrg) ||
+      fbAuth?.currentUser?.uid !== cloudUser.uid || state.loading || state.locked || state.restoring ||
+      getCurrentUser().role === 'cashier') return false;
+  const key = scope + ':auto-posted';
+  const pending = c.autoNotices || [];
+  if (pending.some(n => n.id === item.id) || readConnectNoticeSeen(key).has(item.id)) return false;
+  // Keep only the amount and direction. Private receipt fields don't belong in a success notification.
+  c.autoNotices = pending.slice(-39).concat({id:item.id, scope, amountMinor:s.amountMinor,
+    direction:s.direction, expiresAt:Math.min(item.expiresAt, now + 10 * 60000)});
+  return true;
+}
+
+function renderSuccessfulAutoPosts(old, scope) {
+  const c = state.connect;
+  if (!c.autoNotices?.length && !old?.autoNoticeScope) return false;
+  if (fbAuth?.currentUser?.uid !== cloudUser?.uid || state.restoring || c.feed !== 'ready') return false;
+  const key = scope + ':auto-posted';
+  const seen = readConnectNoticeSeen(key);
+  const now = Date.now();
+  c.autoNotices = c.autoNotices.filter(n => n.scope === scope && n.expiresAt > now && !seen.has(n.id));
+  if (old?.autoNoticeScope === scope) return true; // Never steal focus from the current successful notice.
+  if (!c.autoNotices.length) return false;
+  const batch = c.autoNotices.splice(0, 4);
+  const fmtAmount = new Intl.NumberFormat('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2});
+  old?.remove();
+  const banner = document.createElement('aside');
+  banner.id = 'connBanner'; banner.dir = 'rtl'; banner.className = 'wallet-reception-notice noprint';
+  banner.setAttribute('aria-label', 'عمليات اتسجّلت تلقائيًا');
+  banner.autoNoticeScope = scope;
+  banner.innerHTML = '<div class="wallet-reception-copy" role="status"><strong>' +
+    (batch.length === 1 ? 'العملية اتسجّلت تلقائيًا في الدفتر' : 'عمليات اتسجّلت تلقائيًا في الدفتر') +
+    '</strong><ul>' + batch.map(n => '<li>' + (n.direction === 'in' ? 'استلام' : 'تحويل صادر') +
+      ': <bdi>' + esc(fmtAmount.format(n.amountMinor / 100)) + '</bdi> جنيه</li>').join('') +
+    '</ul></div><div class="wallet-reception-actions"><button type="button" data-auto-open>افتح العمليات</button>' +
+    '<button type="button" data-auto-dismiss>إغلاق</button></div>';
+  const dismiss = () => {
+    if (banner !== $('connBanner') || c.noticeScope !== scope) return false;
+    banner.remove();
+    return true;
+  };
+  banner.querySelector('[data-auto-dismiss]').onclick = () => { if (dismiss()) renderConnectNotice(); };
+  banner.querySelector('[data-auto-open]').onclick = () => {
+    if (dismiss()) { void goTab('ops'); renderConnectNotice(); }
+  };
+  document.body.appendChild(banner);
+  acknowledgeConnectNotices(key, batch);
+  return true;
+}
+
 function renderConnectNotice() {
   const old = $('connBanner');
   const c = state.connect, scope = c.noticeScope;
@@ -3704,6 +3760,7 @@ function renderConnectNotice() {
     item => ConnectLedger.alreadyPosted(state.txns, item));
   if (c.feed === 'ready') window.walletWindowsReception?.observe(scope, unread);
   if (document.hidden) { old?.remove(); return; }
+  if (renderSuccessfulAutoPosts(old, scope)) return;
   if (!unread.length || state.tab === 'bell') {
     if (unread.length) acknowledgeConnectNotices(scope, unread);
     old?.remove();
@@ -3755,7 +3812,7 @@ function renderConnectNotice() {
 }
 document.addEventListener('visibilitychange', renderConnectNotice);
 window.addEventListener('storage', event => {
-  if (event.key === state.connect.noticeScope) {
+  if (event.key === state.connect.noticeScope || event.key === state.connect.noticeScope + ':auto-posted') {
     connectNoticeSeen.delete(event.key);
     renderConnectNotice();
   }
@@ -3807,13 +3864,20 @@ async function connectApply(items, meta) {
   if (!state.connect.busy && accepted) {
     state.connect.busy = true;
     try {
-      let posted = 0;
+      const source = state.connect.source, scope = state.connect.noticeScope;
+      let posted = 0, generic = 0;
       for (const x of connectBellCount().toPost) {
+        if (state.connect.source !== source || state.connect.noticeScope !== scope) break;
         const r = await postConnectItem(x.item);
-        if (r.ok && !r.skipped) posted++;
-        else if (!r.ok) state.connect.refused[x.item.id] = r.message || 'تعذر تسجيل العملية';
+        if (state.connect.source !== source || state.connect.noticeScope !== scope) break;
+        if (r.ok && !r.skipped) {
+          posted++;
+          if (x.item.autoCommitted === true) queueSuccessfulAutoPost(x.item, r, source, scope);
+          else generic++;
+        } else if (!r.ok) state.connect.refused[x.item.id] = r.message || 'تعذر تسجيل العملية';
       }
-      if (posted) { state.connect.justPosted += posted; toast('اترحّل ' + posted + ' عملية من الإشعارات للدفتر'); }
+      if (posted) state.connect.justPosted += posted;
+      if (generic) toast('اترحّل ' + generic + ' عملية من الإشعارات للدفتر');
     } finally { state.connect.busy = false; }
   }
   renderConnectNotice();

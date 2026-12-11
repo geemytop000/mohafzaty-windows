@@ -13,3 +13,7 @@ firestore-debug.log
 .firebase/
 firebase-debug.log
 !site/app/mohafzaty-pro-*.apk
+
+# Firebase client config is generated from the environment at build time, never committed.
+connect/config/firebase.client.json
+android/app/src/main/assets/connect/firebase-config.json

@@ -8,6 +8,7 @@ const { Inbox, Denied, DEFAULT_RETENTION_DAYS } = require('../src/inbox');
 const { Flags } = require('../src/flags');
 const { AutoSave } = require('../src/autoSave');
 const { Pairing } = require('../src/pairing');
+const { load: loadFirebaseClientConfig } = require('../src/firebaseConfig');
 
 const CODES = {
   not_a_member: 403, feature_disabled: 403, role_cannot_submit: 403, role_cannot_review: 403,
@@ -60,6 +61,11 @@ function createApp({ members, tokens, orgs = [], privateExportOrgs = [], orgName
   async function route(req, res) {
     const url = new URL(req.url, 'http://local');
     const parts = url.pathname.split('/').filter(Boolean);
+    // The browser reads the same Firebase web config the app reads, but it is generated here from the
+    // environment (or a local untracked file) instead of being shipped in the repository.
+    if (req.method === 'GET' && url.pathname === '/firebase.client.json') {
+      return send(res, 200, JSON.stringify(loadFirebaseClientConfig(), null, 2));
+    }
     if (req.method === 'GET' && STATIC[url.pathname]) {
       const [file, type] = STATIC[url.pathname];
       try { return send(res, 200, fs.readFileSync(path.join(UI, file)), type); }

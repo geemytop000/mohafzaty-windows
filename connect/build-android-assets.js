@@ -51,8 +51,15 @@ const sendersTarget = path.join(dir, 'trusted-senders.json');
 fs.writeFileSync(sendersTarget, senders);
 console.log('wrote', sendersTarget, fs.statSync(sendersTarget).size, 'bytes');
 
-// The Firebase client config ships as an asset too, so the phone reads the same single source.
-const fbConfig = fs.readFileSync(path.join(__dirname, 'config/firebase.client.json'), 'utf8');
+// The Firebase client config ships as an asset too, so the phone reads the same single source. It is
+// generated from the environment (FIREBASE_* variables, or a local untracked config file) instead of
+// being committed: the key is a client identifier, but the repository is not where it belongs.
+const { load: loadFirebaseClientConfig, configured: firebaseConfigured } = require('./src/firebaseConfig');
+const fbConfig = loadFirebaseClientConfig();
+if (!firebaseConfigured(fbConfig)) {
+  console.error('firebase client config is not configured: set FIREBASE_PROJECT_ID, FIREBASE_API_KEY and FIREBASE_APP_ID');
+  process.exit(1);
+}
 const fbTarget = path.join(dir, 'firebase-config.json');
-fs.writeFileSync(fbTarget, fbConfig);
+fs.writeFileSync(fbTarget, JSON.stringify(fbConfig, null, 2));
 console.log('wrote', fbTarget, fs.statSync(fbTarget).size, 'bytes');

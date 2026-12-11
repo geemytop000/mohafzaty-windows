@@ -88,6 +88,11 @@ def _append_journal(update_id, chat_id, category):
         stream.write(json.dumps({"update_id": int(update_id), "chat_id": str(chat_id), "category": category}) + "\n")
 
 
+def allowed_chat_ids():
+    """Comma-separated chat IDs allowed to receive automated replies; empty means deny all."""
+    return {part.strip() for part in os.environ.get("SUPPORT_BOT_ALLOWED_CHAT_IDS", "").split(",") if part.strip()}
+
+
 def cycle_once(latest_loader=sf.get_latest_version):
     state = load_state()
     result = api("getUpdates", {"timeout": "0", "limit": "50", "offset": str(int(state.get("ack_offset", 0)) + 1), "allowed_updates": json.dumps(["message"])})
@@ -102,6 +107,14 @@ def cycle_once(latest_loader=sf.get_latest_version):
         message = update.get("message") or {}
         chat_id = str((message.get("chat") or {}).get("id", ""))
         if not chat_id:
+            continue
+        if chat_id not in allowed_chat_ids():
+            # Record the skipped update without retaining customer content, and advance
+            # the cursor so it will not be fetched forever. No response is sent.
+            _append_journal(update_id, chat_id, "not_allowlisted")
+            state["processed"][str(update_id)] = "not_allowlisted"
+            state["ack_offset"] = update_id
+            save_state(state)
             continue
         kind = "text" if "text" in message else next((k for k in ("photo", "voice", "video", "document", "sticker", "location", "contact", "audio") if k in message), "other")
         text = clean(message.get("text", ""))

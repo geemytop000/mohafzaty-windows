@@ -150,6 +150,30 @@ class FeaturesTest(unittest.TestCase):
         self.assertEqual(sf.normalize_command("/guide@mohafzatypro_bot"), "/guide")
         self.assertEqual(relay.clean("line\nnext\x00"), "line\nnext")
 
+    def test_cycle_denies_by_default_and_records_without_reply(self):
+        state = sf.blank_state()
+        state["processed"] = {}
+        state["ack_offset"] = 0
+        updates = [{"update_id": 11, "message": {"chat": {"id": 789}, "text": "Private customer message"}}]
+        calls = []
+        def fake_api(method, params=None, timeout=70):
+            calls.append(method)
+            return {"ok": True, "result": updates} if method == "getUpdates" else {"ok": True, "result": {}}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(relay, "STATE", os.path.join(tmp, "state.json")), \
+             patch.object(relay, "INBOX", os.path.join(tmp, "inbox")), patch.object(relay, "api", side_effect=fake_api), \
+             patch.dict(os.environ, {"SUPPORT_BOT_ALLOWED_CHAT_IDS": ""}):
+            relay.save_state(state)
+            result = relay.cycle_once()
+            self.assertEqual(result["handled"], [])
+            self.assertEqual(calls, ["getUpdates"])
+            saved = relay.load_state()
+            self.assertEqual(saved["ack_offset"], 11)
+            self.assertEqual(saved["processed"]["11"], "not_allowlisted")
+            with open(os.path.join(tmp, "inbox", "handled.jsonl"), encoding="utf-8") as stream:
+                journal = stream.read()
+            self.assertIn("not_allowlisted", journal)
+            self.assertNotIn("Private customer message", journal)
+
     def test_cycle_once_uses_single_poll_replies_logs_without_text_and_acks_after_send(self):
         state = sf.blank_state()
         state["processed"] = {}
@@ -162,7 +186,8 @@ class FeaturesTest(unittest.TestCase):
             if method == "sendMessage": return {"ok": True, "result": {"message_id": 1}}
             raise AssertionError(method)
         with tempfile.TemporaryDirectory() as tmp, patch.object(relay, "STATE", os.path.join(tmp, "state.json")), \
-             patch.object(relay, "INBOX", os.path.join(tmp, "inbox")), patch.object(relay, "api", side_effect=fake_api):
+             patch.object(relay, "INBOX", os.path.join(tmp, "inbox")), patch.object(relay, "api", side_effect=fake_api), \
+             patch.dict(os.environ, {"SUPPORT_BOT_ALLOWED_CHAT_IDS": "789"}):
             relay.save_state(state)
             result = relay.cycle_once()
             self.assertEqual(result["status"], "ok")
@@ -195,7 +220,8 @@ class FeaturesTest(unittest.TestCase):
         state["processed"] = {}
         state["ack_offset"] = 0
         with tempfile.TemporaryDirectory() as tmp, patch.object(relay, "STATE", os.path.join(tmp, "state.json")), \
-             patch.object(relay, "INBOX", os.path.join(tmp, "inbox")), patch.object(relay, "api") as api:
+             patch.object(relay, "INBOX", os.path.join(tmp, "inbox")), patch.object(relay, "api") as api, \
+             patch.dict(os.environ, {"SUPPORT_BOT_ALLOWED_CHAT_IDS": "987"}):
             api.side_effect = [
                 {"ok": True, "result": [{"update_id": 31, "message": {"chat": {"id": 987}, "text": "Synthetic out-of-FAQ question?"}}]},
                 {"ok": True, "result": {"message_id": 3}},

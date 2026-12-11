@@ -117,3 +117,5 @@
 
 .rx-setup-note{color:#3d5871;font-size:.88rem;line-height:1.55;margin:9px 0 0}
 .rx-setup-note[hidden]{display:none}
+
+@media(max-width:350px){.rx-receipt-details{grid-template-columns:minmax(0,1fr)}}

@@ -21,13 +21,13 @@ function setup(storage=new Map()) {
   };
   const source={noticeOrg:'shop'};
   const c=vm.createContext({
-    document,window:{addEventListener(type,fn){events[type]=fn;}},PROFILE:'main',cloudUser:{uid:'first'},
+    document,window:{addEventListener(type,fn){events[type]=fn;}},PROFILE:'main',cloudUser:{uid:'first'},fbAuth:{currentUser:{uid:'first'}},
     state:{connect:{source,items:[],noticeItems:[]},txns:[],tab:'home'},
     ConnectLedger:{alreadyPosted: (txns,it)=>txns.includes(it.id)},
     esc:value=>String(value).replace(/[<>&]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[ch])),
     $:id=>views[id]||null, lsGet:key=>storage.get(key),lsSet:(key,value)=>storage.set(key,value),
     getCurrentUser:()=>({role:'owner'}),walletTourDialog:null,captureApprovalBusy:false,
-    S:()=>({receiptBalanceSince:0}), goTab:id=>tabs.push(id), render:()=>{},connectLoadPrivate:async()=>false,connectUpdateBadge:()=>{},
+    S:()=>({receiptBalanceSince:0}), fmt:n=>Number(n).toFixed(2), CUR:'ج.م', goTab:id=>tabs.push(id), render:()=>{},connectLoadPrivate:async()=>false,connectUpdateBadge:()=>{},
     paintCaptureStatus:()=>{},connectBellCount:()=>({toPost:[]})
   });
   vm.runInContext(src+ingest,c);
@@ -74,7 +74,7 @@ test('acknowledgement survives reload, only applies to its account and ledger, a
   const reopened=setup(first.storage);
   await reopened.c.connectApply([record('a')],{fromCache:false});
   assert.equal(reopened.views.connBanner,undefined);
-  reopened.c.cloudUser={uid:'second'};
+  reopened.c.cloudUser={uid:'second'}; reopened.c.fbAuth.currentUser=reopened.c.cloudUser;
   reopened.c.renderConnectNotice();
   assert.equal(reopened.views.connBanner,undefined);
   reopened.c.state.connect.noticeScope=reopened.c.makeConnectNoticeScope('second','main','shop');
@@ -101,7 +101,7 @@ test('desktop summary uses the newest receipt, money and Cairo time, and renders
   assert.doesNotMatch(content,/أورنج|01000002222|PRIVATE|sensitive-ref/);
   const bad=record('x',{summary:{kind:'receive',direction:'in',amountMinor:100,provider:'<script>',walletLast4:'01000002222',occurredAt:'unknown'}});
   assert.match(c.connectNoticeDetails([bad]),/وقت الوصول[\s\S]*?غير متاح/);
-  assert.doesNotMatch(c.connectNoticeDetails([bad]),/<script>|01000002222/);
+  assert.doesNotMatch(c.connectNoticeDetails([bad]),/<script>|010 0000 2222/);
 });
 
 test('a notice confirms only one strong, unmatched pending receipt with a canonical wallet',()=>{
@@ -156,20 +156,20 @@ test('authorized private receipt fields keep the correct sender and recipient ro
   c.state.connect.priv={in:{name:'اسم <الراسل>',phone:'01000001111',walletPhone:'01000002222',reference:'REF-111'},
     out:{name:'اسم غير مطلوب',phone:'01000003333',walletPhone:'01000002222',reference:'REF-222'}};
   const inbound=c.connectNoticeDetails([incoming]);
-  assert.match(inbound,/رقم محفظتك المستقبِلة[\s\S]*?01000002222/);
-  assert.match(inbound,/رقم المُرسِل[\s\S]*?01000001111/);
+  assert.match(inbound,/رقم محفظتك المستقبِلة[\s\S]*?010 0000 2222/);
+  assert.match(inbound,/رقم المُرسِل[\s\S]*?010 0000 1111/);
   assert.match(inbound,/اسم الراسل[\s\S]*?اسم &lt;الراسل&gt;/);
   assert.match(inbound,/رقم العملية[\s\S]*?REF-111/);
   const outbound=c.connectNoticeDetails([outgoing]);
-  assert.match(outbound,/رقم محفظتك المُرسِلة[\s\S]*?01000002222/);
-  assert.match(outbound,/رقم المستلِم[\s\S]*?01000003333/);
+  assert.match(outbound,/رقم محفظتك المُرسِلة[\s\S]*?010 0000 2222/);
+  assert.match(outbound,/رقم المستلِم[\s\S]*?010 0000 3333/);
   assert.match(outbound,/REF-222/);
   assert.doesNotMatch(outbound,/اسم الراسل|اسم غير مطلوب/);
-  assert.doesNotMatch(c.connectNoticeDetails([{...incoming,privateErasedAt:1700000000000}]),/01000001111|REF-111/);
+  assert.doesNotMatch(c.connectNoticeDetails([{...incoming,privateErasedAt:1700000000000}]),/010 0000 1111|REF-111/);
   c.cloudUser={uid:'another'};
-  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/01000001111|REF-111/);
+  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/010 0000 1111|REF-111/);
   c.cloudUser={uid:'first'}; c.state.locked=true;
-  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/01000001111|REF-111/);
+  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/010 0000 1111|REF-111/);
 });
 
 function autoFixture(id, overrides = {}) {
@@ -295,4 +295,43 @@ test('ledger cloud evidence requires non-cached server metadata and complete non
     assert.equal(data.txns[0].id,'fixture');
     assert.equal(evidence,expected);
   }
+});
+
+test('receipt numbers preserve all digits in readable groups and refuse masked or fabricated values',()=>{
+  const {c}=setup(), phone=c.formatConnectReceiptPhone;
+  assert.equal(phone('01012345678'),'010 1234 5678');
+  assert.equal(phone('٠١١-۱۲۳۴-٥٦٧٨'),'011 1234 5678');
+  assert.equal(phone('+20 (12) 1234-5678'),'+20 12 1234 5678');
+  assert.equal(phone('0020 15 1234-5678'),'0020 15 1234 5678');
+  assert.equal(phone('+1 (212) 555-0123'),'+12125550123');
+  for (const invalid of ['***5678','5678','+20 *** 5678','010x12345678','1234567890123456','']) assert.equal(phone(invalid),'');
+});
+
+test('authenticated inbox and detailed app receipt show only a verified message balance, including zero, in both directions',()=>{
+  const {c}=setup();
+  const balanceLabel='رصيد الخط بعد العملية (من الإشعار)';
+  const incoming=record('in',{hasPrivate:true});
+  const outgoing=record('out',{hasPrivate:true,summary:{kind:'send',direction:'out',amountMinor:1200}});
+  c.state.connect.feed='ready';
+  c.state.connect.priv={in:{phone:'01012345678',balanceAfterMinor:10005},out:{phone:'+20 12 1234 5678',balanceAfterMinor:0}};
+  const row=(item,detail=true)=>c.connectReceiptFields(item,detail).find(x=>x[0]===balanceLabel);
+  assert.equal(row(incoming)[1],'100.05 ج.م');
+  assert.equal(row(outgoing)[1],'0.00 ج.م');
+  assert.equal(row(incoming,false),undefined); // generic notifications never request balance.
+  const inbound=c.connectNoticeDetails([incoming]), outward=c.connectNoticeDetails([outgoing]);
+  assert.match(inbound,/<bdi dir="ltr">010 1234 5678<\/bdi>/);
+  assert.match(inbound,/100\.05 ج\.م/);
+  assert.match(outward,/<bdi dir="ltr">\+20 12 1234 5678<\/bdi>/);
+  assert.match(outward,/رصيد الخط بعد العملية[\s\S]*?0\.00 ج\.م/);
+  c.state.connect.priv.in={balanceAfterMinor:null};
+  assert.deepEqual(Array.from(row(incoming)),[balanceLabel,'','auto','غير متاح في الإشعار']);
+  c.state.connect.priv.in=null;
+  assert.equal(row(incoming)[3],'جارِ تحميل التفاصيل…');
+  c.state.connect.priv.in={balanceAfterMinor:-1};
+  assert.deepEqual(Array.from(row(incoming)),[balanceLabel,'','auto','غير متاح في الإشعار']);
+  c.state.connect.priv.in={balanceAfterMinor:10005};
+  assert.equal(row({...incoming,privateErasedAt:1})[1],'');
+  c.fbAuth.currentUser={uid:'elsewhere'};
+  assert.equal(row(incoming),undefined);
+  assert.doesNotMatch(c.connectNoticeDetails([incoming]),/100\.05|رصيد الخط بعد العملية/);
 });

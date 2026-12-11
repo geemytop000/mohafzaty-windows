@@ -4070,12 +4070,19 @@ const WALLET_AUTO_POST_PROFILE = Object.freeze({
   policyVersion: 'autosave-v1', amountCapMinor: 50000, directions: Object.freeze(['in']),
   knownNumbersOnly: true, dailyCountCap: 10, dailyAmountCapMinor: 200000
 });
-function createWalletAutoPostManagement(app, db, org, ident) {
-  // An inbox/capture session is not an administrative session, even for a wallet owner.
-  if (ident.role !== 'owner' || app.name !== 'connect') return null;
+function createWalletAutoPostManagement(app, db, org, ident, walletQr = false) {
+  const profile = walletQr ? PROFILE : null;
+  // Legacy reception uses a separate owner login. QR reception uses the verified
+  // owner of this Wallet project's ledger, not a paired phone or inbox session.
+  const qrOwner = () => app.name === '[DEFAULT]' && !state.loading && !state.restoring &&
+    currentWalletQrOwner(ident.uid, profile) &&
+    ident.orgId === walletQrOrgId(ident.uid, profile) && org.id === ident.orgId;
+  if (ident.role !== 'owner' || (walletQr ? !qrOwner() : app.name !== 'connect')) return null;
   const ref = org.collection('settings').doc('autosave');
   function assertOwnerSession() {
-    if (!ident.uid || app.auth().currentUser?.uid !== ident.uid) throw new Error('owner_session_changed');
+    if (!ident.uid || app.auth().currentUser?.uid !== ident.uid || (walletQr && !qrOwner())) {
+      throw new Error('owner_session_changed');
+    }
   }
   return {
     async read() {
@@ -4113,7 +4120,7 @@ function connectFirestoreSource(app, ident, walletQr = false) {
   return {
     noticeOrg: ident.orgId,
     walletQr,
-    autoPostManagement: createWalletAutoPostManagement(app, db, org, ident),
+    autoPostManagement: createWalletAutoPostManagement(app, db, org, ident, walletQr),
     async getCaptureHealth(receiptContacts = []) {
       const allowed = () => app.auth().currentUser?.uid === ident.uid;
       if (!allowed()) throw new Error('capture_account_changed');
